@@ -38,6 +38,7 @@ mod extras;
 mod planeswalker;
 mod raster;
 mod stack;
+mod token;
 mod vertical;
 mod borderless;
 pub mod svg;
@@ -501,6 +502,16 @@ pub(crate) struct Plan {
     pub oracle: Option<String>,
     /// The P/T text layer, when not the bound one.
     pub pt_layer: Option<String>,
+    /// The type line text layer, when not the bound one (a token's is in its textbox).
+    pub type_layer: Option<String>,
+    /// Rules text always centered, in this color, and kept to one line by narrowing it rather than shrinking it.
+    pub rules_centered: bool,
+    pub rules_color: Option<cardsmith_core::doc::Color>,
+    pub rules_one_line: bool,
+    /// A token's textbox group, for the token's last text steps.
+    pub token: Option<String>,
+    /// The card is drawn as a plane.
+    pub planar: bool,
 }
 
 impl Plan {
@@ -547,6 +558,12 @@ impl Plan {
             vertical: None,
             oracle: None,
             pt_layer: None,
+            type_layer: None,
+            rules_centered: false,
+            rules_color: None,
+            rules_one_line: false,
+            token: None,
+            planar: false,
         }
     }
 }
@@ -579,6 +596,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         Class::M15 | Class::Fullart | Class::Stargazing | Class::Extended | Class::Invention | Class::Expedition | Class::Snow | Class::Miracle | Class::Classic | Class::Transform | Class::Mdfc | Class::Ixalan => {
             raster::frame(&mut build, card, class)
         }
+        Class::Token | Class::Planar => token::frame(&mut build, card, class),
         Class::Leveler | Class::Mutate | Class::Prototype => {
             let mut plan = raster::frame(&mut build, card, class);
             extras::frame(&mut build, card, class, &mut plan);
@@ -763,7 +781,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             _ => {}
         }
     }
-    if let Some(id) = shifted.or_else(|| slot(&build, "type", "Typeline")) {
+    if let Some(id) = plan.type_layer.clone().or(shifted).or_else(|| slot(&build, "type", "Typeline")) {
         // The type line stops short of the symbol, or of where one would be.
         let right = if card.is_basic_land || plan.type_unfitted { None } else { symbol_left.or(symbol_area.map(|a| a[0])) };
         // Templates with several textbox heights keep one type line and move it.
@@ -785,6 +803,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     planeswalker::text(&mut build, card, &plan, &format);
     vertical::text(&mut build, card, &plan, &format);
     extras::text(&mut build, card, class, &format, options.remove_reminder);
+    token::planar_text(&mut build, card, &plan, &format);
 
     // ---- rules text and P/T ----------------------------------------------------------
 
@@ -793,7 +812,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     let flavor = if options.remove_flavor { String::new() } else { card.flavor_text.clone() };
     let divider = plan.divider.clone().or_else(|| build.bound(&b.layers, "divider")).filter(|_| options.flavor_divider && !oracle.is_empty() && !flavor.is_empty());
     // A few words alone in the box are centered.
-    let centered = flavor.chars().count() <= 1 && oracle.chars().count() <= 70 && !oracle.contains('\n');
+    let centered = plan.rules_centered || (flavor.chars().count() <= 1 && oracle.chars().count() <= 70 && !oracle.contains('\n'));
     // A basic land shows its land type's symbol, large, instead of rules text.
     let mut watermarked = false;
     if let (true, Some(mark), Some(area)) = (card.is_basic_land, &options.basic_watermark, plan.textbox) {
@@ -840,12 +859,15 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         let spare = (scale * 64.0).floor();
         let area = textbox.map_or(layer.bounds.clone(), |t| cardsmith_core::doc::Rect { x: layer.bounds.x, y: t[1] + spare / 2.0, w: layer.bounds.w, h: (t[3] - t[1] - spare).max(1.0) });
         let mut area = json!({ "x": area.x, "y": area.y, "w": area.w, "h": area.h });
-        let fit = json!({ "fit": FitMode::ShrinkHeight, "fitStep": step, "verticalAlign": VerticalAlign::Center });
+        let fit = json!({ "fit": if plan.rules_one_line { FitMode::ShrinkWidth } else { FitMode::ShrinkHeight }, "fitStep": step, "verticalAlign": VerticalAlign::Center });
         let mut props = fit.clone();
         props["box"] = area.clone();
         build.write(id, &formatted.content, "card.rules", props);
         if plan.black_rules {
             build.color_text(id, [0.0, 0.0, 0.0, 1.0]);
+        }
+        if let Some(color) = plan.rules_color {
+            build.color_text(id, color);
         }
         if plan.white_rules {
             build.whiten(id);
@@ -937,6 +959,8 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         }
     }
 
+    token::text(&mut build, card, &plan);
+
     // ---- art -------------------------------------------------------------------------
 
     let mut fill = None;
@@ -969,7 +993,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                         // Extended and borderless frames always show past the art, and so does the glass of the full-art looks
                         // (Proxyshop's FullartMod fills unless the art came in the full-art area); a full-art frame (a colorless card) does
                         // when its art sits in the ordinary art area.
-                        let always = plan.planeswalker || matches!(class, Class::BorderlessVector | Class::Fullart | Class::Stargazing | Class::ClassicModern) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
+                        let always = plan.planeswalker || matches!(class, Class::BorderlessVector | Class::Fullart | Class::Stargazing | Class::ClassicModern | Class::Token) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
                         let in_full_area = (tall || fullart) && build.bound(&b.art_refs, "fullArt").is_some();
                         if always || (frame.is_colorless && !in_full_area) {
                             let (cw, ch) = (template.doc.width as f64, template.doc.height as f64);
