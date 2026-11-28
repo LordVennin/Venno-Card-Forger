@@ -56,6 +56,10 @@ fn colors(card: &CardData, class: Class) -> Colors {
         Class::Stargazing => c.is_nyx = true,
         _ => {}
     }
+    // Only vehicles get the vehicle background, as the class sees them (Miracle treats none as one).
+    if !c.is_vehicle && c.background == "Vehicle" {
+        c.background = "Artifact".into();
+    }
     c
 }
 
@@ -130,6 +134,8 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     if !card.color_indicator.is_empty() {
         match get(build, "Color Indicator", &card.color_indicator) {
             Some(id) => build.show(&id),
+            // A template with no color indicators at all (Miracle) simply has none, as in Proxyshop.
+            None if build.named(None, &["Color Indicator"]).is_none() => {}
             None => build.missing("Color Indicator", &card.color_indicator),
         }
     }
