@@ -75,6 +75,11 @@ for (const template of templates) {
     const render = join(out, `${key}.png`);
     writeFileSync(data, JSON.stringify(card));
     const built = spawnSync(cardsmith, ["build", join(imported, template), data, "-o", render, "--fonts", fonts, "--art", join(repo, "tests/cards/art.png"), "--fill", tier, ...(haveSymbols ? ["--cache", cache] : ["--no-symbol"])], { encoding: "utf8" });
+    // A template made for another layout (a planeswalker frame, a saga) is not asked to draw this card.
+    if (built.status !== 0 && /template does not draw/.test(built.stderr)) {
+      console.log(`– ${template} / ${card.name} (${what}): not a layout this template draws`);
+      continue;
+    }
     const problems = built.stderr.split("\n").filter((line) => line.startsWith("warning:") || line.startsWith("error:")).map((line) => line.replace(/^\w+: /, ""));
     if (built.status !== 0 && problems.length === 0) problems.push(built.stderr.trim() || "the build failed");
 

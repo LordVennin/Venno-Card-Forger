@@ -51,6 +51,8 @@ Measured with text included (fonts loaded). Default states are compared with the
 ### Templates added from Proxyshop's downloader
 On 2026-11-28 every template Proxyshop's downloader offers was imported, and each PSD's embedded composite became its default-state reference. Of the 33 checked (`pw-tf-front` was being imported again during the run), 17 match within the usual limits. The 16 below the limit have not been looked into yet; the worst are `battle` (23.1 dB), `split` (28.2), `normal-vector` (29.2), `classic-modern` (29.7), `classic-remastered` (29.8) and `lord-of-the-rings` (31.5). The heatmaps are in `out/golden/`. Their limits were not lowered: they are listed here until each is fixed or explained.
 
+- `battle`: the legal line (artist, set, language) is rotated text in the file, which the importer does not support, so built battles have no legal line at all; the pinline strokes also differ along their edges.
+
 ### Text edges
 Text is drawn from the fonts in `fixtures/local/fonts` (the golden runner leaves text areas out only when that folder is empty). Across the three templates all 62 text layers have their ink within 1.4 px of where Photoshop recorded it, and baselines sit on whole pixels as Photoshop's do. What differs is the edge pixels: Photoshop's "sharp" anti-aliasing and its text blending gamma (1.45) make white text about 3% heavier than ours. Matching that was tried (applying the gamma) and removed only a tenth of the difference, so it is not done.
 
