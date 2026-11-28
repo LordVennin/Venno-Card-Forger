@@ -67,8 +67,10 @@ export function convertVectorPath(mask: Pick<LayerVectorMask, "paths" | "fillSta
   if (paths.length === 0) return mask.fillStartsWithAllPixels ? null : { d: "", fillRule: "nonzero", inverted: false };
 
   const ops = paths.map((p) => p.operation ?? "combine");
-  // Photoshop starts from a filled canvas when the first shape is subtracted from it.
-  const startsFull = mask.fillStartsWithAllPixels === true || ops[0] === "subtract";
+  // Photoshop starts from a filled canvas when the first shape is subtracted from it. The
+  // file's own flag for it is not trusted when the first shape is added: Classic Modern's
+  // "triangles" carry it, yet Photoshop draws only the triangles.
+  const startsFull = (mask.fillStartsWithAllPixels === true && ops[0] !== "combine") || ops[0] === "subtract";
   const all = (op: string) => ops.every((o) => o === op);
   /** Every subpath wound clockwise, so non-zero filling gives their union. */
   const union = () =>

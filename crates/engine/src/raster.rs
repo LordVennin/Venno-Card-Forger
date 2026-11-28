@@ -78,6 +78,19 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     if class == Class::Classic {
         return classic(build, card, &c, plan);
     }
+    if class == Class::Ixalan {
+        // The back of an Ixalan land: one background by color, and nothing else.
+        match get(build, "Background", &c.pinlines) {
+            Some(id) => build.show(&id),
+            None => build.missing("Background", &c.pinlines),
+        }
+        plan.rules = build.bound(&build.template.bindings.text, "rulesNoncreature");
+        plan.pt_ref = false;
+        plan.name_shifted = false;
+        plan.symbol_center = true;
+        plan.type_unfitted = true;
+        return plan;
+    }
 
     // Name and type boxes (Stargazing has none: its glass shows the art).
     let twins = if class == Class::Stargazing { None } else { get(build, "Name & Title Boxes", &c.twins) };

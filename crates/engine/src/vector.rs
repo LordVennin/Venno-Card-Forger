@@ -5,7 +5,8 @@
 // Ported from Proxyshop src/templates/_vector.py (VectorTemplate),
 // src/templates/_core.py (create_blended_layer, create_blended_solid_color,
 // generate_layer), src/templates/normal.py (EtchedTemplate,
-// ClassicRemasteredTemplate, UniversesBeyondTemplate, LOTRTemplate),
+// ClassicRemasteredTemplate, UniversesBeyondTemplate, LOTRTemplate,
+// ClassicModernTemplate),
 // src/helpers/colors.py (get_pinline_gradient), src/schema/colors.py (the
 // color maps) and src/_state.py (masks, gradient_locations).
 
@@ -34,6 +35,7 @@ const INDICATOR: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57
 const CROWN: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220])];
 const ETCHED: Map = &[("W", [252, 254, 255]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [136, 120, 98]), ("Artifact", [194, 210, 221]), ("Colorless", [194, 210, 221]), ("Vehicle", [77, 45, 5])];
 const UNIVERSES: Map = &[("W", [246, 247, 241]), ("U", [0, 131, 193]), ("B", [44, 40, 33]), ("R", [237, 66, 31]), ("G", [5, 129, 64]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [227, 228, 230]), ("Colorless", [227, 228, 230]), ("Vehicle", [77, 45, 5])];
+const CLASSIC_MODERN: Map = &[("W", [246, 246, 239]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [0x60, 0x4a, 0x33]), ("Artifact", [230, 236, 242]), ("Colorless", [230, 236, 242]), ("Vehicle", [77, 45, 5])];
 const LOTR_LIGHT: Map = &[("W", [230, 220, 185]), ("U", [72, 142, 191]), ("B", [126, 128, 127]), ("R", [217, 94, 76]), ("G", [97, 143, 102]), ("Gold", [246, 213, 125]), ("Land", [181, 162, 149]), ("Artifact", [210, 219, 227]), ("Colorless", [210, 219, 227]), ("Vehicle", [77, 45, 5])];
 const LOTR_DARK: Map = &[("W", [134, 123, 105]), ("U", [44, 51, 103]), ("B", [44, 43, 39]), ("R", [118, 34, 34]), ("G", [13, 68, 45]), ("Gold", [158, 124, 78]), ("Land", [103, 90, 74]), ("Artifact", [61, 88, 109]), ("Colorless", [78, 91, 101]), ("Vehicle", [76, 51, 20])];
 
@@ -183,7 +185,7 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     let identity = f.identity.clone();
     let pinlines = f.pinlines.clone();
     let twins = f.twins.clone();
-    let is_vehicle = card.is_vehicle && class != Class::ClassicRemastered;
+    let is_vehicle = card.is_vehicle && !matches!(class, Class::ClassicRemastered | Class::ClassicModern);
     let background = if !is_vehicle && f.background == "Vehicle" { "Artifact".to_string() } else { f.background.clone() };
     // Classic Remastered blends up to three colors (Proxyshop's "Max.Colors" setting, 3 unless changed).
     let color_limit = if class == Class::ClassicRemastered { 4 } else { 3 };
@@ -214,6 +216,7 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
         Class::Etched => ETCHED,
         Class::UniversesBeyond => UNIVERSES,
         Class::Lotr => LOTR_LIGHT,
+        Class::ClassicModern => CLASSIC_MODERN,
         _ => PINLINES,
     };
     let has_pinlines = card.is_land || card.is_artifact; // Classic Remastered: only lands and artifacts have colored pinlines
@@ -257,6 +260,19 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
             } else {
                 vec![pinlines.clone()]
             }
+        } else {
+            vec![background.clone()]
+        }),
+        Class::ClassicModern => Look::TextureList(if card.is_land {
+            if within(n) {
+                identity.chars().map(|c| format!("{c} Land")).collect()
+            } else if pinlines == "Land" {
+                vec!["Land".into()]
+            } else {
+                vec![format!("{pinlines} Land")]
+            }
+        } else if f.is_hybrid {
+            pinlines.chars().map(String::from).collect()
         } else {
             vec![background.clone()]
         }),
@@ -326,13 +342,37 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     let shapes: Vec<Option<String>> = match class {
         Class::Etched => vec![card.is_legendary.then(|| v.under(pinlines_group.as_deref(), &["Shape", "Legendary"])).flatten()],
         Class::Lotr => Vec::new(),
-        Class::ClassicRemastered => vec![v.under(pinlines_group.as_deref(), &["Shape", "Normal"]), v.under(textbox_group.as_deref(), &["Shape", "Normal"])],
-        _ => vec![
-            v.under(border_group.as_deref(), &[if card.is_legendary { "Legendary" } else { "Normal" }]),
-            v.under(pinlines_group.as_deref(), &["Shape", "Normal"]),
-            v.under(twins_group.as_deref(), &["Shape", "Normal"]),
-            v.under(textbox_group.as_deref(), &["Shape", "Normal"]),
-        ],
+        Class::ClassicRemastered => {
+            let tf_front = card.is_transform && card.is_front;
+            vec![
+                v.under(pinlines_group.as_deref(), &["Shape", if tf_front { "TF Front" } else { "Normal" }]),
+                v.under(textbox_group.as_deref(), &["Shape", if tf_front { "TF Front" } else { "Normal" }]),
+            ]
+        }
+        Class::ClassicModern => {
+            let tf_front = card.is_transform && card.is_front;
+            let name_box = if card.is_transform { "Transform" } else if card.is_mdfc { "MDFC" } else { "Normal" };
+            vec![
+                v.under(border_group.as_deref(), &[if card.is_legendary { "Legendary" } else { "Normal" }]),
+                v.under(crown_group.as_deref(), &["Shape", "Extended"]),
+                tf_front.then(|| v.under(pinlines_group.as_deref(), &["Shape", "Textbox", "TF Front"])).flatten(),
+                v.under(pinlines_group.as_deref(), &["Shape", "Card Name", name_box]),
+                v.under(twins_group.as_deref(), &["Shape", if card.is_transform || card.is_mdfc { "Transform" } else { "Normal" }]),
+                tf_front.then(|| v.under(textbox_group.as_deref(), &["Shape", "TF Front"])).flatten(),
+            ]
+        }
+        _ => {
+            // VectorTemplate's shapes, with the transform faces' own pinlines and textbox.
+            let pin = if card.is_transform { if card.is_front { "TF Front" } else { "TF Back" } } else { "Normal" };
+            let textbox = if card.is_transform && card.is_front { "TF Front" } else { "Normal" };
+            let twins = if card.is_transform || card.is_mdfc { "Transform" } else { "Normal" };
+            vec![
+                v.under(border_group.as_deref(), &[if card.is_legendary { "Legendary" } else { "Normal" }]),
+                v.under(pinlines_group.as_deref(), &["Shape", pin]),
+                v.under(twins_group.as_deref(), &["Shape", twins]),
+                v.under(textbox_group.as_deref(), &["Shape", textbox]),
+            ]
+        }
     };
     for id in shapes.into_iter().flatten() {
         v.build.show(&id);
@@ -351,9 +391,33 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
                 v.build.enable_mask(id);
             }
         }
+        Class::ClassicModern => {
+            // The extended look: border, background and pinlines cut to let the art reach the edges.
+            let mask = v.group("Masks");
+            let border_cut = if card.is_mdfc && !card.is_legendary { "MDFC" } else { "Normal" };
+            if let (Some(from), Some(to)) = (v.under(mask.as_deref(), &["Border", "Extended", border_cut]), &border_group) {
+                copy_mask(v.build, &from, to, false);
+            }
+            if let (Some(from), Some(to)) = (v.under(mask.as_deref(), &["Background", "Extended"]), &background_group) {
+                copy_mask(v.build, &from, to, false);
+            }
+            if let Some(pin) = &pinlines_group {
+                if card.is_legendary {
+                    v.build.enable_vector_mask(pin);
+                }
+                let cut = if card.is_transform && card.is_front { "TF Front" } else { "Normal" };
+                if let Some(from) = v.under(mask.as_deref(), &["Pinlines", "Extended", cut]) {
+                    copy_mask(v.build, &from, pin, true);
+                }
+            }
+            if let Some(twins) = &twins_group {
+                v.build.enable_vector_mask(twins);
+            }
+        }
         Class::UniversesBeyond => {
             let mask = v.group("Masks");
-            if let (Some(from), Some(to)) = (v.under(mask.as_deref(), &["Pinlines", "Normal"]), &pinlines_group) {
+            let cut = if card.is_transform && card.is_front { "TF Front" } else { "Normal" };
+            if let (Some(from), Some(to)) = (v.under(mask.as_deref(), &["Pinlines", cut]), &pinlines_group) {
                 copy_mask(v.build, &from, to, false);
             }
         }
@@ -371,10 +435,10 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     if !card.color_indicator.is_empty() {
         v.indicator(card);
     }
-    if let Some(look) = pinlines_look {
+    if let Some(look) = &pinlines_look {
         for group in pinlines_groups.clone() {
             v.build.show(&group);
-            v.generate(Some(&group), &format!("Pinlines {}", tree::find(&v.build.doc, &group).map(|l| l.base().name.clone()).unwrap_or_default()), Look::Paint(clone_paint(&look)), &masks, &pinlines);
+            v.generate(Some(&group), &format!("Pinlines {}", tree::find(&v.build.doc, &group).map(|l| l.base().name.clone()).unwrap_or_default()), Look::Paint(clone_paint(look)), &masks, &pinlines);
         }
     }
     v.generate(twins_group.as_deref(), "Name and Title Boxes", twins_look, &masks, &pinlines);
@@ -402,6 +466,12 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
                     v.build.show(id);
                 }
             }
+            // Proxyshop's crown mode "Pinlines" (its default): the crown takes the pinlines' color.
+            Class::ClassicModern => {
+                if let (Some(id), Some(look)) = (&crown_group, &pinlines_look) {
+                    v.generate(Some(id), "Legendary Crown", Look::Paint(clone_paint(look)), &[], &pinlines);
+                }
+            }
             Class::UniversesBeyond => {
                 if let Some(id) = &crown_group {
                     v.build.show(id);
@@ -426,6 +496,23 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
 
     // ---- what the text steps need ------------------------------------------------------
 
+    // Classic Modern's backs: the boxes lose their lightening, and a modal back's text turns white.
+    if class == Class::ClassicModern && !card.is_front && (card.is_transform || card.is_mdfc) {
+        let boxes: Vec<String> = [if card.is_creature { pt_group.clone() } else { None }, twins_group.clone()].into_iter().flatten().collect();
+        let lighten: Vec<String> = boxes.iter().filter_map(|g| v.build.named(Some(g), &["Lighten"])).collect();
+        for id in lighten {
+            if card.is_transform {
+                v.build.hide(&id);
+            } else {
+                v.build.set(&id, json!({ "opacity": 0.1 }));
+            }
+        }
+        if card.is_mdfc {
+            plan.white_name = true;
+            plan.pt_white = card.is_creature;
+            plan.pt_effects = card.is_creature;
+        }
+    }
     if class == Class::Etched {
         // The divider is a group here.
         plan.divider = v.build.named(None, &["Text and Icons", "Divider"]);

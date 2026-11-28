@@ -32,10 +32,12 @@ fn draws_faces(class: Class) -> bool {
 fn face_group(build: &Builder, card: &CardData) -> Option<String> {
     let text = build.text_group();
     let face = if card.is_front { "Front" } else { "Back" };
+    // In the text group, or at the top level (the planeswalker templates).
     if card.is_transform {
-        build.named(text.as_deref(), &["Transform", face])
+        build.named(text.as_deref(), &["Transform", face]).or_else(|| build.named(None, &["Transform", face]))
     } else if card.is_mdfc {
-        build.named(text.as_deref(), &[&format!("MDFC {face}")])
+        let name = format!("MDFC {face}");
+        build.named(text.as_deref(), &[&name]).or_else(|| build.named(None, &[&name]))
     } else {
         None
     }
@@ -79,9 +81,10 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class, plan: &m
                 // The Eldrazi moon's back is pale: dark text on it, on the raster templates.
                 if !vector {
                     plan.black_text = true;
+                    plan.pt_black = true;
                 }
-            } else if vector {
-                // Vector backs are dark: white text with its effects.
+            } else if vector && !matches!(class, Class::BorderlessVector | Class::ClassicRemastered) {
+                // Vector backs are dark: white text with its effects (the borderless and Classic Remastered classes leave it as it is).
                 plan.white_name = true;
                 plan.white_type = true;
                 plan.pt_white = true;
@@ -102,6 +105,14 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class, plan: &m
                 match build.named(Some(group), &[part, &key]) {
                     Some(id) => build.show(&id),
                     None => build.missing(part, &key),
+                }
+            }
+            // Classic Modern's and the borderless textbox reach the foot of the card: Proxyshop cuts the reference with a mask for
+            // modal cards. Here the textbox stops at the top of the hint bar, which is where that mask cuts.
+            if matches!(class, Class::ClassicModern | Class::BorderlessVector) {
+                let bar = build.named(Some(group), &["Bottom", "Shape"]).and_then(|id| build.area(&id));
+                if let (Some(bar), Some(textbox)) = (bar, plan.textbox.as_mut()) {
+                    textbox[3] = textbox[3].min(bar[1]);
                 }
             }
         }

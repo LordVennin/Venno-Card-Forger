@@ -386,3 +386,29 @@ fn a_region_render_equals_the_same_crop_of_a_full_render() {
         }
     }
 }
+
+// ---- knockout ---------------------------------------------------------------
+
+#[test]
+fn a_knockout_layer_shows_what_was_under_its_group_where_it_covers() {
+    // White page, then a group with a red sheet and a knockout band of fill 0 over its left half.
+    let band = with(rect("band", 0.0, 0.0, 4.0, 8.0, BLUE), |b| {
+        b.knockout = Some(true);
+        b.fill_opacity = Some(0.0);
+    });
+    let r = render8(vec![full("page", WHITE), group("g", true, vec![full("sheet", RED), band])]);
+    // Under the band the sheet is gone and the page shows; elsewhere the sheet stays.
+    assert_eq!(px(&r, 1, 4), [255, 255, 255, 255]);
+    assert_eq!(px(&r, 6, 4), [255, 0, 0, 255]);
+    // Without knockout the band, at fill 0, changes nothing.
+    let plain = with(rect("band", 0.0, 0.0, 4.0, 8.0, BLUE), |b| b.fill_opacity = Some(0.0));
+    let r = render8(vec![full("page", WHITE), group("g", true, vec![full("sheet", RED), plain])]);
+    assert_eq!(px(&r, 1, 4), [255, 0, 0, 255]);
+    // A knockout group at fill 0, as Proxyshop's planeswalker bands are: its contents only cut.
+    let bands = with(group("bands", true, vec![rect("band", 0.0, 0.0, 4.0, 8.0, BLUE)]), |b| {
+        b.knockout = Some(true);
+        b.fill_opacity = Some(0.0);
+    });
+    let r = render8(vec![full("page", WHITE), group("g", true, vec![full("sheet", RED), bands])]);
+    assert_eq!((px(&r, 1, 4), px(&r, 6, 4)), ([255, 255, 255, 255], [255, 0, 0, 255]));
+}

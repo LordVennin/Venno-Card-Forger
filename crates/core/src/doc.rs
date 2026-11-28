@@ -314,6 +314,11 @@ pub struct LayerBase {
     pub blend: BlendMode,
     /// Clipped to the nearest layer below that is not itself clipped.
     pub clip: bool,
+    /// Photoshop's knockout: where the layer covers, what lies beneath it inside
+    /// its group is taken away, showing what was under the group; the layer
+    /// itself is then drawn with its fill opacity. Default false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knockout: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<RasterMask>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -340,6 +345,7 @@ impl LayerBase {
             fill_opacity: None,
             blend: BlendMode::Normal,
             clip: false,
+            knockout: None,
             mask: None,
             vector_mask: None,
             effects: None,

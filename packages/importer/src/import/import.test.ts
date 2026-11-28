@@ -53,7 +53,8 @@ describe("convertVectorPath", () => {
   });
 
   it("returns null for 'everything' and an empty path for 'nothing'", () => {
-    expect(convertVectorPath({ paths: [square(0, 0, 10, "combine")], fillStartsWithAllPixels: true }, warn)).toBeNull();
+    // A first shape that is added does not start from a filled canvas, whatever the flag says (Classic Modern's "triangles").
+    expect(convertVectorPath({ paths: [square(0, 0, 10, "combine")], fillStartsWithAllPixels: true }, warn)).toMatchObject({ inverted: false });
     expect(convertVectorPath({ paths: [], fillStartsWithAllPixels: true }, warn)).toBeNull();
     expect(convertVectorPath({ paths: [] }, warn)).toEqual({ d: "", fillRule: "nonzero", inverted: false });
   });
@@ -245,7 +246,6 @@ describe("convertPsd", () => {
     expect(warnings).toEqual([
       '/Frame/Odd: blend mode "color dodge" is not supported; using normal',
       "/Frame/Odd: adjustment layer (levels) is not supported; it has no effect",
-      "/Frame/Odd: knockout is not supported",
     ]);
   });
 

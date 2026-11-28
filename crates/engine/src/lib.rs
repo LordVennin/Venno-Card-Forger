@@ -34,7 +34,9 @@ use std::collections::BTreeMap;
 
 pub mod classes;
 mod dfc;
+mod planeswalker;
 mod raster;
+mod stack;
 mod borderless;
 pub mod svg;
 pub mod workbench;
@@ -473,10 +475,24 @@ pub(crate) struct Plan {
     pub divider: Option<String>,
     /// The name moves over for a two-faced card's transform icon or modal icon.
     pub name_shifted: bool,
-    /// Name, type line and P/T drawn black (the pale back of an Eldrazi moon card).
+    /// Name and type line drawn black (the pale back of an Eldrazi moon card), and the P/T too unless `pt_black` says otherwise.
     pub black_text: bool,
+    /// Rules text drawn black.
+    pub black_rules: bool,
+    /// The P/T drawn black; set with `black_text` unless a class says otherwise.
+    pub pt_black: bool,
+    /// The P/T casts its shadow even when the rest of the text does not.
+    pub pt_shadow: bool,
     /// The P/T's own effects switched on.
     pub pt_effects: bool,
+    /// The set symbol centered in its area rather than against its right edge.
+    pub symbol_center: bool,
+    /// The type line is written as it is, not shrunk to stay clear of the symbol.
+    pub type_unfitted: bool,
+    /// The group holding the name, cost and type line, when not the bound ones (a planeswalker's frame group).
+    pub text_root: Option<String>,
+    /// The card is drawn as a planeswalker: abilities and loyalty instead of rules text and P/T.
+    pub planeswalker: bool,
 }
 
 impl Plan {
@@ -512,7 +528,14 @@ impl Plan {
             divider: None,
             name_shifted: card.is_transform || card.is_mdfc,
             black_text: false,
+            black_rules: false,
+            pt_black: false,
+            pt_shadow: false,
             pt_effects: false,
+            symbol_center: false,
+            type_unfitted: false,
+            text_root: None,
+            planeswalker: false,
         }
     }
 }
@@ -528,6 +551,10 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         return Err(format!("\"{}\" has no layer bindings the card engine understands; import it again with `pnpm import:psd`.", template.id));
     }
     let class = classes::class_for(&template.file, options.style.as_deref(), card.layout, card.is_front || !(card.is_transform || card.is_mdfc), b.kind == "vector")?;
+    // Proxyshop sends everything but the one-color land back of a transforming card to the normal transform templates.
+    if class == Class::Ixalan && (card.frame.identity.chars().count() > 1 || !card.is_land || card.is_front || card.is_creature) {
+        return Err(format!("The Ixalan template draws only the one-color land back of a transforming card; build \"{}\" on the tf-{} template.", card.name, if card.is_front { "front" } else { "back" }));
+    }
     let mut build = Builder { template, class, fonts, doc: template.doc.clone(), edits: Vec::new(), warnings: Vec::new() };
     let frame = &card.frame;
     // Photoshop lengths in Proxyshop are for a 3264 px wide card.
@@ -538,10 +565,13 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
 
     let mut plan = match class {
         Class::BorderlessVector => borderless::frame(&mut build, card, options),
-        Class::M15 | Class::Fullart | Class::Stargazing | Class::Extended | Class::Invention | Class::Expedition | Class::Snow | Class::Miracle | Class::Classic | Class::Transform | Class::Mdfc => {
+        Class::M15 | Class::Fullart | Class::Stargazing | Class::Extended | Class::Invention | Class::Expedition | Class::Snow | Class::Miracle | Class::Classic | Class::Transform | Class::Mdfc | Class::Ixalan => {
             raster::frame(&mut build, card, class)
         }
-        Class::Etched | Class::ClassicRemastered | Class::UniversesBeyond | Class::Lotr => vector::frame(&mut build, card, class),
+        Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr => vector::frame(&mut build, card, class),
+        Class::Planeswalker | Class::PlaneswalkerBorderless | Class::PlaneswalkerTransform | Class::PlaneswalkerTransformBorderless | Class::PlaneswalkerMdfc | Class::PlaneswalkerMdfcBorderless => {
+            planeswalker::frame(&mut build, card, class)
+        }
         other => return Err(format!("The {other:?} template class is not drawn yet.")),
     };
     if class == Class::ClassicRemastered {
@@ -629,7 +659,13 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
 
     let format = RulesFormat { font_italic: options.font_italic.clone(), font_bold: options.font_bold.clone(), font_symbol: options.font_symbol.clone(), ..RulesFormat::for_dpi(template.doc.dpi) };
     let gap = (scale * 30.0).floor();
-    let mana = build.bound(&b.text, "mana");
+    // A text layer by its slot in the bindings, or by its name in the frame's own text group.
+    let text_root = plan.text_root.clone();
+    let slot = |build: &Builder, slot: &str, name: &str| match &text_root {
+        Some(root) => build.named(Some(root), &[name]),
+        None => build.bound(&b.text, slot),
+    };
+    let mana = slot(&build, "mana", "Mana Cost");
     if let Some(id) = &mana {
         let symbols = format_rules_text(&card.mana_cost, "", &format);
         for symbol in &symbols.unknown_symbols {
@@ -652,13 +688,13 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     };
     let name_layer = if plan.name_shifted {
         let text = build.text_group();
-        let shifted = build.bound(&b.text, "nameShift").or_else(|| build.named(text.as_deref(), &["Card Name Shift"]));
-        if let (Some(_), Some(usual)) = (&shifted, build.bound(&b.text, "name")) {
+        let shifted = slot(&build, "nameShift", "Card Name Shift").or_else(|| build.named(text.as_deref(), &["Card Name Shift"]));
+        if let (Some(_), Some(usual)) = (&shifted, slot(&build, "name", "Card Name")) {
             build.hide(&usual);
         }
-        shifted.or_else(|| build.bound(&b.text, "name"))
+        shifted.or_else(|| slot(&build, "name", "Card Name"))
     } else {
-        build.bound(&b.text, "name")
+        slot(&build, "name", "Card Name")
     };
     if let Some(id) = name_layer {
         // Basic lands have no mana cost to avoid.
@@ -677,8 +713,8 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             build.shadow(&id);
         }
     }
-    let shifted = (!card.color_indicator.is_empty()).then(|| build.bound(&b.text, "typeShift")).flatten();
-    if let (Some(shift), Some(usual)) = (&shifted, build.bound(&b.text, "type")) {
+    let shifted = (!card.color_indicator.is_empty()).then(|| slot(&build, "typeShift", "Typeline Shift")).flatten();
+    if let (Some(shift), Some(usual)) = (&shifted, slot(&build, "type", "Typeline")) {
         build.hide(&usual);
         build.show(shift);
     }
@@ -696,7 +732,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             build.warn(format!("The set symbol uses something that is not drawn: {skipped}."));
         }
         let size = (area[3] - area[1]) / symbol.height;
-        let left = area[2] - symbol.width * size;
+        let left = if plan.symbol_center { (area[0] + area[2] - symbol.width * size) / 2.0 } else { area[2] - symbol.width * size };
         let layers = symbol.layers([size, 0.0, 0.0, size, left, area[1]], "card-symbol");
         let group = json!({ "kind": "group", "id": "card-symbol", "name": "Expansion Symbol", "visible": true, "opacity": 1, "blend": "normal", "clip": false, "role": "card.symbol", "passThrough": true, "children": layers });
         let at = tree::locate(&build.doc, reference).and_then(|path| path.split_last().map(|(at, parent)| (*at, parent.to_vec())));
@@ -710,9 +746,9 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             _ => {}
         }
     }
-    if let Some(id) = shifted.or_else(|| build.bound(&b.text, "type")) {
+    if let Some(id) = shifted.or_else(|| slot(&build, "type", "Typeline")) {
         // The type line stops short of the symbol, or of where one would be.
-        let right = if card.is_basic_land { None } else { symbol_left.or(symbol_area.map(|a| a[0])) };
+        let right = if card.is_basic_land || plan.type_unfitted { None } else { symbol_left.or(symbol_area.map(|a| a[0])) };
         // Templates with several textbox heights keep one type line and move it.
         build.translate(&id, plan.type_dx, plan.type_dy);
         // With no box for them, power and toughness end the type line.
@@ -729,6 +765,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         }
     }
     dfc::hint(&mut build, card, class, &format, gap, step);
+    planeswalker::text(&mut build, card, &plan, &format);
 
     // ---- rules text and P/T ----------------------------------------------------------
 
@@ -787,6 +824,9 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         let mut props = fit.clone();
         props["box"] = area.clone();
         build.write(id, &formatted.content, "card.rules", props);
+        if plan.black_rules {
+            build.color_text(id, [0.0, 0.0, 0.0, 1.0]);
+        }
         if plan.white_rules {
             build.whiten(id);
         }
@@ -857,12 +897,15 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             }
         }
     }
-    if card.is_creature && !plan.pt_in_type {
+    if card.is_creature && !plan.pt_in_type && !plan.planeswalker {
         if let Some(id) = build.bound(&b.text, "pt") {
             build.translate(&id, plan.pt_shift.0, plan.pt_shift.1);
             let more = if plan.pt_white { json!({ "style": build.text(&id).map(|t| { let mut s = t.style; s.color = [1.0, 1.0, 1.0, 1.0]; s }) }) } else { json!({}) };
             build.write(&id, &plain(&format!("{}/{}", card.power, card.toughness)), "card.pt", more);
-            if plan.black_text {
+            if plan.pt_shadow {
+                build.shadow(&id);
+            }
+            if plan.pt_black {
                 build.color_text(&id, [0.0, 0.0, 0.0, 1.0]);
             }
             if plan.pt_effects {
@@ -906,7 +949,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                         // Extended and borderless frames always show past the art, and so does the glass of the full-art looks
                         // (Proxyshop's FullartMod fills unless the art came in the full-art area); a full-art frame (a colorless card) does
                         // when its art sits in the ordinary art area.
-                        let always = class.is_vector() || matches!(class, Class::Fullart | Class::Stargazing) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
+                        let always = class.is_vector() || plan.planeswalker || matches!(class, Class::Fullart | Class::Stargazing | Class::ClassicModern) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
                         let in_full_area = (tall || fullart) && build.bound(&b.art_refs, "fullArt").is_some();
                         if always || (frame.is_colorless && !in_full_area) {
                             let (cw, ch) = (template.doc.width as f64, template.doc.height as f64);

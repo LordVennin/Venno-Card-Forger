@@ -159,6 +159,12 @@ export type LayerBase = {
   blend: BlendMode;
   /** Clipped to the nearest layer below that is not itself clipped. */
   clip: boolean;
+  /**
+   * Photoshop's knockout: where the layer covers, what lies beneath it inside its
+   * group is taken away, showing what was under the group; the layer itself is then
+   * drawn with its fill opacity. Default false.
+   */
+  knockout?: boolean;
   mask?: RasterMask;
   vectorMask?: VectorMask;
   effects?: Effect[];

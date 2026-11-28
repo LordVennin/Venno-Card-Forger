@@ -16,9 +16,10 @@
 //! Layers are found by name, as Proxyshop's script finds them, starting from
 //! the groups the importer bound.
 //!
-//! Built: cards of the normal layout, with or without rules text, and the
-//! color indicator. Not yet: nicknames, tokens, and the transform and modal
-//! faces.
+//! Built: cards of the normal layout, with or without rules text, the color
+//! indicator, and the transform and modal faces (the front in Proxyshop's
+//! lighter "authentic" colors with black text, its default). Not yet:
+//! nicknames and tokens.
 
 use super::{plain, Builder, Options, Plan};
 use cardsmith_cards::frame_logic::GOLD;
@@ -36,6 +37,24 @@ pub(crate) fn rgb(r: u8, g: u8, b: u8) -> Color {
 
 pub(crate) fn hex(code: u32) -> Color {
     rgb((code >> 16) as u8, (code >> 8) as u8, code as u8)
+}
+
+/// The front face of a transform or modal card: light, under black text.
+fn light(key: &str) -> Option<Color> {
+    Some(hex(match key {
+        "W" => 0xfaf8f2,
+        "U" => 0xd2edfa,
+        "B" => 0xc9c2be,
+        "R" => 0xf8c7b0,
+        "G" => 0xdbfadc,
+        "Gold" => 0xf5e5a4,
+        // Proxyshop writes the hybrid color as "f#0ddce", which Photoshop reads as the land color's typo; the land color is meant.
+        "Land" | "Hybrid" => 0xf0ddce,
+        "Artifact" => 0xcde0e9,
+        "Colorless" => 0xe2d8d4,
+        "Vehicle" => 0x4c3314,
+        _ => return None,
+    }))
 }
 
 /// Name boxes, P/T box and textbox: dark, so the white text reads.
@@ -209,15 +228,23 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, options: &Options) -> 
     let group = |name: &str| build.bound(&b.groups, name);
     let (pin, twins, textbox, pt, crown_outer, masks, border) = (group("pinlinesShapes"), group("twinsShapes"), group("textboxShapes"), group("ptBoxShapes"), group("crownShapes"), group("masks"), group("border"));
     let type_shape = build.named(pin.as_deref(), &["Shape", "Typeline", size]);
+    let two_faced = card.is_transform || card.is_mdfc;
+    let tf_front = card.is_transform && card.is_front;
+    let name_box = if card.is_transform { "Transform" } else if card.is_mdfc { "MDFC" } else { "Normal" };
     let mut shapes = vec![
-        build.named(pin.as_deref(), &["Shape", "Card Name", "Normal"]),
+        build.named(pin.as_deref(), &["Shape", "Card Name", name_box]),
         type_shape.clone(),
-        build.named(twins.as_deref(), &["Shape", "Card Name", "Normal"]),
+        build.named(twins.as_deref(), &["Shape", "Card Name", if two_faced { "Transform" } else { "Normal" }]),
         build.named(twins.as_deref(), &["Shape", "Typeline", size]),
     ];
     if !textless {
         shapes.push(build.named(pin.as_deref(), &["Shape", "Textbox", size]));
         shapes.push(build.named(textbox.as_deref(), &["Shape", size]));
+        // The front of a transforming card has a cutout in its textbox for the back's P/T.
+        if tf_front {
+            shapes.push(build.named(pin.as_deref(), &["Shape", "Textbox", "TF Front"]));
+            shapes.push(build.named(textbox.as_deref(), &["Shape", "TF Front"]));
+        }
     }
     for shape in &shapes {
         match shape {
@@ -225,15 +252,23 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, options: &Options) -> 
             None => build.warn(format!("The template is missing one of the shapes of its {} frame.", size.to_lowercase())),
         }
     }
-    // With no textbox the border is cut differently at the foot of the card.
-    if textless {
-        if let (Some(cut), Some(border)) = (build.named(masks.as_deref(), &["Border", "Textless"]), border) {
-            copy_mask(build, &cut, &border, false);
-        }
+    // With no textbox the border is cut differently at the foot of the card, and so it is for a transforming front.
+    let border_cut = if textless { Some("Textless") } else if tf_front { Some("TF Front") } else { None };
+    if let (Some(cut), Some(border)) = (border_cut.and_then(|name| build.named(masks.as_deref(), &["Border", name])), border) {
+        copy_mask(build, &cut, &border, false);
     }
 
-    // The pinlines are cut where this textbox height needs them cut, stroke and all.
-    let cut = build.named(masks.as_deref(), &["Pinlines", size]);
+    // The pinlines are cut where this textbox height needs them cut, stroke and all (Proxyshop's frame_type).
+    let frame_type = if textless {
+        if two_faced { format!("{size} Transform") } else { size.to_string() }
+    } else if tf_front {
+        format!("{size} TF Front")
+    } else if two_faced {
+        format!("{size} TF Back")
+    } else {
+        size.to_string()
+    };
+    let cut = build.named(masks.as_deref(), &["Pinlines", &frame_type]);
     if let (Some(cut), Some(pin)) = (&cut, &pin) {
         copy_mask(build, cut, pin, true);
     }
@@ -260,6 +295,9 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, options: &Options) -> 
 
     // Without a textbox a creature's power and toughness go on the type line when there is a set symbol
     // (the symbol has the corner); otherwise in a P/T box of their own, lower down.
+    // The front of a two-faced card is drawn light, with black text and no shadows (Proxyshop's "Front.Face.Colors", on by default).
+    let authentic = two_faced && card.is_front;
+    let boxes_map: fn(&str) -> Option<Color> = if authentic { light } else { dark };
     let pt_in_type = textless && options.symbol.is_some();
     let mut pt_shift = (0.0, 0.0);
     if card.is_creature && !pt_in_type {
@@ -273,7 +311,7 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, options: &Options) -> 
         }
         if let Some(pt) = lower.as_ref().or(pt.as_ref()) {
             build.show(pt);
-            color(build, pt, "PT Box", paint(pt_color, dark));
+            color(build, pt, "PT Box", paint(pt_color, boxes_map));
         }
     }
     if let Some(pin) = &pin {
@@ -281,10 +319,10 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, options: &Options) -> 
         color(build, pin, "Pinlines", paint(lines, pinlines));
     }
     if let Some(twins) = &twins {
-        color(build, twins, "Name and Title Boxes", paint(boxes, dark));
+        color(build, twins, "Name and Title Boxes", paint(boxes, boxes_map));
     }
     if let (Some(textbox), false) = (&textbox, textless) {
-        color(build, textbox, "Textbox", paint(text_color, dark));
+        color(build, textbox, "Textbox", paint(text_color, boxes_map));
     }
     if card.is_legendary {
         if let Some(outer) = &crown_outer {
@@ -349,13 +387,26 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, options: &Options) -> 
     let base = Plan::new(build, card);
     Plan {
         pt_white: false,
-        rules: if textless { None } else { build.bound(&b.text, &format!("{kind}.{key}")) },
+        rules: if textless {
+            None
+        } else if card.is_transform && crate::dfc::flipside_creature(card) {
+            // Shorter rules text, clear of the other face's P/T.
+            let flip = if card.is_creature { "Rules Text - Creature Flip" } else { "Rules Text - Noncreature Flip" };
+            build.named(build.text_group().as_deref(), &[size, flip]).or_else(|| build.bound(&b.text, &format!("{kind}.{key}")))
+        } else {
+            build.bound(&b.text, &format!("{kind}.{key}"))
+        },
         textbox: textbox_ref,
         art_ref: build.bound(&b.art_refs, &key).or_else(|| build.bound(&b.art_refs, "normal")),
         type_dy,
         // White text on art needs its shadow; a basic land has no rules text to shadow.
-        shadows: true,
-        shadow_rules: !card.is_basic_land,
+        shadows: !authentic,
+        shadow_rules: !card.is_basic_land && !authentic,
+        black_text: authentic,
+        black_rules: authentic,
+        pt_black: authentic && !card.is_vehicle,
+        // A front vehicle keeps its P/T shadow.
+        pt_shadow: authentic && card.is_vehicle,
         textless,
         type_dx: -nudge,
         symbol_dx: if card.is_creature && !pt_in_type { 0.0 } else { nudge },

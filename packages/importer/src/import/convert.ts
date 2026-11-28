@@ -91,7 +91,8 @@ export function convertPsd(psd: Psd, options: ConvertOptions): ConvertResult {
 
     // Things outside the survey's scope that would change how the layer looks.
     if (layer.adjustment) warn(`adjustment layer (${layer.adjustment.type}) is not supported; it has no effect`);
-    if (layer.knockout) warn("knockout is not supported");
+    // Shallow and deep knockout are drawn alike: to the bottom of the layer's group.
+    if (layer.knockout) base.knockout = true;
     if (layer.blendClippendElements === false) warn('"blend clipped layers as group" is off, which is not supported');
     if (layer.blendInteriorElements) warn('"blend interior effects as group" is on, which is not supported');
     const full = [0, 0, 255, 255];

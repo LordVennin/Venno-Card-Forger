@@ -339,6 +339,8 @@ impl<'a> RenderPass<'a> {
     // ---- tree ---------------------------------------------------------------
 
     fn draw_children(&mut self, target: &mut Raster, layers: &[Layer]) {
+        // A knockout layer shows what was under the group where it covers: keep that.
+        let under = layers.iter().any(|l| l.base().knockout == Some(true) && l.base().visible).then(|| target.clone());
         let mut i = 0;
         while i < layers.len() {
             let base = &layers[i];
@@ -372,6 +374,11 @@ impl<'a> RenderPass<'a> {
             }
             // A hidden base hides everything clipped to it.
             if base.base().visible {
+                if let (Some(under), true) = (&under, base.base().knockout == Some(true)) {
+                    if let Some(cover) = self.masked_content(base, &target.region) {
+                        knock_out(target, under, &cover, base.base().opacity as f32);
+                    }
+                }
                 let clipped: Vec<&Layer> = layers[i + 1..end].iter().filter(|l| l.base().visible).collect();
                 self.draw_layer(target, base, &clipped, base.base().opacity as f32, base.base().blend);
             }
@@ -386,7 +393,11 @@ impl<'a> RenderPass<'a> {
         let has_effects = !base.active_effects().is_empty();
 
         if let Layer::Group(group) = layer {
-            if group.pass_through && !has_effects && clipped.is_empty() {
+            // A knockout group's fill opacity is honoured, so it is drawn as one picture
+            // (a fill of 0 leaves only the hole it cuts). Other groups' fill is left alone,
+            // as the imported templates were matched to Photoshop that way.
+            let knockout_fill = base.knockout == Some(true) && base.fill_opacity.is_some_and(|f| f < 1.0);
+            if group.pass_through && !has_effects && clipped.is_empty() && !knockout_fill {
                 if opacity >= 1.0 && !base.has_active_mask() {
                     return self.draw_children(target, &group.children);
                 }
@@ -965,7 +976,7 @@ impl Renderer {
             }
             // To its parent, everything about the layer matters.
             all.write(&content.0.to_le_bytes());
-            all.json(&(&base.effects, base.effects_enabled, base.visible, base.opacity, base.fill_opacity, base.blend, base.clip));
+            all.json(&(&base.effects, base.effects_enabled, base.visible, base.opacity, base.fill_opacity, base.blend, base.clip, base.knockout));
         }
         all.0
     }
@@ -1224,4 +1235,19 @@ pub fn hash(pixels: &[u8]) -> u64 {
     // Plain FNV-1a, byte by byte: these values are compared between builds and written down,
     // so they do not change with the faster hash the caches use among themselves.
     pixels.iter().fold(0xcbf2_9ce4_8422_2325, |h, &byte| (h ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3))
+}
+
+/// Photoshop's knockout: where `cover` has ink, `target` goes back to `under`, what was there before the group was drawn.
+fn knock_out(target: &mut Raster, under: &Raster, cover: &Raster, opacity: f32) {
+    let region = target.region;
+    let mut coverage = vec![0u8; region.area()];
+    for y in region.y..region.y + region.h as i32 {
+        for x in region.x..region.x + region.w as i32 {
+            let c = cover.region;
+            if x >= c.x && y >= c.y && x < c.x + c.w as i32 && y < c.y + c.h as i32 {
+                coverage[((y - region.y) as usize) * region.w as usize + (x - region.x) as usize] = cover.data[(((y - c.y) as usize) * c.w as usize + (x - c.x) as usize) * 4 + 3];
+            }
+        }
+    }
+    cross_fade(target, under, opacity, Some(&coverage));
 }
