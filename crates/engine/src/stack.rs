@@ -117,6 +117,14 @@ pub(crate) fn copy_into(build: &mut Builder, id: &str, group: &str, new_id: &str
 }
 
 
+/// Proxyshop's `spread_layers_over_reference` with both gaps given: `gap` above the first layer, `inside` between them.
+pub(crate) fn spread_gaps(build: &mut Builder, ids: &[String], area: [f64; 4], gap: f64, inside: f64) {
+    if let Some(first) = ids.first().and_then(|id| ink(build, id)) {
+        build.translate(&ids[0], 0.0, area[1] + gap - first[1]);
+    }
+    space_apart(build, ids, inside);
+}
+
 /// Proxyshop's `space_layers_apart`: each layer `gap` below the one above it.
 pub(crate) fn space_apart(build: &mut Builder, ids: &[String], gap: f64) {
     for pair in ids.windows(2) {
@@ -131,17 +139,5 @@ pub(crate) fn between(build: &mut Builder, id: &str, above: &str, below: &str) {
     if let (Some(a), Some(b), Some(at)) = (ink(build, above), ink(build, below), build.area(id)) {
         let target = a[3] + (b[1] - a[3]) / 2.0;
         build.translate(id, 0.0, (target - (at[1] + at[3]) / 2.0).round());
-    }
-}
-
-/// Center a layer vertically on another's ink.
-pub(crate) fn align_middle(build: &mut Builder, id: &str, on: &str) -> f64 {
-    match (ink(build, on), build.area(id)) {
-        (Some(on), Some(at)) => {
-            let dy = ((on[1] + on[3]) / 2.0 - (at[1] + at[3]) / 2.0).round();
-            build.translate(id, 0.0, dy);
-            dy
-        }
-        _ => 0.0,
     }
 }

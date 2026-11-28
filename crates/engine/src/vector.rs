@@ -28,18 +28,18 @@ use cardsmith_core::tree;
 use serde_json::json;
 
 /// A color map: a frame color by its name ("W", "Gold", "Land").
-type Map = &'static [(&'static str, [u8; 3])];
+pub(crate) type Map = &'static [(&'static str, [u8; 3])];
 
-const PINLINES: Map = &[("W", [246, 246, 239]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [174, 151, 135]), ("Artifact", [230, 236, 242]), ("Colorless", [230, 236, 242]), ("Vehicle", [77, 45, 5])];
-const INDICATOR: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220]), ("Land", [165, 150, 132])];
-const CROWN: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220])];
+pub(crate) const PINLINES: Map = &[("W", [246, 246, 239]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [174, 151, 135]), ("Artifact", [230, 236, 242]), ("Colorless", [230, 236, 242]), ("Vehicle", [77, 45, 5])];
+pub(crate) const INDICATOR: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220]), ("Land", [165, 150, 132])];
+pub(crate) const CROWN: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220])];
 const ETCHED: Map = &[("W", [252, 254, 255]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [136, 120, 98]), ("Artifact", [194, 210, 221]), ("Colorless", [194, 210, 221]), ("Vehicle", [77, 45, 5])];
-const UNIVERSES: Map = &[("W", [246, 247, 241]), ("U", [0, 131, 193]), ("B", [44, 40, 33]), ("R", [237, 66, 31]), ("G", [5, 129, 64]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [227, 228, 230]), ("Colorless", [227, 228, 230]), ("Vehicle", [77, 45, 5])];
+pub(crate) const UNIVERSES: Map = &[("W", [246, 247, 241]), ("U", [0, 131, 193]), ("B", [44, 40, 33]), ("R", [237, 66, 31]), ("G", [5, 129, 64]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [227, 228, 230]), ("Colorless", [227, 228, 230]), ("Vehicle", [77, 45, 5])];
 const CLASSIC_MODERN: Map = &[("W", [246, 246, 239]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [0x60, 0x4a, 0x33]), ("Artifact", [230, 236, 242]), ("Colorless", [230, 236, 242]), ("Vehicle", [77, 45, 5])];
 const LOTR_LIGHT: Map = &[("W", [230, 220, 185]), ("U", [72, 142, 191]), ("B", [126, 128, 127]), ("R", [217, 94, 76]), ("G", [97, 143, 102]), ("Gold", [246, 213, 125]), ("Land", [181, 162, 149]), ("Artifact", [210, 219, 227]), ("Colorless", [210, 219, 227]), ("Vehicle", [77, 45, 5])];
 const LOTR_DARK: Map = &[("W", [134, 123, 105]), ("U", [44, 51, 103]), ("B", [44, 43, 39]), ("R", [118, 34, 34]), ("G", [13, 68, 45]), ("Gold", [158, 124, 78]), ("Land", [103, 90, 74]), ("Artifact", [61, 88, 109]), ("Colorless", [78, 91, 101]), ("Vehicle", [76, 51, 20])];
 
-fn lookup(map: Map, key: &str) -> Color {
+pub(crate) fn lookup(map: Map, key: &str) -> Color {
     map.iter().find(|(k, _)| *k == key).map_or([0.0, 0.0, 0.0, 1.0], |(_, c)| rgb(c[0], c[1], c[2]))
 }
 
@@ -60,37 +60,39 @@ pub(crate) fn gradient(colors: &str, map: Map) -> Paint {
 }
 
 /// A string of color letters ("WU"), not a name ("Gold").
-fn multicolor(colors: &str) -> bool {
+pub(crate) fn multicolor(colors: &str) -> bool {
     !colors.is_empty() && colors.chars().all(|c| "WUBRG".contains(c))
 }
 
 /// What a part of the frame is made of.
-enum Look {
+pub(crate) enum Look {
     /// Texture layers in the group, by name: one, or several blended through masks.
     Textures(String),
     /// Several named texture layers, blended.
     TextureList(Vec<String>),
     /// A flat color or blend laid over the group.
     Paint(Paint),
+    /// Flat colors laid over the group, each cut by a mask to show the next (Proxyshop's `create_blended_solid_color`).
+    Solids(Vec<Color>),
 }
 
-struct Vector<'a, 'b> {
-    build: &'a mut Builder<'b>,
+pub(crate) struct Vector<'a, 'b> {
+    pub(crate) build: &'a mut Builder<'b>,
     /// Colors at or above this count fall back to the pinlines color (gold).
-    color_limit: usize,
+    pub(crate) color_limit: usize,
 }
 
 impl Vector<'_, '_> {
-    fn group(&self, name: &str) -> Option<String> {
+    pub(crate) fn group(&self, name: &str) -> Option<String> {
         self.build.named(None, &[name])
     }
 
-    fn under(&self, group: Option<&str>, path: &[&str]) -> Option<String> {
+    pub(crate) fn under(&self, group: Option<&str>, path: &[&str]) -> Option<String> {
         group.and_then(|g| self.build.named(Some(g), path))
     }
 
     /// The masks that split a part of the frame between `n` colors.
-    fn masks(&self, n: usize) -> Vec<String> {
+    pub(crate) fn masks(&self, n: usize) -> Vec<String> {
         let names: &[&str] = match n {
             2 => &["1/2"],
             3 => &["1/3", "2/3"],
@@ -130,7 +132,7 @@ impl Vector<'_, '_> {
     }
 
     /// Proxyshop's `generate_layer`.
-    fn generate(&mut self, group: Option<&str>, what: &str, look: Look, masks: &[String], pinlines: &str) {
+    pub(crate) fn generate(&mut self, group: Option<&str>, what: &str, look: Look, masks: &[String], pinlines: &str) {
         let Some(group) = group else { return };
         match look {
             Look::Textures(colors) => {
@@ -141,11 +143,22 @@ impl Vector<'_, '_> {
             Look::Paint(paint) => {
                 color(self.build, group, what, paint);
             }
+            Look::Solids(colors) => {
+                // Each is laid just above the group, under the one before, which the next mask cuts.
+                let mut previous: Option<String> = None;
+                for (i, c) in colors.into_iter().enumerate() {
+                    let Some(layer) = color(self.build, group, &format!("{what} {i}"), Paint::Flat(c)) else { continue };
+                    if let (Some(previous), Some(mask)) = (&previous, i.checked_sub(1).and_then(|m| masks.get(m))) {
+                        copy_mask(self.build, mask, previous, false);
+                    }
+                    previous = Some(layer);
+                }
+            }
         }
     }
 
     /// Proxyshop's `create_blended_solid_color` for the color indicator: the last color at the bottom, the others cut by masks above it.
-    fn indicator(&mut self, card: &CardData) {
+    pub(crate) fn indicator(&mut self, card: &CardData) {
         let letters: Vec<String> = card.color_indicator.chars().rev().map(String::from).collect();
         let Some(dot) = self.group("Color Indicator") else { return };
         let Some(shape) = self.build.named(Some(&dot), &["Shape"]) else { return };
@@ -520,7 +533,7 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     plan
 }
 
-fn clone_paint(paint: &Paint) -> Paint {
+pub(crate) fn clone_paint(paint: &Paint) -> Paint {
     match paint {
         Paint::Flat(c) => Paint::Flat(*c),
         Paint::Blend(stops) => Paint::Blend(stops.clone()),

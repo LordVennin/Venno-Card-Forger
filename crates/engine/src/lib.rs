@@ -37,6 +37,7 @@ mod dfc;
 mod planeswalker;
 mod raster;
 mod stack;
+mod vertical;
 mod borderless;
 pub mod svg;
 pub mod workbench;
@@ -493,6 +494,8 @@ pub(crate) struct Plan {
     pub text_root: Option<String>,
     /// The card is drawn as a planeswalker: abilities and loyalty instead of rules text and P/T.
     pub planeswalker: bool,
+    /// The card is drawn as a saga or a class: chapters or levels instead of rules text.
+    pub vertical: Option<cardsmith_cards::layout::LayoutKind>,
 }
 
 impl Plan {
@@ -536,6 +539,7 @@ impl Plan {
             type_unfitted: false,
             text_root: None,
             planeswalker: false,
+            vertical: None,
         }
     }
 }
@@ -569,6 +573,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             raster::frame(&mut build, card, class)
         }
         Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr => vector::frame(&mut build, card, class),
+        Class::SagaVector | Class::ClassVector | Class::UniversesBeyondSaga | Class::UniversesBeyondClass => vertical::frame(&mut build, card, class),
         Class::Planeswalker | Class::PlaneswalkerBorderless | Class::PlaneswalkerTransform | Class::PlaneswalkerTransformBorderless | Class::PlaneswalkerMdfc | Class::PlaneswalkerMdfcBorderless => {
             planeswalker::frame(&mut build, card, class)
         }
@@ -766,6 +771,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     }
     dfc::hint(&mut build, card, class, &format, gap, step);
     planeswalker::text(&mut build, card, &plan, &format);
+    vertical::text(&mut build, card, &plan, &format);
 
     // ---- rules text and P/T ----------------------------------------------------------
 
@@ -949,7 +955,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                         // Extended and borderless frames always show past the art, and so does the glass of the full-art looks
                         // (Proxyshop's FullartMod fills unless the art came in the full-art area); a full-art frame (a colorless card) does
                         // when its art sits in the ordinary art area.
-                        let always = class.is_vector() || plan.planeswalker || matches!(class, Class::Fullart | Class::Stargazing | Class::ClassicModern) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
+                        let always = plan.planeswalker || matches!(class, Class::BorderlessVector | Class::Fullart | Class::Stargazing | Class::ClassicModern) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
                         let in_full_area = (tall || fullart) && build.bound(&b.art_refs, "fullArt").is_some();
                         if always || (frame.is_colorless && !in_full_area) {
                             let (cw, ch) = (template.doc.width as f64, template.doc.height as f64);
