@@ -34,6 +34,7 @@ use std::collections::BTreeMap;
 
 pub mod classes;
 mod dfc;
+mod extras;
 mod planeswalker;
 mod raster;
 mod stack;
@@ -496,6 +497,10 @@ pub(crate) struct Plan {
     pub planeswalker: bool,
     /// The card is drawn as a saga or a class: chapters or levels instead of rules text.
     pub vertical: Option<cardsmith_cards::layout::LayoutKind>,
+    /// The rules text, when the class takes part of it elsewhere (a mutate or prototype line, a leveler's levels).
+    pub oracle: Option<String>,
+    /// The P/T text layer, when not the bound one.
+    pub pt_layer: Option<String>,
 }
 
 impl Plan {
@@ -540,6 +545,8 @@ impl Plan {
             text_root: None,
             planeswalker: false,
             vertical: None,
+            oracle: None,
+            pt_layer: None,
         }
     }
 }
@@ -571,6 +578,11 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         Class::BorderlessVector => borderless::frame(&mut build, card, options),
         Class::M15 | Class::Fullart | Class::Stargazing | Class::Extended | Class::Invention | Class::Expedition | Class::Snow | Class::Miracle | Class::Classic | Class::Transform | Class::Mdfc | Class::Ixalan => {
             raster::frame(&mut build, card, class)
+        }
+        Class::Leveler | Class::Mutate | Class::Prototype => {
+            let mut plan = raster::frame(&mut build, card, class);
+            extras::frame(&mut build, card, class, &mut plan);
+            plan
         }
         Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr => vector::frame(&mut build, card, class),
         Class::SagaVector | Class::ClassVector | Class::UniversesBeyondSaga | Class::UniversesBeyondClass => vertical::frame(&mut build, card, class),
@@ -772,10 +784,12 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     dfc::hint(&mut build, card, class, &format, gap, step);
     planeswalker::text(&mut build, card, &plan, &format);
     vertical::text(&mut build, card, &plan, &format);
+    extras::text(&mut build, card, class, &format, options.remove_reminder);
 
     // ---- rules text and P/T ----------------------------------------------------------
 
-    let oracle = if options.remove_reminder { strip_reminder_text(&card.oracle_text) } else { card.oracle_text.clone() };
+    let oracle_text = plan.oracle.clone().unwrap_or_else(|| card.oracle_text.clone());
+    let oracle = if options.remove_reminder { strip_reminder_text(&oracle_text) } else { oracle_text };
     let flavor = if options.remove_flavor { String::new() } else { card.flavor_text.clone() };
     let divider = plan.divider.clone().or_else(|| build.bound(&b.layers, "divider")).filter(|_| options.flavor_divider && !oracle.is_empty() && !flavor.is_empty());
     // A few words alone in the box are centered.
@@ -904,7 +918,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         }
     }
     if card.is_creature && !plan.pt_in_type && !plan.planeswalker {
-        if let Some(id) = build.bound(&b.text, "pt") {
+        if let Some(id) = plan.pt_layer.clone().or_else(|| build.bound(&b.text, "pt")) {
             build.translate(&id, plan.pt_shift.0, plan.pt_shift.1);
             let more = if plan.pt_white { json!({ "style": build.text(&id).map(|t| { let mut s = t.style; s.color = [1.0, 1.0, 1.0, 1.0]; s }) }) } else { json!({}) };
             build.write(&id, &plain(&format!("{}/{}", card.power, card.toughness)), "card.pt", more);

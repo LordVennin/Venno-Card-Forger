@@ -104,10 +104,15 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     if card.is_creature {
         let vehicle = (c.is_vehicle && c.background == "Vehicle").then(|| get(build, "PT Box", "Vehicle")).flatten();
         plan.pt_white = vehicle.is_some();
-        let pt = vehicle.or_else(|| get(build, if class == Class::Stargazing { "PT Box Dark" } else { "PT Box" }, &c.twins));
+        let pt_group = match class {
+            Class::Stargazing => "PT Box Dark",
+            Class::Leveler => "PT and Level Boxes",
+            _ => "PT Box",
+        };
+        let pt = vehicle.or_else(|| get(build, pt_group, &c.twins));
         match pt {
             Some(id) => build.show(&id),
-            None => build.missing("PT Box", &c.twins),
+            None => build.missing(pt_group, &c.twins),
         }
     }
 
