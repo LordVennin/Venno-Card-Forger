@@ -86,3 +86,16 @@ fn mutate_cards_and_unknown_layouts() {
     assert_eq!(LayoutKind::from_scryfall("something_new"), LayoutKind::Normal);
     assert_eq!(normalize_name("Lim-Dûl's Vault"), "limdulsvault");
 }
+
+#[test]
+fn settling_a_layout_twice_changes_nothing() {
+    // A transforming planeswalker: settled once, and again as an editor sends it back.
+    let mut data = json!({ "layout": "transform", "card_faces": [
+        { "name": "Jace, Vryn's Prodigy", "type_line": "Legendary Creature — Human Wizard" },
+        { "name": "Jace, Telepath Unbound", "type_line": "Legendary Planeswalker — Jace" }
+    ] });
+    process_card_data(&mut data, "Jace, Telepath Unbound", &mut |_| None);
+    assert_eq!(data["layout"], "planeswalker_tf");
+    process_card_data(&mut data, "Jace, Telepath Unbound", &mut |_| None);
+    assert_eq!(data["layout"], "planeswalker_tf");
+}

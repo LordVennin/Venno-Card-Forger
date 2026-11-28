@@ -12,7 +12,7 @@
 //! so undo and redo need no bookkeeping here.
 
 use crate::{build_card, svg, Art, FillPlan, Options, Template};
-use cardsmith_cards::layout::{card_data, CardData, CardInput};
+use cardsmith_cards::layout::{card_data, process_card_data, CardData, CardInput};
 use cardsmith_core::commands::{apply, Edit};
 use cardsmith_core::doc::Doc;
 use cardsmith_core::render::decode_image;
@@ -150,7 +150,10 @@ impl Workbench {
             (Some(card), _) => card.clone(),
             (None, Some(scryfall)) => {
                 let name = if request.name.is_empty() { scryfall["name"].as_str().unwrap_or_default().split(" // ").next().unwrap_or_default().to_string() } else { request.name.clone() };
-                card_data(scryfall, &CardInput { name, artist: request.artist.clone(), creator: request.creator.clone() })
+                // Settled again in case it came straight from Scryfall (a pasted card); settling is safe to repeat.
+                let mut scryfall = scryfall.clone();
+                process_card_data(&mut scryfall, &name, &mut |_| None);
+                card_data(&scryfall, &CardInput { name, artist: request.artist.clone(), creator: request.creator.clone() })
             }
             (None, None) => return Err("There is no card to build.".into()),
         };

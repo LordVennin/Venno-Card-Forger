@@ -177,7 +177,8 @@ pub fn process_card_data(data: &mut Value, name: &str, meld_face: &mut dyn FnMut
         let index = if normalize_name(text(&faces[0], "name")) == wanted { 0 } else { 1 };
         let type_line = text(&faces[index], "type_line").to_string();
         data["front"] = json!(index == 0);
-        if type_line.contains("Planeswalker") {
+        // Settled once already (the data can come back through here): leave it.
+        if type_line.contains("Planeswalker") && !text(data, "layout").starts_with("planeswalker") {
             data["layout"] = json!(if text(data, "layout") == "transform" { "planeswalker_tf" } else { "planeswalker_mdfc" });
         }
         if type_line.contains("Saga") {
