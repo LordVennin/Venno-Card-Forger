@@ -222,6 +222,11 @@ pub struct OtherFace {
     /// last type on the left, and its mana cost or mana ability on the right.
     pub hint_left: String,
     pub hint_right: String,
+    #[serde(default)]
+    pub flavor_text: String,
+    /// The other face's frame colors (the other half of a split card has its own frame).
+    #[serde(default)]
+    pub frame: FrameDetails,
 }
 
 /// A card, ready for the card engine: everything Proxyshop's `NormalLayout` offers a template.
@@ -242,6 +247,9 @@ pub struct CardData {
     pub power: String,
     pub toughness: String,
     pub loyalty: String,
+    /// A battle's defense.
+    #[serde(default)]
+    pub defense: String,
     /// Scryfall's color identity for the face, in its order.
     pub color_identity: Vec<String>,
     /// The color indicator dot, in frame order, "" for none.
@@ -331,7 +339,10 @@ pub fn card_data(scryfall: &Value, input: &CardInput) -> CardData {
     let wanted = normalize_name(&input.name);
     let faces = scryfall["card_faces"].as_array().map(Vec::as_slice).unwrap_or_default();
     // The face that was asked for, or the card itself.
-    let card = faces.iter().find(|face| normalize_name(text(face, "name")) == wanted).unwrap_or(scryfall);
+    let asked = faces.iter().position(|face| normalize_name(text(face, "name")) == wanted);
+    // A split card asked for by its full name ("Fire // Ice") is read from its left half.
+    let index = asked.or_else(|| (layout == LayoutKind::Split && !faces.is_empty()).then_some(0));
+    let card = index.and_then(|i| faces.get(i)).unwrap_or(scryfall);
     let frame = get_frame_details(card);
     let frame_effects = list(&scryfall["frame_effects"]);
     let (type_line, power, toughness) = (text(card, "type_line"), text(card, "power"), text(card, "toughness"));
@@ -352,7 +363,8 @@ pub fn card_data(scryfall: &Value, input: &CardInput) -> CardData {
 
     let is_creature = !power.is_empty() && !toughness.is_empty();
     let is_emblem = type_line.contains("Emblem");
-    let is_front = scryfall["front"].as_bool().unwrap_or(true);
+    // A split card's "front" is its left half.
+    let is_front = if layout == LayoutKind::Split { index.unwrap_or(0) == 0 } else { scryfall["front"].as_bool().unwrap_or(true) };
     let two_faced = layout.is_transform() || layout.is_mdfc();
 
     let other = faces.iter().find(|face| text(face, "name") != text(card, "name")).filter(|_| !faces.is_empty());
@@ -374,6 +386,8 @@ pub fn card_data(scryfall: &Value, input: &CardInput) -> CardData {
             toughness: text(face, "toughness").into(),
             hint_left: face_type.split(' ').next_back().unwrap_or("").into(),
             hint_right,
+            flavor_text: text(face, "flavor_text").into(),
+            frame: get_frame_details(face),
         }
     });
 
@@ -403,6 +417,7 @@ pub fn card_data(scryfall: &Value, input: &CardInput) -> CardData {
         power: power.into(),
         toughness: toughness.into(),
         loyalty: text(card, "loyalty").into(),
+        defense: text(card, "defense").into(),
         color_identity: list(&card["color_identity"]),
         color_indicator: get_ordered_colors(&list(&card["color_indicator"]).concat()),
         frame,

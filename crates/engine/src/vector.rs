@@ -6,7 +6,8 @@
 // src/templates/_core.py (create_blended_layer, create_blended_solid_color,
 // generate_layer), src/templates/normal.py (EtchedTemplate,
 // ClassicRemasteredTemplate, UniversesBeyondTemplate, LOTRTemplate,
-// ClassicModernTemplate),
+// ClassicModernTemplate), src/templates/battle.py (BattleTemplate,
+// UniversesBeyondBattleTemplate),
 // src/helpers/colors.py (get_pinline_gradient), src/schema/colors.py (the
 // color maps) and src/_state.py (masks, gradient_locations).
 
@@ -45,12 +46,17 @@ pub(crate) fn lookup(map: Map, key: &str) -> Color {
 
 /// Proxyshop's `get_pinline_gradient`: one color flat, two to four blended left to right.
 pub(crate) fn gradient(colors: &str, map: Map) -> Paint {
+    gradient_at(colors, map, &[0.40, 0.60])
+}
+
+/// `gradient`, with the places of a two-color blend given.
+pub(crate) fn gradient_at(colors: &str, map: Map, two: &[f64]) -> Paint {
     if colors.is_empty() {
         return Paint::Flat(lookup(map, "Artifact"));
     }
     let letters: Vec<String> = colors.chars().map(String::from).collect();
     let places: &[f64] = match letters.len() {
-        2 if multicolor(colors) => &[0.40, 0.60],
+        2 if multicolor(colors) => two,
         3 if multicolor(colors) => &[0.26, 0.36, 0.64, 0.74],
         4 if multicolor(colors) => &[0.20, 0.30, 0.45, 0.55, 0.70, 0.80],
         5 if multicolor(colors) => &[0.20, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.80],
@@ -109,7 +115,9 @@ impl Vector<'_, '_> {
         let colors = if colors.len() >= self.color_limit { vec![pinlines.to_string()] } else { colors };
         let mut shown: Vec<String> = Vec::new();
         for (i, key) in colors.iter().enumerate() {
-            let Some(layer) = self.build.named(Some(group), &[key]) else {
+            // A template without a colorless texture (the battle frame) uses its artifact one.
+            let found = self.build.named(Some(group), &[key]).or_else(|| (key == "Colorless").then(|| self.build.named(Some(group), &["Artifact"])).flatten());
+            let Some(layer) = found else {
                 let name = tree::find(&self.build.doc, group).map(|l| l.base().name.clone()).unwrap_or_default();
                 self.build.missing(&name, key);
                 continue;
@@ -213,9 +221,10 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
 
     let mut pinlines_group = v.group(if class == Class::ClassicRemastered { "Pinlines & Textbox" } else { "Pinlines" });
     let twins_group = if class == Class::ClassicRemastered { None } else { v.group("Name & Title Boxes") };
-    let mut textbox_group = v.group("Textbox");
+    let mut textbox_group = v.group(if class == Class::UniversesBeyondBattle { "Textbox Beyond" } else { "Textbox" });
+    let battle = matches!(class, Class::Battle | Class::UniversesBeyondBattle);
     let background_group = match class {
-        Class::Etched => None,
+        Class::Etched | Class::Battle | Class::UniversesBeyondBattle => None,
         Class::UniversesBeyond if f.is_colorless => None,
         _ => v.group("Background"),
     };
@@ -227,7 +236,7 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
 
     let pinlines_map = match class {
         Class::Etched => ETCHED,
-        Class::UniversesBeyond => UNIVERSES,
+        Class::UniversesBeyond | Class::UniversesBeyondBattle => UNIVERSES,
         Class::Lotr => LOTR_LIGHT,
         Class::ClassicModern => CLASSIC_MODERN,
         _ => PINLINES,
@@ -238,10 +247,13 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
         Class::ClassicRemastered if !has_pinlines => None,
         Class::ClassicRemastered if n >= color_limit => Some(gradient(if n == 2 { "Gold" } else { &pinlines }, PINLINES)),
         Class::ClassicRemastered => Some(gradient(&identity, PINLINES)),
+        // The battle frame's two-color pinlines meet nearer the middle.
+        Class::Battle | Class::UniversesBeyondBattle => Some(gradient_at(&blended, pinlines_map, &[0.4543, 0.5886])),
         _ => Some(gradient(&blended, pinlines_map)),
     };
     let twins_look = match class {
         Class::Lotr => Look::Paint(gradient(&twins, LOTR_DARK)),
+        Class::UniversesBeyondBattle => Look::Textures(format!("{twins} Beyond")),
         _ => Look::Textures(twins.clone()),
     };
     // Classic Remastered's background and textbox are lists of texture names.
@@ -355,6 +367,7 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     let shapes: Vec<Option<String>> = match class {
         Class::Etched => vec![card.is_legendary.then(|| v.under(pinlines_group.as_deref(), &["Shape", "Legendary"])).flatten()],
         Class::Lotr => Vec::new(),
+        Class::Battle | Class::UniversesBeyondBattle => vec![v.under(textbox_group.as_deref(), &["Shape", "Normal"])],
         Class::ClassicRemastered => {
             let tf_front = card.is_transform && card.is_front;
             vec![
@@ -467,7 +480,8 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
 
     // ---- legendary crown ---------------------------------------------------------------
 
-    if card.is_legendary {
+    // Battles are never drawn legendary.
+    if card.is_legendary && !battle {
         match class {
             Class::Etched => {
                 if let Some(id) = v.group("Legendary Shadows") {
@@ -524,6 +538,19 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
             plan.white_name = true;
             plan.pt_white = card.is_creature;
             plan.pt_effects = card.is_creature;
+        }
+    }
+    if battle {
+        let text = v.build.text_group();
+        let flip = card.is_front && crate::dfc::flipside_creature(card);
+        plan.rules = v.build.named(text.as_deref(), &[if flip { "Rules Text - Flip" } else { "Rules Text" }]);
+        plan.pt_reference = v.build.named(text.as_deref(), &[if flip { "Defense Reference Flip" } else { "Defense Reference" }]);
+        plan.name_shifted = false;
+        plan.battle = true;
+        if flip {
+            if let Some(divider) = v.build.named(text.as_deref(), &["Divider TF"]) {
+                plan.divider = Some(divider);
+            }
         }
     }
     if class == Class::Etched {

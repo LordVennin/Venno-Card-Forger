@@ -37,6 +37,7 @@ mod dfc;
 mod extras;
 mod planeswalker;
 mod raster;
+mod split;
 mod stack;
 mod token;
 mod vertical;
@@ -512,6 +513,15 @@ pub(crate) struct Plan {
     pub token: Option<String>,
     /// The card is drawn as a plane.
     pub planar: bool,
+    /// The card is drawn as a battle: its defense instead of P/T.
+    pub battle: bool,
+    /// The area rules text stays clear of, when not the bound P/T reference (a battle's defense).
+    pub pt_reference: Option<String>,
+    /// The layer the art goes just above, when not the bound placeholder.
+    pub art_placeholder: Option<String>,
+    /// The card is drawn as a split card; `swap_halves` when it was asked for by its right half.
+    pub split: bool,
+    pub swap_halves: bool,
 }
 
 impl Plan {
@@ -564,6 +574,11 @@ impl Plan {
             rules_one_line: false,
             token: None,
             planar: false,
+            battle: false,
+            pt_reference: None,
+            art_placeholder: None,
+            split: false,
+            swap_halves: false,
         }
     }
 }
@@ -597,12 +612,15 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             raster::frame(&mut build, card, class)
         }
         Class::Token | Class::Planar => token::frame(&mut build, card, class),
+        Class::Split => split::frame(&mut build, card, class),
         Class::Leveler | Class::Mutate | Class::Prototype => {
             let mut plan = raster::frame(&mut build, card, class);
             extras::frame(&mut build, card, class, &mut plan);
             plan
         }
-        Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr => vector::frame(&mut build, card, class),
+        Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr | Class::Battle | Class::UniversesBeyondBattle => {
+            vector::frame(&mut build, card, class)
+        }
         Class::SagaVector | Class::ClassVector | Class::UniversesBeyondSaga | Class::UniversesBeyondClass => vertical::frame(&mut build, card, class),
         Class::Planeswalker | Class::PlaneswalkerBorderless | Class::PlaneswalkerTransform | Class::PlaneswalkerTransformBorderless | Class::PlaneswalkerMdfc | Class::PlaneswalkerMdfcBorderless => {
             planeswalker::frame(&mut build, card, class)
@@ -882,7 +900,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         // type line. Here, if the lifted text would leave the top of the
         // textbox, the room it is fitted to is made shorter and it is fitted
         // again, until it clears the P/T box and stays inside.
-        let pt_area = (card.is_creature && plan.pt_ref).then(|| build.bound(&b.text_refs, "pt")).flatten().and_then(|id| build.area(&id));
+        let pt_area = ((card.is_creature && plan.pt_ref) || plan.pt_reference.is_some()).then(|| plan.pt_reference.clone().or_else(|| build.bound(&b.text_refs, "pt"))).flatten().and_then(|id| build.area(&id));
         if let Some(pt) = pt_area {
             // The same margin from the top that fitting leaves.
             let top = textbox.map_or(layer.bounds.y, |t| t[1] + spare / 2.0);
@@ -960,6 +978,19 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     }
 
     token::text(&mut build, card, &plan);
+    split::text(&mut build, card, &plan, &format, gap, step);
+    if plan.battle {
+        let text = build.text_group();
+        if let Some(id) = build.named(text.as_deref(), &["Defense"]) {
+            build.write(&id, &plain(&card.defense), "card.defense", json!({}));
+        }
+        // The back face's power and toughness, when the back is a creature.
+        if let (true, Some(other)) = (card.is_front && dfc::flipside_creature(card), &card.other_face) {
+            if let Some(id) = build.named(text.as_deref(), &["Flipside Power / Toughness"]) {
+                build.write(&id, &plain(&format!("{}/{}", other.power, other.toughness)), "card.flipsidePt", json!({}));
+            }
+        }
+    }
 
     // ---- art -------------------------------------------------------------------------
 
@@ -981,7 +1012,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                     "frameRef": { "x": r[0], "y": r[1], "w": w, "h": h }, "asset": art.asset, "transform": [s, 0.0, tx, 0.0, s, ty], "fit": "cover"
                 }));
                 // Just above the template's own art placeholder, under the frame.
-                let placeholder = b.art.as_deref().and_then(|id| tree::locate(&build.doc, id));
+                let placeholder = plan.art_placeholder.as_deref().or(b.art.as_deref()).and_then(|id| tree::locate(&build.doc, id));
                 let (parent, index) = match placeholder.as_deref().and_then(|p| p.split_last()) {
                     Some((at, [])) => (build.doc.root.base.id.clone(), at + 1),
                     Some((at, parent)) => (tree::layer_at(&build.doc, parent).id().to_string(), at + 1),
@@ -1021,6 +1052,8 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             _ => build.warn("The template has no art area, so the art was not placed.".into()),
         }
     }
+
+    split::art(&mut build, &plan);
 
     // ---- the document knows what card it is -----------------------------------------
 

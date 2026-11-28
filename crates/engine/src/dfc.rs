@@ -25,7 +25,8 @@ pub(crate) fn flipside_creature(card: &CardData) -> bool {
 
 /// Whether the class draws the transform or modal parts of the frame.
 fn draws_faces(class: Class) -> bool {
-    !matches!(class, Class::Ixalan)
+    // Proxyshop's battle templates do not take the transform steps.
+    !matches!(class, Class::Ixalan | Class::Battle | Class::UniversesBeyondBattle)
 }
 
 /// The group with this face's transform icons or modal hint.
