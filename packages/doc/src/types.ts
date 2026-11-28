@@ -249,6 +249,8 @@ export type TextLayer = LayerBase & {
   fitStep?: number;
   /** Where box text sits in its box when it is shorter than the box. Default "top". */
   verticalAlign?: "top" | "center";
+  /** Turned by this many degrees (clockwise on screen) about the top-left of its box, or its origin for point text: laid out upright, then turned. */
+  turn?: number;
 };
 
 export type ArtFrameLayer = LayerBase & {

@@ -200,12 +200,15 @@ export function convertPsd(psd: Psd, options: ConvertOptions): ConvertResult {
 function convertText(layer: PsdLayer, warn: Warn) {
   const text = layer.text!;
   const t = text.transform ?? [1, 0, 0, 1, 0, 0];
-  if (Math.abs(t[1]!) > 1e-6 || Math.abs(t[2]!) > 1e-6) warn("rotated or skewed text is not supported; drawn upright");
+  // A turn is kept (the text is laid out upright, then turned about its anchor); a skew is not.
+  const turn = (Math.atan2(t[1]!, t[0]!) * 180) / Math.PI;
+  const skewed = Math.abs(t[0]! * t[2]! + t[1]! * t[3]!) > 1e-6;
+  if (skewed) warn("skewed text is not supported; drawn without the skew");
   if (text.warp && text.warp.style !== "none") warn(`text warp (${text.warp.style}) is not supported`);
   if (text.orientation === "vertical") warn("vertical text is not supported");
   // The text's own scale multiplies every size in it.
-  const sx = Math.abs(t[0] ?? 1);
-  const sy = Math.abs(t[3] ?? 1);
+  const sx = Math.hypot(t[0] ?? 1, t[1] ?? 0);
+  const sy = Math.hypot(t[2] ?? 0, t[3] ?? 1);
 
   // The style of each run is the layer's style with the run's differences on top.
   // Either may be missing a field, so the base style is the first run's.
@@ -273,5 +276,6 @@ function convertText(layer: PsdLayer, warn: Warn) {
       align: (justification === "center" || justification === "right" ? justification : "left") as "left" | "center" | "right",
     },
     fit: "none" as const,
+    ...(Math.abs(turn) > 1e-6 ? { turn } : {}),
   };
 }

@@ -592,6 +592,9 @@ impl<'a> RenderPass<'a> {
     fn text_cache(&mut self, layer: &TextLayer) -> &mut TextCache {
         let mut hash = Fnv::new();
         hash.json(&(&layer.bounds, &layer.origin, &layer.content, &layer.style, &layer.fit, &layer.vertical_align));
+        if let Some(turn) = layer.turn {
+            hash.json(&turn);
+        }
         hash.write(&self.cache.fonts.version().to_le_bytes());
         let fingerprint = hash.0;
         let stale = self.cache.texts.get(&layer.base.id).is_none_or(|c| c.fingerprint != fingerprint);
@@ -959,6 +962,9 @@ impl Renderer {
                 Layer::Shape(l) => content.json(&(&l.path, &l.fill, &l.stroke)),
                 Layer::Text(l) => {
                     content.json(&(&l.bounds, &l.origin, &l.content, &l.style, &l.fit, &l.vertical_align));
+                    if let Some(turn) = l.turn {
+                        content.json(&turn);
+                    }
                     content.write(&self.fonts.version().to_le_bytes());
                 }
             }

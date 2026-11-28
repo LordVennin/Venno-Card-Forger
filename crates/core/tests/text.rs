@@ -281,3 +281,17 @@ fn loading_a_font_redraws_an_open_document() {
     let fresh = renderer.render(session.doc(), &AssetBytes::new());
     assert_eq!(session.frame(), &fresh.pixels[..]);
 }
+
+#[test]
+fn turned_text_is_laid_out_upright_then_turned_about_its_origin() {
+    // Upright, "ab" from (10, 100) has its ink at [15, 50, 145, 100].
+    let l = plain("ab", json!({ "origin": { "x": 10, "y": 100 }, "turn": -90 }));
+    // A quarter turn back about (10, 100): x goes up the page, y to the left of the origin.
+    let i = ink(&l);
+    for (got, want) in i.iter().zip([-40.0, -35.0, 10.0, 95.0]) {
+        assert!((got - want).abs() < 1e-6, "{i:?}");
+    }
+    // The outlines turn with it.
+    let bounds = l.parts[0].1.bounds();
+    assert!((bounds.left() as f64 - -40.0).abs() < 1.0 && (bounds.bottom() as f64 - 95.0).abs() < 1.0, "{bounds:?}");
+}

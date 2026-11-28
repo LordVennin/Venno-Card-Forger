@@ -141,7 +141,7 @@ fn scale_group(group: &mut GroupLayer, s: f64, fonts: &Fonts, texts: &mut TextOu
             Layer::Text(l) => {
                 // Laid out at full size, as the real document does, then its outlines scaled:
                 // a group standing in for the layer, holding one shape for each color of ink.
-                let made_from = fnv(format!("{}|{}|{s}", serde_json::to_string(&(&l.bounds, &l.origin, &l.content, &l.style, &l.fit, &l.vertical_align)).unwrap_or_default(), fonts.version()).as_bytes());
+                let made_from = fnv(format!("{}|{}|{s}", serde_json::to_string(&(&l.bounds, &l.origin, &l.content, &l.style, &l.fit, &l.vertical_align, &l.turn)).unwrap_or_default(), fonts.version()).as_bytes());
                 if texts.texts.get(&l.base.id).is_none_or(|(from, _)| *from != made_from) {
                     let parts = layout_text(l, fonts).parts.iter().map(|(color, path)| (*color, outline(path, s))).collect();
                     texts.texts.insert(l.base.id.clone(), (made_from, parts));

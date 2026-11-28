@@ -540,6 +540,10 @@ pub struct TextLayer {
     /// Where box text sits in its box when it is shorter than the box. Default top.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vertical_align: Option<VerticalAlign>,
+    /// Turned by this many degrees (clockwise on screen) about the top-left of
+    /// its box, or its origin for point text: laid out upright, then turned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

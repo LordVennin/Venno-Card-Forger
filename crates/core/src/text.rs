@@ -452,7 +452,7 @@ pub fn layout_text(layer: &TextLayer, fonts: &Fonts) -> TextLayout {
             pen += glyph.advance * scale;
         }
     }
-    TextLayout {
+    let layout = TextLayout {
         parts: builders.into_iter().filter_map(|(color, path)| Some((color, path.finish()?))).collect(),
         ink: placed.ink.map(|i| [i[0], i[1] + shift, i[2], i[3] + shift]),
         missing: shaped.missing,
@@ -460,5 +460,32 @@ pub fn layout_text(layer: &TextLayer, fonts: &Fonts) -> TextLayout {
         lines: placed.lines.len(),
         paragraph_ink: placed.paragraph_ink.iter().map(|ink| ink.map(|i| [i[0], i[1] + shift, i[2], i[3] + shift])).collect(),
         line_ink: placed.line_ink.iter().map(|ink| ink.map(|i| [i[0], i[1] + shift, i[2], i[3] + shift])).collect(),
+    };
+    match layer.turn.filter(|t| t.abs() > 1e-9) {
+        Some(degrees) => {
+            let anchor = layer.origin.map_or((layer.bounds.x, layer.bounds.y), |o| (o.x, o.y));
+            turned(layout, degrees, anchor)
+        }
+        None => layout,
     }
+}
+
+/// A layout turned about a point: its outlines, and its ink boxes as the boxes around the turned ones.
+fn turned(mut layout: TextLayout, degrees: f64, (ax, ay): (f64, f64)) -> TextLayout {
+    let transform = tiny_skia::Transform::from_rotate_at(degrees as f32, ax as f32, ay as f32);
+    layout.parts = layout.parts.into_iter().filter_map(|(color, path)| Some((color, path.transform(transform)?))).collect();
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let turn = |ink: [f64; 4]| {
+        let corners = [(ink[0], ink[1]), (ink[2], ink[1]), (ink[0], ink[3]), (ink[2], ink[3])].map(|(x, y)| {
+            let (dx, dy) = (x - ax, y - ay);
+            (ax + dx * cos - dy * sin, ay + dx * sin + dy * cos)
+        });
+        let xs = corners.map(|c| c.0);
+        let ys = corners.map(|c| c.1);
+        [xs.iter().copied().fold(f64::MAX, f64::min), ys.iter().copied().fold(f64::MAX, f64::min), xs.iter().copied().fold(f64::MIN, f64::max), ys.iter().copied().fold(f64::MIN, f64::max)]
+    };
+    layout.ink = layout.ink.map(turn);
+    layout.paragraph_ink = layout.paragraph_ink.into_iter().map(|i| i.map(turn)).collect();
+    layout.line_ink = layout.line_ink.into_iter().map(|i| i.map(turn)).collect();
+    layout
 }
