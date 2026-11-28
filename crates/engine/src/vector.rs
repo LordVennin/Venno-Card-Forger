@@ -7,7 +7,8 @@
 // generate_layer), src/templates/normal.py (EtchedTemplate,
 // ClassicRemasteredTemplate, UniversesBeyondTemplate, LOTRTemplate,
 // ClassicModernTemplate), src/templates/battle.py (BattleTemplate,
-// UniversesBeyondBattleTemplate),
+// UniversesBeyondBattleTemplate), src/templates/adventure.py
+// (AdventureVectorMod, AdventureVectorTemplate),
 // src/helpers/colors.py (get_pinline_gradient), src/schema/colors.py (the
 // color maps) and src/_state.py (masks, gradient_locations).
 
@@ -32,6 +33,10 @@ use serde_json::json;
 pub(crate) type Map = &'static [(&'static str, [u8; 3])];
 
 pub(crate) const PINLINES: Map = &[("W", [246, 246, 239]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [174, 151, 135]), ("Artifact", [230, 236, 242]), ("Colorless", [230, 236, 242]), ("Vehicle", [77, 45, 5])];
+const ADVENTURE_NAME: Map = &[("W", [179, 172, 156]), ("U", [43, 126, 167]), ("B", [104, 103, 102]), ("R", [159, 83, 59]), ("G", [68, 96, 63]), ("Gold", [166, 145, 80]), ("Land", [177, 166, 169])];
+const ADVENTURE_TYPELINE: Map = &[("W", [129, 120, 103]), ("U", [3, 94, 127]), ("B", [44, 41, 40]), ("R", [124, 51, 33]), ("G", [11, 53, 30]), ("Gold", [117, 90, 40]), ("Land", [154, 137, 130])];
+const ADVENTURE_ACCENT: Map = &[("W", [90, 82, 71]), ("U", [2, 67, 96]), ("B", [20, 17, 19]), ("R", [81, 34, 22]), ("G", [2, 34, 16]), ("Gold", [75, 62, 37]), ("Land", [115, 98, 89])];
+const ADVENTURE_WINGS: Map = &[("W", [213, 203, 181]), ("U", [181, 198, 213]), ("B", [162, 155, 152]), ("R", [192, 142, 115]), ("G", [174, 174, 155]), ("Gold", [196, 172, 131]), ("Land", [194, 178, 177])];
 pub(crate) const INDICATOR: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220]), ("Land", [165, 150, 132])];
 pub(crate) const CROWN: Map = &[("W", [248, 244, 240]), ("U", [0, 109, 174]), ("B", [57, 52, 49]), ("R", [222, 60, 35]), ("G", [0, 109, 66]), ("Gold", [239, 209, 107]), ("Land", [165, 150, 132]), ("Artifact", [181, 197, 205]), ("Colorless", [214, 214, 220])];
 const ETCHED: Map = &[("W", [252, 254, 255]), ("U", [0, 117, 190]), ("B", [39, 38, 36]), ("R", [239, 56, 39]), ("G", [0, 123, 67]), ("Gold", [246, 210, 98]), ("Land", [136, 120, 98]), ("Artifact", [194, 210, 221]), ("Colorless", [194, 210, 221]), ("Vehicle", [77, 45, 5])];
@@ -219,16 +224,22 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
 
     // ---- groups ------------------------------------------------------------------------
 
-    let mut pinlines_group = v.group(if class == Class::ClassicRemastered { "Pinlines & Textbox" } else { "Pinlines" });
+    let adventure = class == Class::AdventureVector;
+    let storybook = if adventure { v.group("Storybook") } else { None };
+    let mut pinlines_group = match class {
+        Class::ClassicRemastered => v.group("Pinlines & Textbox"),
+        Class::AdventureVector => v.under(v.group("Pinlines").as_deref(), &["Pinlines"]),
+        _ => v.group("Pinlines"),
+    };
     let twins_group = if class == Class::ClassicRemastered { None } else { v.group("Name & Title Boxes") };
-    let mut textbox_group = v.group(if class == Class::UniversesBeyondBattle { "Textbox Beyond" } else { "Textbox" });
+    let mut textbox_group = if adventure { v.under(storybook.as_deref(), &["Right"]) } else { v.group(if class == Class::UniversesBeyondBattle { "Textbox Beyond" } else { "Textbox" }) };
     let battle = matches!(class, Class::Battle | Class::UniversesBeyondBattle);
     let background_group = match class {
         Class::Etched | Class::Battle | Class::UniversesBeyondBattle => None,
         Class::UniversesBeyond if f.is_colorless => None,
         _ => v.group("Background"),
     };
-    let crown_group = v.group("Legendary Crown");
+    let crown_group = if adventure { v.under(v.group("Legendary Crown").as_deref(), &["Legendary Crown"]) } else { v.group("Legendary Crown") };
     let pt_group = v.group("PT Box");
     let border_group = v.group("Border");
 
@@ -321,6 +332,8 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
         _ => Look::Textures(twins.clone()),
     };
     let masks = match class {
+        // The adventure template's main textbox has its own half mask.
+        Class::AdventureVector => v.masks(2),
         Class::ClassicRemastered => {
             if within(n) {
                 v.masks(n)
@@ -368,6 +381,11 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
         Class::Etched => vec![card.is_legendary.then(|| v.under(pinlines_group.as_deref(), &["Shape", "Legendary"])).flatten()],
         Class::Lotr => Vec::new(),
         Class::Battle | Class::UniversesBeyondBattle => vec![v.under(textbox_group.as_deref(), &["Shape", "Normal"])],
+        Class::AdventureVector => vec![
+            v.under(border_group.as_deref(), &[if card.is_legendary { "Legendary" } else { "Normal" }]),
+            card.is_legendary.then(|| v.under(pinlines_group.as_deref(), &["Shape", "Legendary"])).flatten(),
+            card.is_creature.then(|| v.under(pt_group.as_deref(), &["Shape"])).flatten(),
+        ],
         Class::ClassicRemastered => {
             let tf_front = card.is_transform && card.is_front;
             vec![
@@ -468,13 +486,54 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
         }
     }
     v.generate(twins_group.as_deref(), "Name and Title Boxes", twins_look, &masks, &pinlines);
-    v.generate(textbox_group.as_deref(), "Textbox", textbox_look, &masks, &pinlines);
+    let textbox_masks: Vec<String> = if adventure { v.under(v.group("Masks").as_deref(), &["Right", "1/2"]).into_iter().collect() } else { masks.clone() };
+    v.generate(textbox_group.as_deref(), "Textbox", textbox_look, &textbox_masks, &pinlines);
     v.generate(background_group.as_deref(), "Background", background_look, &masks, &pinlines);
 
     // Colorless Universes Beyond cards show the art through their boxes.
     if class == Class::UniversesBeyond && f.is_colorless {
         for group in [&twins_group, &textbox_group].into_iter().flatten() {
             v.build.set(group, json!({ "fillOpacity": 0.6 }));
+        }
+    }
+
+    // ---- the adventure's storybook -----------------------------------------------------
+
+    if let (true, Some(book)) = (adventure, &storybook) {
+        let cost = card.other_face.as_ref().map(|o| o.mana_cost.clone()).unwrap_or_default();
+        // Proxyshop's adventure_colors: from the adventure's own cost.
+        let mut letters: Vec<char> = "WUBRG".chars().filter(|c| cost.contains(*c)).collect();
+        letters.dedup();
+        let hybrid = cost.split('{').any(|sym| sym.contains('/') && sym.chars().filter(|c| "WUBRG".contains(*c)).count() > 1);
+        let colors = if hybrid {
+            "Land".to_string()
+        } else if letters.len() > 1 {
+            "Gold".to_string()
+        } else if letters.is_empty() {
+            "Colorless".to_string()
+        } else {
+            letters[0].to_string()
+        };
+        let part = |v: &Vector, name: &str| v.under(Some(book), &[name]);
+        if let Some(look) = &pinlines_look {
+            let group = part(&v, "Pinlines");
+            v.generate(group.as_deref(), "Storybook Pinlines", Look::Paint(clone_paint(look)), &[], &pinlines);
+        }
+        let wings = part(&v, "Wings");
+        v.generate(wings.as_deref(), "Storybook Wings", Look::Paint(gradient(&blended, ADVENTURE_WINGS)), &[], &pinlines);
+        let left = part(&v, "Left");
+        v.generate(left.as_deref(), "Storybook Left", Look::Textures(colors.clone()), &[], &pinlines);
+        // Colorless adventures keep the template's own colors here.
+        if colors != "Colorless" {
+            for (name, map) in [("Adventure Name", ADVENTURE_NAME), ("Adventure Typeline", ADVENTURE_TYPELINE), ("Adventure Typeline Accent", ADVENTURE_ACCENT)] {
+                let group = part(&v, name);
+                v.generate(group.as_deref(), name, Look::Solids(vec![lookup(map, &colors)]), &[], &pinlines);
+            }
+        }
+        if card.is_legendary {
+            if let Some(outer) = v.group("Legendary Crown") {
+                v.build.show(&outer);
+            }
         }
     }
 

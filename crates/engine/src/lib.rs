@@ -618,14 +618,13 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             extras::frame(&mut build, card, class, &mut plan);
             plan
         }
-        Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr | Class::Battle | Class::UniversesBeyondBattle => {
+        Class::Etched | Class::ClassicRemastered | Class::ClassicModern | Class::UniversesBeyond | Class::Lotr | Class::Battle | Class::UniversesBeyondBattle | Class::AdventureVector => {
             vector::frame(&mut build, card, class)
         }
         Class::SagaVector | Class::ClassVector | Class::UniversesBeyondSaga | Class::UniversesBeyondClass => vertical::frame(&mut build, card, class),
         Class::Planeswalker | Class::PlaneswalkerBorderless | Class::PlaneswalkerTransform | Class::PlaneswalkerTransformBorderless | Class::PlaneswalkerMdfc | Class::PlaneswalkerMdfcBorderless => {
             planeswalker::frame(&mut build, card, class)
         }
-        other => return Err(format!("The {other:?} template class is not drawn yet.")),
     };
     if class == Class::ClassicRemastered {
         plan.name_shifted = false;

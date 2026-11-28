@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Ported from Proxyshop src/templates/leveler.py (LevelerMod),
+// Ported from Proxyshop src/templates/adventure.py (AdventureMod),
+// src/templates/leveler.py (LevelerMod),
 // src/templates/mutate.py (MutateMod), src/templates/prototype.py
 // (PrototypeMod), src/layouts.py (LevelerLayout, MutateLayout,
 // PrototypeLayout) and src/enums/mtg.py (CardTextPatterns.LEVELER,
@@ -138,6 +139,41 @@ pub(crate) fn text(build: &mut Builder, card: &CardData, class: Class, format: &
             let at = area(build, text.as_deref(), "Mutate Reference");
             if let Some(id) = build.named(text.as_deref(), &["Mutate"]) {
                 area_text(build, &id, &line, at, format, "card.mutate");
+            }
+        }
+        Class::AdventureVector => {
+            let Some(other) = card.other_face.clone() else { return };
+            let get = |build: &Builder, name: &str| build.named(text.as_deref(), &[name]);
+            let mut cost_left = None;
+            if let Some(id) = get(build, "Mana Cost - Adventure") {
+                let formatted = format_rules_text(&other.mana_cost, "", format);
+                build.write(&id, &RichText { runs: formatted.content.runs, paragraphs: Vec::new() }, "card.adventureMana", json!({}));
+                cost_left = build.layout(&id).and_then(|l| l.ink).map(|ink| ink[0]);
+            }
+            if let Some(id) = get(build, "Card Name - Adventure") {
+                // Shrunk to stay clear of the adventure's cost.
+                let mut more = json!({});
+                if let (Some(right), Some(layer)) = (cost_left, build.text(&id)) {
+                    let gap = (build.doc.width as f64 / 3264.0 * 30.0).floor();
+                    let left = layer.origin.map_or(layer.bounds.x, |o| o.x) - layer.style.size;
+                    if right - gap > left + layer.style.size {
+                        more = json!({ "box": { "x": left, "y": layer.bounds.y, "w": right - gap - left, "h": layer.bounds.h }, "fit": "shrinkWidth", "fitStep": 0.4 * build.doc.dpi / 72.0 });
+                    }
+                }
+                build.write(&id, &plain(&other.name), "card.adventureName", more);
+            }
+            if let Some(id) = get(build, "Typeline - Adventure") {
+                build.write(&id, &plain(&other.type_line), "card.adventureType", json!({}));
+            }
+            let oracle = if remove_reminder { strip_reminder_text(&other.oracle_text) } else { other.oracle_text.clone() };
+            let at = area(build, text.as_deref(), "Textbox Reference - Adventure");
+            if let Some(id) = get(build, "Rules Text - Adventure") {
+                let formatted = format_rules_text(&oracle, &other.flavor_text, &RulesFormat { centered: false, ..format.clone() });
+                let mut more = json!({});
+                if let (Some(a), Some(layer)) = (at, build.text(&id)) {
+                    more = json!({ "box": { "x": layer.bounds.x, "y": a[1], "w": layer.bounds.w, "h": a[3] - a[1] }, "fit": FitMode::ShrinkHeight, "fitStep": 0.4 * build.doc.dpi / 72.0, "verticalAlign": VerticalAlign::Center });
+                }
+                build.write(&id, &formatted.content, "card.adventureRules", more);
             }
         }
         Class::Prototype => {

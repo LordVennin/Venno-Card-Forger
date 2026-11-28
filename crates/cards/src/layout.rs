@@ -341,7 +341,8 @@ pub fn card_data(scryfall: &Value, input: &CardInput) -> CardData {
     // The face that was asked for, or the card itself.
     let asked = faces.iter().position(|face| normalize_name(text(face, "name")) == wanted);
     // A split card asked for by its full name ("Fire // Ice") is read from its left half.
-    let index = asked.or_else(|| (layout == LayoutKind::Split && !faces.is_empty()).then_some(0));
+    // An adventure card is always read from its main half, with the adventure as its other face.
+    let index = if layout == LayoutKind::Adventure && !faces.is_empty() { Some(0) } else { asked.or_else(|| (layout == LayoutKind::Split && !faces.is_empty()).then_some(0)) };
     let card = index.and_then(|i| faces.get(i)).unwrap_or(scryfall);
     let frame = get_frame_details(card);
     let frame_effects = list(&scryfall["frame_effects"]);
