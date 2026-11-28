@@ -51,6 +51,12 @@ Measured with text included (fonts loaded). Default states are compared with the
 ### Templates added from Proxyshop's downloader
 On 2026-11-28 every template Proxyshop's downloader offers was imported, and each PSD's embedded composite became its default-state reference. Of the 33 checked (`pw-tf-front` was being imported again during the run), 17 match within the usual limits. The 16 below the limit have not been looked into yet; the worst are `battle` (23.1 dB), `split` (28.2), `normal-vector` (29.2), `classic-modern` (29.7), `classic-remastered` (29.8) and `lord-of-the-rings` (31.5). The heatmaps are in `out/golden/`. Their limits were not lowered: they are listed here until each is fixed or explained.
 
+- `normal-classic`, `universes-beyond`, `prototype`: text edges only (see "Text edges"); `prototype` also draws its placeholder "cost" in the symbol font.
+- `mdfc-front`, `mdfc-back`, `pw-mdfc-front`, `pw-mdfc-front-extended`: the modal hint's right-hand text is set in Times New Roman, which is not in `fixtures/local/fonts`; otherwise text edges.
+- `etched`: a one-pixel stroke along the textbox's left and bottom edges.
+- `vertical-mode`: an oval near the top-left corner (the transform icon's circle, it seems) and the textbox's bottom line.
+- `planar`: a faint difference over the whole frame, as if a blend or opacity differed.
+- `lord-of-the-rings`: the name and type line text, and the edges of the frame outline.
 - `battle`: the pinline strokes differ along their edges. (Its legal line is turned text; since 2026-11-28 turned text is drawn, so the line is there now.)
 
 ### Text edges
