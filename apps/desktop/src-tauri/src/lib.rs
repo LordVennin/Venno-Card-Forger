@@ -21,12 +21,28 @@ use tauri::{Manager, State};
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct Settings {
-    /// A folder of imported template packages (each a folder with doc.json and manifest.json).
-    templates_dir: String,
+    /// Where imported templates are kept (each a folder with doc.json and manifest.json), when
+    /// the user moved it in Settings. Empty: the app's own folder. (An older `templatesDir`, chosen
+    /// from the card panel, is not read: the library starts in its default place.)
+    templates_folder: String,
     fonts_dir: String,
 }
 
+/// What the settings dialog shows: the settings, and where the template library actually is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsView {
+    #[serde(flatten)]
+    settings: Settings,
+    /// The folder templates are kept in now.
+    templates_in: String,
+    /// Where they are kept unless moved.
+    templates_default: String,
+}
+
 struct Shared {
+    /// The template library's default place, in the app's data folder.
+    library_default: PathBuf,
     settings_file: PathBuf,
     settings: Mutex<Settings>,
     /// One client for the whole app, so requests are spaced out whoever asks.
@@ -61,9 +77,23 @@ fn read(path: &Path) -> Answer<Vec<u8>> {
 
 // ---- settings --------------------------------------------------------------------
 
+/// The folder imported templates are kept in, made if it is not there yet.
+fn library(shared: &Shared) -> Answer<PathBuf> {
+    let chosen = shared.settings.lock().unwrap().templates_folder.clone();
+    let dir = if chosen.is_empty() { shared.library_default.clone() } else { PathBuf::from(chosen) };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+fn library_str(shared: &Shared) -> Answer<String> {
+    Ok(library(shared)?.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
-fn settings(shared: State<Shared>) -> Settings {
-    shared.settings.lock().unwrap().clone()
+fn settings(shared: State<Shared>) -> SettingsView {
+    let settings = shared.settings.lock().unwrap().clone();
+    let templates_in = if settings.templates_folder.is_empty() { shared.library_default.clone() } else { PathBuf::from(&settings.templates_folder) };
+    SettingsView { settings, templates_in: templates_in.to_string_lossy().into_owned(), templates_default: shared.library_default.to_string_lossy().into_owned() }
 }
 
 #[tauri::command]
@@ -94,13 +124,14 @@ struct TemplateEntry {
 /// The template packages in the templates folder, by name.
 #[tauri::command]
 fn templates(shared: State<Shared>) -> Answer<Vec<TemplateEntry>> {
-    let dir = shared.settings.lock().unwrap().templates_dir.clone();
-    if dir.is_empty() {
-        return Ok(Vec::new());
-    }
+    let dir = library_str(&shared)?;
     let mut found = Vec::new();
     for entry in std::fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?.filter_map(Result::ok) {
         let path = entry.path();
+        // Imports still being written are kept in hidden folders.
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
         let Ok(manifest) = std::fs::read_to_string(path.join("manifest.json")) else { continue };
         if !path.join("doc.json").is_file() {
             continue;
@@ -119,7 +150,7 @@ fn templates(shared: State<Shared>) -> Answer<Vec<TemplateEntry>> {
 /// A template package's document and manifest, as text.
 #[tauri::command(async)]
 fn template(shared: State<Shared>, folder: String) -> Answer<Value> {
-    let dir = shared.settings.lock().unwrap().templates_dir.clone();
+    let dir = library_str(&shared)?;
     let text = |name: &str| inside(&dir, &format!("{folder}/{name}")).and_then(|p| std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display())));
     Ok(json!({ "doc": text("doc.json")?, "manifest": text("manifest.json")? }))
 }
@@ -127,8 +158,98 @@ fn template(shared: State<Shared>, folder: String) -> Answer<Value> {
 /// One of a template package's files (an image), as bytes.
 #[tauri::command(async)]
 fn template_asset(shared: State<Shared>, folder: String, path: String) -> Answer<Response> {
-    let dir = shared.settings.lock().unwrap().templates_dir.clone();
+    let dir = library_str(&shared)?;
     Ok(Response::new(read(&inside(&dir, &format!("{folder}/{path}"))?)?))
+}
+
+// ---- importing templates -----------------------------------------------------------
+//
+// The conversion itself runs in the webview (the importer is TypeScript on ag-psd); this side
+// reads the PSD and writes the package. A package is written into a hidden folder and only
+// takes its name when it is complete, so a failed or stopped import leaves nothing half-made.
+
+/// A template package's name, checked to be a plain folder name.
+fn package_name(name: &str) -> Answer<String> {
+    let ok = !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\']) && name != "..";
+    ok.then(|| name.to_string()).ok_or_else(|| format!("\"{name}\" cannot be a template's name."))
+}
+
+fn staging(shared: &Shared, name: &str) -> Answer<PathBuf> {
+    Ok(library(shared)?.join(format!(".importing-{}", package_name(name)?)))
+}
+
+/// Part of a PSD: `length` bytes from `offset`, fewer at its end. Large files cross the bridge
+/// much faster in parts than in one piece.
+#[tauri::command(async)]
+fn psd_part(path: String, offset: u64, length: u64) -> Answer<Response> {
+    use std::io::{Read, Seek, SeekFrom};
+    let path = PathBuf::from(path);
+    if path.extension().and_then(|e| e.to_str()).is_none_or(|e| !matches!(e.to_ascii_lowercase().as_str(), "psd" | "psb")) {
+        return Err(format!("{} is not a PSD file.", path.display()));
+    }
+    let mut file = std::fs::File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    file.seek(SeekFrom::Start(offset)).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut data = Vec::with_capacity(length as usize);
+    file.take(length).read_to_end(&mut data).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Response::new(data))
+}
+
+/// A file's size in bytes.
+#[tauri::command]
+fn file_size(path: String) -> Answer<u64> {
+    std::fs::metadata(&path).map(|m| m.len()).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Start writing a template package.
+#[tauri::command]
+fn import_begin(shared: State<Shared>, name: String) -> Answer<()> {
+    let dir = staging(&shared, &name)?;
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::create_dir_all(dir.join("assets")).map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// One file of the package being written. The bytes are the request's body.
+#[tauri::command]
+fn import_write(shared: State<Shared>, request: tauri::ipc::Request) -> Answer<()> {
+    let name = header(&request, "x-name")?;
+    let path = header(&request, "x-path")?;
+    let target = inside(&staging(&shared, &name)?.to_string_lossy(), &path)?;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("There was nothing to write.".into()) };
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&target, data).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// The package is complete: give it its name, replacing one imported before.
+#[tauri::command]
+fn import_finish(shared: State<Shared>, name: String) -> Answer<()> {
+    let from = staging(&shared, &name)?;
+    let to = library(&shared)?.join(package_name(&name)?);
+    if to.exists() {
+        std::fs::remove_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    std::fs::rename(&from, &to).map_err(|e| format!("{}: {e}", to.display()))
+}
+
+/// Throw away a package that was not finished.
+#[tauri::command]
+fn import_abort(shared: State<Shared>, name: String) -> Answer<()> {
+    let dir = staging(&shared, &name)?;
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    Ok(())
+}
+
+/// Show the template library in the file manager.
+#[tauri::command]
+fn show_templates(shared: State<Shared>) -> Answer<()> {
+    let dir = library(&shared)?;
+    let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener).arg(&dir).spawn().map(|_| ()).map_err(|e| format!("Could not open {}: {e}", dir.display()))
 }
 
 fn is_font(path: &Path) -> bool {
@@ -361,19 +482,20 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let settings_file = app.path().app_config_dir()?.join("settings.json");
+            let library_default = app.path().app_data_dir()?.join("templates");
             let mut settings: Settings = std::fs::read_to_string(&settings_file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
             // For trying the app out against a set of fixtures without touching saved settings.
             if let Some(dir) = std::env::var_os("CARDSMITH_TEMPLATES") {
-                settings.templates_dir = dir.to_string_lossy().into_owned();
+                settings.templates_folder = dir.to_string_lossy().into_owned();
             }
             if let Some(dir) = std::env::var_os("CARDSMITH_FONTS") {
                 settings.fonts_dir = dir.to_string_lossy().into_owned();
             }
             let cache = std::env::var_os("CARDSMITH_CACHE").map(PathBuf::from).unwrap_or_else(cache_dir);
-            app.manage(Shared { settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())) });
+            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

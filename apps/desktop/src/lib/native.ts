@@ -10,7 +10,10 @@ import type { FillInfo } from "./core";
 /** False in a plain browser (the parity tests, `vite` on its own), where there is no native side. */
 export const hasNative = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export type Settings = { templatesDir: string; fontsDir: string };
+/** What is saved. `templatesFolder` is empty while the template library is in its default place. */
+export type Settings = { templatesFolder: string; fontsDir: string };
+/** The settings, and where the template library is now and by default. */
+export type SettingsView = Settings & { templatesIn: string; templatesDefault: string };
 export type TemplateEntry = { folder: string; id: string; name: string; buildable: boolean };
 export type Printing = { set: string; setName: string; number: string; year: string; rarity: string; artist: string; thumbnail: string | null };
 export type Extras = { setSize: number | null; symbolSvg: string | null; watermarkSvg: string | null };
@@ -25,7 +28,7 @@ export type FillResult = { ticket: number | null; provider: string; notices: str
 const bytes = async (command: string, args: Record<string, unknown>) => new Uint8Array(await invoke<ArrayBuffer>(command, args));
 
 export const native = {
-  settings: () => invoke<Settings>("settings"),
+  settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   templates: () => invoke<TemplateEntry[]>("templates"),
   template: (folder: string) => invoke<{ doc: string; manifest: string }>("template", { folder }),
@@ -66,6 +69,30 @@ export const native = {
   async openDocument(): Promise<{ path: string; data: Uint8Array } | null> {
     const path = await open({ title: "Open a card", filters: [{ name: "Cardsmith document", extensions: ["cardsmith"] }] });
     return typeof path === "string" ? { path, data: await native.documentFile(path) } : null;
+  },
+
+  // ---- importing templates: the conversion runs in a worker here, the files are read and written there
+
+  /** A PSD read in parts, which crosses the bridge much faster than in one piece. */
+  async psdInParts(path: string, part = 16 << 20, onRead?: (done: number, total: number) => void): Promise<Uint8Array> {
+    const size = await invoke<number>("file_size", { path });
+    const out = new Uint8Array(size);
+    for (let offset = 0; offset < size; offset += part) {
+      out.set(await bytes("psd_part", { path, offset, length: Math.min(part, size - offset) }), offset);
+      onRead?.(Math.min(offset + part, size), size);
+    }
+    return out;
+  },
+  importBegin: (name: string) => invoke<void>("import_begin", { name }),
+  importWrite: (name: string, path: string, data: Uint8Array) =>
+    invoke<void>("import_write", data, { headers: { "x-name": encodeURIComponent(name), "x-path": encodeURIComponent(path) } }),
+  importFinish: (name: string) => invoke<void>("import_finish", { name }),
+  importAbort: (name: string) => invoke<void>("import_abort", { name }),
+  showTemplates: () => invoke<void>("show_templates"),
+  /** Ask for PSD files to import; several can be picked at once. */
+  async choosePsds(): Promise<string[]> {
+    const picked = await open({ title: "Choose Proxyshop templates (PSD files) to import", multiple: true, filters: [{ name: "Photoshop templates", extensions: ["psd", "psb"] }] });
+    return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
   },
 
   /** Write bytes to a file. The bytes go as the request's body, not as JSON. */

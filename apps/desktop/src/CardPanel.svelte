@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { BuildReport } from "./lib/core";
   import type { RemoteCore } from "./lib/remote";
-  import { native, type Extras, type Printing, type SetEntry, type Settings, type TemplateEntry, type TierState } from "./lib/native";
+  import { native, type Extras, type Printing, type SetEntry, type SettingsView, type TemplateEntry, type TierState } from "./lib/native";
+  import { importPsds, type ImportStatus } from "./lib/importing";
   import { SYMBOL_GROUPS, symbolColor } from "./lib/symbols";
 
   // The card panel: choose a template, find a card (or write one), give it
@@ -34,7 +35,10 @@
     demoReorder?: () => Promise<string>;
   } = $props();
 
-  let settings = $state<Settings>({ templatesDir: "", fontsDir: "" });
+  let settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
+  let showSettings = $state(false);
+  /** The import under way, if any. */
+  let importing = $state<ImportStatus | null>(null);
   let templates = $state<TemplateEntry[]>([]);
   let fontCount = $state(0);
   let folder = $state("");
@@ -97,8 +101,19 @@
   async function demo() {
     const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
     if (!text) return;
-    const want = JSON.parse(text) as { open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+    const want = JSON.parse(text) as { settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
     tier = want.tier ?? tier;
+    if (want.settings) {
+      showSettings = true;
+      return;
+    }
+    if (want.import) {
+      // PSDs imported into the library first, as Import PSDs… does.
+      const outcome = await importTemplates(want.import);
+      // The app's own check reads how long each step took.
+      if (want.export) await native.writeFile(`${want.export}.import.json`, new TextEncoder().encode(JSON.stringify(outcome)));
+      if (!want.template) return;
+    }
     if (want.open) {
       // A saved card, reopened and changed through its form.
       await openDocument(want.open);
@@ -139,12 +154,45 @@
 
   // ---- folders ---------------------------------------------------------------------
 
-  async function choose(which: "templatesDir" | "fontsDir") {
-    const picked = await native.chooseFolder(which === "fontsDir" ? "Choose the folder your fonts are in" : "Choose the folder of imported templates");
+  /** Settings: where fonts are read from, and where the template library is kept (a fresh folder chosen, or "" for the default). */
+  async function chooseFonts() {
+    const picked = await native.chooseFolder("Choose the folder your fonts are in");
     if (!picked) return;
-    settings = { ...settings, [which]: picked };
-    await native.saveSettings(settings);
-    await (which === "fontsDir" ? loadFonts() : listTemplates());
+    await saveSettings({ fontsDir: picked });
+    await loadFonts();
+  }
+
+  async function moveLibrary(to: string | null) {
+    const picked = to ?? (await native.chooseFolder("Choose a folder to keep imported templates in"));
+    if (picked === null) return;
+    await saveSettings({ templatesFolder: picked });
+    await listTemplates();
+    say(`Templates are now kept in ${settings.templatesIn}`);
+  }
+
+  async function saveSettings(change: Partial<{ templatesFolder: string; fontsDir: string }>) {
+    await native.saveSettings({ templatesFolder: settings.templatesFolder, fontsDir: settings.fontsDir, ...change });
+    settings = await native.settings();
+  }
+
+  /** Import Proxyshop PSDs into the template library, several at once if wanted. */
+  async function importTemplates(paths?: string[]) {
+    const chosen = paths ?? (await native.choosePsds());
+    if (!chosen.length) return null;
+    const before = new Set(templates.map((t) => t.folder));
+    // The list shows each template as soon as it is in.
+    const outcome = await importPsds(chosen, (status) => (importing = status), () => listTemplates()).finally(() => (importing = null));
+    await listTemplates();
+    const done = outcome.imported.map((t) => `${t.name} in ${Math.round(t.seconds.read + t.seconds.convert + t.seconds.write)} s${t.warnings ? ` (${t.warnings} warning${t.warnings === 1 ? "" : "s"})` : ""}`);
+    const failed = outcome.failed.map((f) => `${f.file}: ${f.error}`);
+    say([done.length ? `Imported ${done.join(", ")}` : "", failed.length ? `Not imported: ${failed.join("; ")}` : ""].filter(Boolean).join(". "));
+    // With nothing open yet, open the first new template.
+    const first = outcome.imported.find((t) => !before.has(t.name)) ?? outcome.imported[0];
+    if (!folder && first && templates.some((t) => t.folder === first.name)) {
+      folder = first.name;
+      await openTemplate();
+    }
+    return outcome;
   }
 
   async function loadFonts() {
@@ -168,7 +216,7 @@
 
   async function listTemplates() {
     templates = await native.templates();
-    if (settings.templatesDir && !templates.length) say("That folder has no imported templates in it. Import a PSD with: pnpm import:psd <psd> -o <folder>/<name>");
+    if (!templates.length) say("No templates yet: use Import PSDs… to add Proxyshop templates.");
   }
 
   // ---- template --------------------------------------------------------------------
@@ -539,14 +587,21 @@
     <p class="note">This file opened as plain layers: move, restyle, paint and export as before. Its card form is not available, because its template is not in the templates folder or it was not built as a card here.</p>
   {/if}
 
-  <h2>Folders</h2>
+  <h2>Templates</h2>
   <div class="row">
-    <button onclick={() => choose("templatesDir")} title={settings.templatesDir || "The folder your imported templates are in"}>Templates…</button>
-    <span class="path">{settings.templatesDir ? `${templates.length} in ${fileName(settings.templatesDir)}` : "not chosen"}</span>
+    <button onclick={() => importTemplates()} disabled={busy || !!importing} title="Convert Proxyshop template PSDs into templates this app can use. Several can be chosen at once.">Import PSDs…</button>
+    <span class="path">{templates.length} in the library</span>
+    <button class="quiet push" onclick={() => (showSettings = true)} title="Where templates are kept, and where fonts are read from">Settings…</button>
   </div>
+  {#if importing}
+    <p class="note">
+      {importing.count > 1 ? `${importing.index + 1} of ${importing.count}: ` : ""}{importing.file}:
+      {importing.phase === "reading" ? `reading, ${importing.percent}%` : importing.phase === "converting" ? `converting, ${importing.percent}%` : "writing…"}
+    </p>
+    <progress max="100" value={importing.phase === "finishing" ? 100 : importing.percent}></progress>
+  {/if}
   <div class="row">
-    <button onclick={() => choose("fontsDir")} title={settings.fontsDir || "The folder your card fonts are in"}>Fonts…</button>
-    <span class="path">{settings.fontsDir ? `${fontCount} loaded from ${fileName(settings.fontsDir)}` : "not chosen"}</span>
+    <span class="path">{settings.fontsDir ? `${fontCount} fonts loaded from ${fileName(settings.fontsDir)}` : "No fonts folder chosen: see Settings"}</span>
   </div>
 
   <h2>Template</h2>
@@ -682,7 +737,42 @@
   {#each warnings as warning}<p class="warning">{warning}</p>{/each}
 </aside>
 
+{#if showSettings}
+  <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (showSettings = false)}>
+    <div class="dialog" role="dialog" aria-label="Settings">
+      <h2>Settings</h2>
+      <h3>Template library</h3>
+      <p class="note">Imported templates are kept here. Changing this switches to another folder; nothing is moved.</p>
+      <code class="where" title={settings.templatesIn}>{settings.templatesIn}</code>
+      <div class="row">
+        <button onclick={() => native.showTemplates().catch(fail("The folder could not be opened"))}>Show folder</button>
+        <button onclick={() => moveLibrary(null)} disabled={!!importing}>Use another folder…</button>
+        {#if settings.templatesFolder}
+          <button onclick={() => moveLibrary("")} disabled={!!importing} title={settings.templatesDefault}>Use the default</button>
+        {/if}
+      </div>
+      <h3>Fonts</h3>
+      <p class="note">Card fonts (Beleren, Plantin, Proxyglyph…) are read from this folder.</p>
+      <code class="where" title={settings.fontsDir}>{settings.fontsDir || "not chosen"}</code>
+      <div class="row">
+        <button onclick={chooseFonts}>Choose folder…</button>
+      </div>
+      <div class="row end">
+        <button onclick={() => (showSettings = false)}>Done</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
+  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .dialog { background: #2b2d31; border: 1px solid #50545c; border-radius: 6px; padding: 16px; width: min(520px, 92vw); display: flex; flex-direction: column; gap: 8px; color: #dbdee1; }
+  .dialog h2 { margin: 0; }
+  .dialog h3 { margin: 6px 0 0; font-size: 13px; color: #b5b7bd; }
+  .where { display: block; padding: 4px 6px; background: #1e1f22; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .row.end { justify-content: flex-end; }
+  .push { margin-left: auto; }
+  progress { width: 100%; }
   .card {
     grid-area: card;
     overflow: auto;
