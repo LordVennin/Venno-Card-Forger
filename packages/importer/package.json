@@ -5,10 +5,12 @@
   "license": "MPL-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./import": "./src/import/package.ts"
   },
   "dependencies": {
+    "@cardsmith/doc": "workspace:*",
     "ag-psd": "^34.2.2",
-    "@cardsmith/doc": "workspace:*"
+    "fflate": "0.8.2"
   }
 }

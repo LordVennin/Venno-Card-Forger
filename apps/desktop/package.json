@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@cardsmith/doc": "workspace:*",
+    "@cardsmith/importer": "workspace:*",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-dialog": "^2.8.4"
   },
