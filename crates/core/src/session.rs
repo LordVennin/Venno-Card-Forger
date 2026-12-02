@@ -600,10 +600,10 @@ impl Session {
     /// than that while something is being dragged, when every step redraws a
     /// large part of the card and speed matters more than sharpness.
     fn wanted_level(&self) -> u32 {
-        let level = ((1.0 / self.view.scale).log2().floor() as i32).clamp(0, 3) as u32;
-        if self.holding && level == 0 && !self.dragging {
-            // The copy the drag used stays up until the real pixels are ready.
-            return self.proxy.as_ref().map_or(0, |p| p.level);
+        let level = self.base_level();
+        if self.holding && !self.dragging {
+            // The copy the drag used stays up until the sharper one is ready.
+            return self.proxy.as_ref().map_or(0, |p| p.level).max(level);
         }
         if !self.dragging || !self.viewing {
             return level;
@@ -618,6 +618,17 @@ impl Session {
             drag += 1;
         }
         drag
+    }
+
+    /// The size of copy this zoom wants when nothing is being dragged.
+    fn base_level(&self) -> u32 {
+        ((1.0 / self.view.scale).log2().floor() as i32).clamp(0, 3) as u32
+    }
+
+    /// After a drag: whether the copy it used is smaller than the zoom wants, and stays on
+    /// display while the sharper one is drawn a slice at a time ([`Session::refine`]).
+    fn hold_after_drag(&self) -> bool {
+        self.direct && self.proxy.as_ref().is_some_and(|p| p.level > self.base_level())
     }
 
     /// Draw the screen from the copy of this level (0: the real pixels) from now on. Returns true if that is a change.
@@ -749,6 +760,10 @@ impl Session {
             return false;
         }
         let visible = self.visible();
+        let target = self.base_level();
+        if target > 0 {
+            return self.refine_copy(target, budget, visible);
+        }
         let mut left = budget.max(1) as i64;
         while left > 0 {
             let Some(area) = self.stale.iter().find_map(|area| area.intersect(&visible)) else { break };
@@ -759,6 +774,45 @@ impl Session {
             left -= strip.area() as i64;
         }
         if self.stale.iter().any(|area| area.intersect(&visible).is_some()) {
+            return false;
+        }
+        self.holding = false;
+        self.level_changed();
+        true
+    }
+
+    /// [`Session::refine`] when the zoom wants a smaller copy than the real pixels: draw what
+    /// the copy of that size missed during the drag into it, a strip at a time, while the
+    /// drag's copy stays on display; then show it. The part on screen comes first, then the
+    /// rest (the copy is small, and switching to it would otherwise draw that all at once).
+    fn refine_copy(&mut self, level: u32, budget: usize, visible: Region) -> bool {
+        let ready = match self.spare.iter().position(|p| p.level == level) {
+            Some(at) => {
+                let mut copy = self.spare.swap_remove(at);
+                let mut left = (budget.max(1) as i64) << level;
+                while left > 0 {
+                    let Some(area) = copy.stale.iter().find_map(|area| area.intersect(&visible)).or_else(|| copy.stale.first().copied()) else { break };
+                    let rows = ((left / area.w.max(1) as i64).min(i32::MAX as i64) as i32).max(16 << level).min(area.h);
+                    let strip = Region::new(area.x, area.y, area.w, rows);
+                    // Drawn as if it were on display; nothing about the display changes.
+                    let shown = std::mem::replace(&mut self.proxy, Some(copy));
+                    self.draw_small(strip);
+                    copy = std::mem::replace(&mut self.proxy, shown).expect("put there just now");
+                    left -= strip.area() as i64;
+                    // Owed to the host when this copy comes on display.
+                    let k = 1 << level;
+                    let (x0, y0) = (strip.x.div_euclid(k) - 1, strip.y.div_euclid(k) - 1);
+                    let (x1, y1) = ((strip.x + strip.w + k - 1).div_euclid(k) + 1, (strip.y + strip.h + k - 1).div_euclid(k) + 1);
+                    copy.unsent = union(copy.unsent, Region::new(x0, y0, x1 - x0, y1 - y0).intersect(&copy.frame.region));
+                }
+                let done = copy.stale.is_empty();
+                self.spare.push(copy);
+                done
+            }
+            // Never made: it is made and drawn whole when it comes up.
+            None => true,
+        };
+        if !ready {
             return false;
         }
         self.holding = false;
@@ -1030,7 +1084,7 @@ impl Session {
         self.push(Step::Edit { label: label.to_string(), edit, inverse });
         self.dirty_view = Region::new(0, 0, 0, 0);
         self.dragging = false;
-        self.holding = self.direct && self.proxy.is_some() && self.view.scale > 0.5;
+        self.holding = self.hold_after_drag();
         self.level_changed();
         true
     }
@@ -1040,7 +1094,7 @@ impl Session {
         if let Some((_, back)) = self.preview.take() {
             self.apply_and_redraw(&back).expect("a recorded inverse always applies");
             self.dragging = false;
-            self.holding = self.direct && self.proxy.is_some() && self.view.scale > 0.5;
+            self.holding = self.hold_after_drag();
             self.level_changed();
         }
     }

@@ -307,3 +307,45 @@ fn after_a_drag_zoomed_in_the_real_pixels_come_a_slice_at_a_time_and_end_up_exac
     let full = cardsmith_core::render::render(s.doc(), &AssetBytes::new()).pixels;
     assert!(s.frame() == full);
 }
+
+#[test]
+fn after_a_drag_zoomed_out_the_sharper_copy_comes_a_slice_at_a_time_too() {
+    // Zoomed out, the screen is drawn from a half-size copy and a drag from a smaller one still.
+    // Letting go does not redraw the half-size copy all at once: the drag's copy stays up until it is ready.
+    let mut doc = Doc::empty(3200, 2400, 72.0);
+    doc.root.children = vec![rect("bg", 0.0, 0.0, 3200.0, 2400.0, WHITE), rect("block", 200.0, 200.0, 1800.0, 1400.0, GRAY)];
+    let mut s = Session::new(doc, AssetBytes::new());
+    s.set_direct(true);
+    s.set_view(View { scale: 0.4, x: 0.0, y: 0.0, w: 1280, h: 960 });
+    assert_eq!(s.display().3, 2);
+    s.take_display_dirty();
+    s.warm();
+
+    let before = s.doc().clone();
+    s.preview(place_edit(&before, "block", &Placement::shift(600.0, 0.0)).unwrap()).unwrap();
+    let per = s.display().3;
+    assert!(per > 2, "a drag is drawn from a smaller copy than the zoom wants");
+    assert!(s.commit_preview("Move"));
+    assert_eq!(s.display().3, per);
+    // Another drag straight away carries on with the same copy.
+    let before = s.doc().clone();
+    s.preview(place_edit(&before, "block", &Placement::shift(0.0, 200.0)).unwrap()).unwrap();
+    assert_eq!(s.display().3, per);
+    assert!(s.commit_preview("Move"));
+    let mut calls = 0;
+    while !s.refine(20_000) {
+        calls += 1;
+        assert!(calls < 100, "sharpening never finished");
+    }
+    assert!(calls > 2, "the sharper copy came all at once");
+    let (pixels, w, _, per) = s.display();
+    assert_eq!(per, 2);
+    let at = |x: usize, y: usize| -> [u8; 4] { pixels[(y * w as usize + x) * 4..(y * w as usize + x) * 4 + 4].try_into().unwrap() };
+    // The block is now at (800, 400) to (2600, 1800) in the document: half that on the copy.
+    assert_eq!((at(300, 500), at(600, 500), at(600, 150)), ([255, 255, 255, 255], [128, 128, 128, 255], [255, 255, 255, 255]));
+    // The host is told to repaint where the block was and where it is now (100 to 1300 across, on the copy).
+    let dirty = s.take_display_dirty().expect("something to repaint");
+    assert!(dirty.x <= 100 && dirty.x + dirty.w >= 1300 && dirty.y <= 100 && dirty.y + dirty.h >= 900, "{dirty:?}");
+    let full = cardsmith_core::render::render(s.doc(), &AssetBytes::new()).pixels;
+    assert!(s.frame() == full);
+}

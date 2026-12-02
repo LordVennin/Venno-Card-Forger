@@ -71,6 +71,7 @@ const sharpen = () => {
     done = core.refine(160_000);
     times.push(performance.now() - started);
   }
+  if (process.env.SLICES) console.log(times.map((t) => t.toFixed(0)).join(" "));
   return times.length > 1 ? `, then ${times.length} frames of sharpening, worst ${Math.max(...times).toFixed(0)} ms` : "";
 };
 once0("making the drag copy ready (done when idle)", () => core.warm());
@@ -87,10 +88,17 @@ once0("the first step of a second drag", () => core.drag("top-picture", 1, 3, 2)
   console.log(`ending it: ${(performance.now() - started).toFixed(0)} ms${sharpen()}`);
 }
 steps("drag the picture on top", 25, (i) => core.drag("top-picture", 1, (i + 1) * 9, (i + 1) * 6));
-core.dragEnd(true);
+once0("ending the move", () => core.dragEnd(true));
 sharpen();
 steps("drag the art (behind the frame)", 25, (i) => core.drag(artLayer.id, 1, (i + 1) * 9, (i + 1) * 6));
-core.dragEnd(true);
+once0("ending the move", () => core.dragEnd(true));
+sharpen();
+// Resizing by a corner handle: each step a slightly different scale (and the shift that keeps the far corner still).
+steps("resize the picture on top", 25, (i) => core.drag("top-picture", 1 - (i + 1) * 0.01, (i + 1) * 4, (i + 1) * 4));
+once0("ending the resize", () => core.dragEnd(true));
+sharpen();
+steps("resize the art (behind the frame)", 25, (i) => core.drag(artLayer.id, 1 - (i + 1) * 0.01, (i + 1) * 4, (i + 1) * 4));
+once0("ending the resize", () => core.dragEnd(true));
 sharpen();
 core.strokeBegin("top-picture", eraser);
 steps("erase on the picture on top, per pointer move", 40, (i) => core.strokeTo(700 + i * 40, 1200 + i * 25, 1));

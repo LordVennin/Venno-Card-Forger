@@ -423,6 +423,8 @@
     snapY: number[];
   };
   let drag: Drag | null = null;
+  /** How long each step of the drag under way took with the core, for the app's own check. */
+  let dragTimes: number[] = [];
 
   /** Add the template's reference boxes to a drag's snap lines, as the core answers for each. */
   function snapLines(to: Drag) {
@@ -499,7 +501,9 @@
         }
         step = [1, Math.round(dx), Math.round(dy), 0];
       }
+      const started = performance.now();
       const moved = await core.dragStep(dragging.id, ...step);
+      dragTimes.push(performance.now() - started);
       if (drag === dragging) box = moved;
     } catch (err) {
       status = err instanceof Error ? err.message : String(err);
@@ -863,9 +867,22 @@
   /** A document box as a place on screen, in CSS pixels. */
   const onScreen = (b: Rect) => ({ left: ((b.x - view.x) * view.scale) / dpr(), top: ((b.y - view.y) * view.scale) / dpr(), width: (b.width * view.scale) / dpr(), height: (b.height * view.scale) / dpr() });
 
+  /** Keep a pointer's moves coming here; a pointer already gone (or a made-up one) cannot be held, and the drag goes on without. */
+  function capture(el: Element, pointer: number) {
+    try {
+      el.setPointerCapture(pointer);
+    } catch {}
+  }
+
   function pointerDown(e: PointerEvent) {
+    // No text selection and no picture-dragging from the canvas. A field being typed in still
+    // gives up the keyboard, as it would on a plain click.
+    e.preventDefault();
+    // A selection that takes in the canvas would be dragged out as a picture: let it go.
+    window.getSelection()?.removeAllRanges();
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!core || busy) return;
-    canvas!.setPointerCapture(e.pointerId);
+    capture(canvas!, e.pointerId);
     if (e.button === 1 || e.button === 2 || e.altKey) {
       panning = { x: e.clientX, y: e.clientY };
       return;
@@ -1076,7 +1093,8 @@
   const cursorSize = $derived((size * view.scale) / dpr());
 </script>
 
-<svelte:window onkeydown={key} onpointerdown={(e) => menu && !(e.target as HTMLElement).closest(".menu") && (menu = null)} onblur={() => (menu = null)} />
+<!-- The webview would drag the canvas or a picture out as an image file, as a browser does; nothing here wants that (lists reorder with pointer events). -->
+<svelte:window onkeydown={key} onpointerdown={(e) => menu && !(e.target as HTMLElement).closest(".menu") && (menu = null)} onblur={() => (menu = null)} ondragstart={(e) => e.preventDefault()} />
 
 <main class:with-card={hasNative}>
   <header>
@@ -1135,6 +1153,40 @@
       selection = { x, y, width, height };
       fillTier = "patchmatch";
       await fillSelected();
+    }} demoDrag={async () => {
+      // Select the art, move it by dragging on the canvas, then make it smaller by its bottom-right handle; time both as the window sees them.
+      const art = (function walk(list: any[]): any { for (const l of list) { if (l.role === "card.art") return l; const inner = l.children && walk(l.children); if (inner) return inner; } })(doc!.root.children);
+      // After the build and its fill, with the art's outline known.
+      for (let i = 0; i < 600 && busy; i++) await new Promise((r) => setTimeout(r, 100));
+      select(art.id);
+      for (let i = 0; i < 100 && !box; i++) await new Promise((r) => setTimeout(r, 100));
+      const frames = (n: number) => new Promise((r) => { let k = 0; const tick = () => (++k >= n ? r(null) : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
+      const report = async (what: string, target: () => Element, from: { x: number; y: number }, to: { x: number; y: number }) => {
+        dragTimes = [];
+        const at = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 7, pointerType: "mouse" });
+        const started = performance.now();
+        target().dispatchEvent(new PointerEvent("pointerdown", at(from.x, from.y)));
+        for (let i = 1; i <= 30; i++) {
+          target().dispatchEvent(new PointerEvent("pointermove", at(from.x + ((to.x - from.x) * i) / 30, from.y + ((to.y - from.y) * i) / 30)));
+          await frames(1);
+        }
+        const moving = performance.now() - started;
+        target().dispatchEvent(new PointerEvent("pointerup", at(to.x, to.y)));
+        const ending = performance.now();
+        while (drag) await frames(1);
+        await frames(30); // so "settled" includes this wait of about half a second
+        const sorted = [...dragTimes].sort((a, b) => a - b);
+        return `${what}: 30 moves over ${moving.toFixed(0)} ms, ${dragTimes.length} core steps, median ${sorted[Math.floor(sorted.length / 2)]?.toFixed(0)} ms, worst ${sorted[sorted.length - 1]?.toFixed(0)} ms; release to settled ${(performance.now() - ending).toFixed(0)} ms`;
+      };
+      const c = canvas!.getBoundingClientRect();
+      const middle = { x: c.left + c.width / 2, y: c.top + c.height * 0.35 };
+      const moved = await report("move", () => canvas!, middle, { x: middle.x + 40, y: middle.y + 30 });
+      await new Promise((r) => setTimeout(r, 500));
+      const handle = () => document.querySelectorAll(".outline .handle")[3]!;
+      const h = handle().getBoundingClientRect();
+      const corner = { x: h.left + h.width / 2, y: h.top + h.height / 2 };
+      const scaled = await report("resize", handle, corner, { x: corner.x - 120, y: corner.y - 90 });
+      return `${moved} | ${scaled}`;
     }} demoReorder={async () => {
       // Drag the fourth row up onto the top half of the first, then the first row down below the third.
       const rows = () => [...document.querySelectorAll<HTMLElement>("aside ul li[data-layer]")];
@@ -1181,7 +1233,7 @@
             style:cursor={hx === hy ? "nwse-resize" : "nesw-resize"}
             onpointerdown={(e) => {
               e.stopPropagation();
-              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              capture(e.currentTarget as HTMLElement, e.pointerId);
               beginDrag(stagePoint(e), active!, { x: box!.x + hx * box!.width, y: box!.y + hy * box!.height });
             }}
             onpointermove={(e) => drag && ((dragPoint = stagePoint(e)), (frame ||= requestAnimationFrame(onFrame)))}
@@ -1194,7 +1246,7 @@
           title="Drag to turn (Shift: steps of 15°)"
           onpointerdown={(e) => {
             e.stopPropagation();
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            capture(e.currentTarget as HTMLElement, e.pointerId);
             beginDrag(stagePoint(e), active!, undefined, true);
           }}
           onpointermove={(e) => drag && ((dragPoint = stagePoint(e)), (frame ||= requestAnimationFrame(onFrame)))}
@@ -1419,10 +1471,11 @@
     /* Checkerboard, so transparency and the area around the document are visible. */
     background: repeating-conic-gradient(#3a3a3a 0% 25%, #2e2e2e 0% 50%) 0 0 / 20px 20px;
   }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+  :global(img) { -webkit-user-drag: none; }
   canvas.moving { cursor: default; }
   .outline { position: absolute; border: 1px solid #5b9dff; outline: 1px solid rgba(0, 0, 0, 0.5); pointer-events: none; box-sizing: border-box; }
-  .handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #1f5fd0; pointer-events: auto; touch-action: none; }
+  .handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #1f5fd0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
   .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .lasso polygon { fill: rgba(91, 157, 255, 0.12); stroke: #fff; stroke-width: 1; stroke-dasharray: 4 3; paint-order: stroke; filter: drop-shadow(0 0 1px #000); }
   .marquee { position: absolute; border: 1px dashed #fff; outline: 1px dashed #000; pointer-events: none; box-sizing: border-box; }

@@ -19,6 +19,7 @@
     opened,
     demoFill,
     demoReorder,
+    demoDrag,
   }: {
     core: RemoteCore;
     busy?: boolean;
@@ -34,6 +35,8 @@
     demoFill?: (rect: [number, number, number, number]) => Promise<void>;
     /** For the app's own check: drag rows of the layers list with made-up pointer events and say what happened. */
     demoReorder?: () => Promise<string>;
+    /** For the app's own check: move and resize the art with made-up pointer events and say how long it took. */
+    demoDrag?: () => Promise<string>;
   } = $props();
 
   let settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
@@ -105,7 +108,7 @@
   async function demo() {
     const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
     if (!text) return;
-    const want = JSON.parse(text) as { download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+    const want = JSON.parse(text) as { dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
     tier = want.tier ?? tier;
     if (want.settings) {
       showSettings = true;
@@ -144,6 +147,11 @@
     await find();
     if (want.symbols) palette = { field: "oracle_text", filter: "" };
     if (want.reorder) say(await demoReorder?.() ?? "no reorder check");
+    if (want.dragCheck) {
+      const result = (await demoDrag?.()) ?? "no drag check";
+      say(result);
+      await native.writeFile(want.dragCheck, new TextEncoder().encode(result));
+    }
     if (want.fillSelection) await demoFill?.(want.fillSelection);
     if (want.save) await native.writeFile(want.save, await core.saveAvailable());
     if (want.export) {
