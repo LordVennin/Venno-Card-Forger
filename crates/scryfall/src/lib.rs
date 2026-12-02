@@ -23,6 +23,7 @@
 mod bulk;
 mod hexproof;
 mod models;
+pub mod templates;
 
 pub use bulk::{BulkCards, BulkKind};
 pub use hexproof::{SetEntry, SetInfo};
@@ -77,6 +78,14 @@ pub trait Transport {
     fn get(&mut self, url: &str) -> Result<Vec<u8>, FetchError>;
     /// Fetch a large file straight to disk.
     fn download(&mut self, url: &str, to: &Path) -> Result<(), FetchError>;
+    /// The same, telling `progress` how many bytes have come of how many (when the server says),
+    /// and stopping, with nothing left behind, when it returns false.
+    fn download_progress(&mut self, url: &str, to: &Path, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), FetchError> {
+        self.download(url, to)?;
+        let size = std::fs::metadata(to).map(|m| m.len()).unwrap_or(0);
+        progress(size, Some(size));
+        Ok(())
+    }
 }
 
 /// HTTPS with Scryfall's required headers and spacing between requests.
@@ -124,11 +133,36 @@ impl Transport for Http {
     }
 
     fn download(&mut self, url: &str, to: &Path) -> Result<(), FetchError> {
+        self.download_progress(url, to, &mut |_, _| true)
+    }
+
+    fn download_progress(&mut self, url: &str, to: &Path, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), FetchError> {
+        use std::io::{Read, Write};
         let response = self.request(url)?;
+        let total = response.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
         // Written beside the target and renamed, so a broken download never looks complete.
         let partial = to.with_extension("partial");
         let mut file = std::fs::File::create(&partial).map_err(|e| FetchError::Other(format!("{}: {e}", partial.display())))?;
-        std::io::copy(&mut response.into_reader(), &mut file).map_err(|e| FetchError::Unreachable(e.to_string()))?;
+        let mut reader = response.into_reader();
+        let (mut buffer, mut done) = (vec![0u8; 1 << 20], 0u64);
+        loop {
+            let n = match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) => {
+                    let _ = std::fs::remove_file(&partial);
+                    return Err(FetchError::Unreachable(e.to_string()));
+                }
+            };
+            file.write_all(&buffer[..n]).map_err(|e| FetchError::Other(format!("{}: {e}", partial.display())))?;
+            done += n as u64;
+            if !progress(done, total) {
+                drop(file);
+                let _ = std::fs::remove_file(&partial);
+                return Err(FetchError::Other("Stopped.".into()));
+            }
+        }
+        drop(file);
         std::fs::rename(&partial, to).map_err(|e| FetchError::Other(format!("{}: {e}", to.display())))
     }
 }

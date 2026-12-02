@@ -13,9 +13,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::ipc::Response;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Where the user keeps things. Saved between runs.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -50,6 +51,8 @@ struct Shared {
     cache: PathBuf,
     /// Finished fills waiting to be fetched, by ticket.
     fills: Mutex<(u64, HashMap<u64, Vec<u8>>)>,
+    /// Set to stop the template download under way.
+    stop_download: AtomicBool,
 }
 
 type Answer<T> = Result<T, String>;
@@ -240,6 +243,99 @@ fn import_abort(shared: State<Shared>, name: String) -> Answer<()> {
     let dir = staging(&shared, &name)?;
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    Ok(())
+}
+
+// ---- downloading Proxyshop's templates ----------------------------------------------
+
+/// A template Proxyshop's downloader offers, as the download dialog lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Downloadable {
+    file: String,
+    about: String,
+    /// The archive's size, roughly.
+    bytes: u64,
+    /// What it draws: its looks and their layouts ("Normal: normal", "Borderless: planeswalker").
+    draws: Vec<String>,
+    /// Already in the template library.
+    installed: bool,
+}
+
+/// Every template in Proxyshop's downloader.
+#[tauri::command]
+fn template_catalog(shared: State<Shared>) -> Answer<Vec<Downloadable>> {
+    use cardsmith_engine::classes::{layout_name, styles};
+    let library = library(&shared)?;
+    Ok(cardsmith_scryfall::templates::CATALOG
+        .iter()
+        .map(|entry| {
+            let draws = styles(entry.file)
+                .iter()
+                .map(|style| {
+                    let mut layouts: Vec<&str> = style.draws.iter().map(|(layout, _, _)| layout_name(*layout)).collect();
+                    layouts.dedup();
+                    format!("{}: {}", style.name, layouts.join(", "))
+                })
+                .collect();
+            Downloadable { file: entry.file.into(), about: entry.about.into(), bytes: entry.bytes, draws, installed: library.join(entry.file).join("manifest.json").is_file() }
+        })
+        .collect())
+}
+
+/// How a template download is going, sent to the window as it goes.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadProgress {
+    file: String,
+    /// "downloading" or "unpacking".
+    phase: &'static str,
+    done: u64,
+    total: Option<u64>,
+}
+
+/// Download a template from Proxyshop's list and take its PSD out of the archive. Returns the
+/// PSD's path, for the window to import; `discard_download` throws both away afterwards.
+#[tauri::command(async)]
+fn download_template(app: AppHandle, shared: State<Shared>, file: String) -> Answer<String> {
+    let entry = cardsmith_scryfall::templates::entry(&file).ok_or_else(|| format!("\"{file}\" is not in Proxyshop's list of templates."))?;
+    shared.stop_download.store(false, Ordering::SeqCst);
+    // A client of its own: a download takes minutes, and card lookups should not wait for it.
+    let mut client = Client::new(&shared.cache);
+    let mut last = 0u64;
+    let mut report = |phase: &'static str, done: u64, total: Option<u64>| {
+        // Every 2 MB or so is plenty for a progress bar.
+        if done < last || done - last >= 2 << 20 || Some(done) == total {
+            last = done;
+            let _ = app.emit("template-download", DownloadProgress { file: file.clone(), phase, done, total });
+        }
+        !shared.stop_download.load(Ordering::SeqCst)
+    };
+    // (A new phase starts below the last count, which `report` takes as a fresh start.)
+    let archive = client.template_archive(entry, &mut |done, total| report("downloading", done, total)).map_err(|e| e.to_string())?;
+    let unpacked = archive.with_extension("");
+    let psd = cardsmith_scryfall::templates::extract_psd(&archive, &unpacked, &mut |done, total| report("unpacking", done, Some(total))).map_err(|e| e.to_string());
+    // The archive is not needed once the PSD is out (or could not be had).
+    let _ = std::fs::remove_file(&archive);
+    Ok(psd?.to_string_lossy().into_owned())
+}
+
+/// Stop the template download under way.
+#[tauri::command]
+fn cancel_download(shared: State<Shared>) {
+    shared.stop_download.store(true, Ordering::SeqCst);
+}
+
+/// Throw away what was downloaded for a template, once it is imported (or was not wanted).
+#[tauri::command]
+fn discard_download(shared: State<Shared>, file: String) -> Answer<()> {
+    let entry = cardsmith_scryfall::templates::entry(&file).ok_or_else(|| format!("\"{file}\" is not in Proxyshop's list of templates."))?;
+    let dir = shared.cache.join("templates");
+    let _ = std::fs::remove_file(dir.join(format!("{}.7z", entry.file)));
+    let unpacked = dir.join(entry.file);
+    if unpacked.exists() {
+        std::fs::remove_dir_all(&unpacked).map_err(|e| format!("{}: {e}", unpacked.display()))?;
     }
     Ok(())
 }
@@ -492,10 +588,10 @@ pub fn run() {
                 settings.fonts_dir = dir.to_string_lossy().into_owned();
             }
             let cache = std::env::var_os("CARDSMITH_CACHE").map(PathBuf::from).unwrap_or_else(cache_dir);
-            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())) });
+            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

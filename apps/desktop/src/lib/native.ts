@@ -4,6 +4,7 @@
  * frames stay in the WebAssembly core.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { FillInfo } from "./core";
 
@@ -23,6 +24,9 @@ export type SetEntry = { code: string; name: string; released: string; kind: str
 export type TierState = { id: "sd" | "lama" | "patchmatch"; ok: boolean; reason: string | null };
 /** A patch for a picture: where it goes in the picture's pixels, and how many of them one of its pixels covers. */
 export type PatchResult = { ticket: number; provider: string; notices: string[]; ms: number; x: number; y: number; width: number; height: number; scale: number };
+/** A template in Proxyshop's downloader. `draws` lists its looks and their layouts. */
+export type Downloadable = { file: string; about: string; bytes: number; draws: string[]; installed: boolean };
+export type DownloadProgress = { file: string; phase: "downloading" | "unpacking"; done: number; total: number | null };
 export type FillResult = { ticket: number | null; provider: string; notices: string[]; ms: number; workWidth: number };
 
 const bytes = async (command: string, args: Record<string, unknown>) => new Uint8Array(await invoke<ArrayBuffer>(command, args));
@@ -89,6 +93,15 @@ export const native = {
   importFinish: (name: string) => invoke<void>("import_finish", { name }),
   importAbort: (name: string) => invoke<void>("import_abort", { name }),
   showTemplates: () => invoke<void>("show_templates"),
+
+  // ---- downloading Proxyshop's templates
+
+  templateCatalog: () => invoke<Downloadable[]>("template_catalog"),
+  /** Download a template and take its PSD out of the archive; answers with the PSD's path. */
+  downloadTemplate: (file: string) => invoke<string>("download_template", { file }),
+  cancelDownload: () => invoke<void>("cancel_download"),
+  discardDownload: (file: string) => invoke<void>("discard_download", { file }),
+  onDownloadProgress: (handler: (progress: DownloadProgress) => void): Promise<UnlistenFn> => listen<DownloadProgress>("template-download", (event) => handler(event.payload)),
   /** Ask for PSD files to import; several can be picked at once. */
   async choosePsds(): Promise<string[]> {
     const picked = await open({ title: "Choose Proxyshop templates (PSD files) to import", multiple: true, filters: [{ name: "Photoshop templates", extensions: ["psd", "psb"] }] });

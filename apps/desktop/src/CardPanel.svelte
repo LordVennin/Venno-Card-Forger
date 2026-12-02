@@ -3,6 +3,7 @@
   import type { RemoteCore } from "./lib/remote";
   import { native, type Extras, type Printing, type SetEntry, type SettingsView, type TemplateEntry, type TierState } from "./lib/native";
   import { importPsds, type ImportStatus } from "./lib/importing";
+  import TemplateDownloads from "./TemplateDownloads.svelte";
   import { SYMBOL_GROUPS, symbolColor } from "./lib/symbols";
 
   // The card panel: choose a template, find a card (or write one), give it
@@ -37,6 +38,9 @@
 
   let settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
   let showSettings = $state(false);
+  /** The download dialog, and (for the app's own check) templates to download without clicking. */
+  let showDownloads = $state(false);
+  let downloadNow = $state<string[] | undefined>(undefined);
   /** The import under way, if any. */
   let importing = $state<ImportStatus | null>(null);
   let templates = $state<TemplateEntry[]>([]);
@@ -101,10 +105,15 @@
   async function demo() {
     const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
     if (!text) return;
-    const want = JSON.parse(text) as { settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+    const want = JSON.parse(text) as { download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
     tier = want.tier ?? tier;
     if (want.settings) {
       showSettings = true;
+      return;
+    }
+    if (want.download) {
+      downloadNow = want.download;
+      showDownloads = true;
       return;
     }
     if (want.import) {
@@ -593,6 +602,9 @@
     <span class="path">{templates.length} in the library</span>
     <button class="quiet push" onclick={() => (showSettings = true)} title="Where templates are kept, and where fonts are read from">Settings…</button>
   </div>
+  <div class="row">
+    <button onclick={() => (showDownloads = true)} disabled={busy || !!importing} title="Download templates from Proxyshop's list and import them, as many as you like at once">Download templates…</button>
+  </div>
   {#if importing}
     <p class="note">
       {importing.count > 1 ? `${importing.index + 1} of ${importing.count}: ` : ""}{importing.file}:
@@ -736,6 +748,22 @@
 
   {#each warnings as warning}<p class="warning">{warning}</p>{/each}
 </aside>
+
+{#if showDownloads}
+  <TemplateDownloads
+    start={downloadNow}
+    {say}
+    close={() => ((showDownloads = false), (downloadNow = undefined))}
+    imported={async (name) => {
+      await listTemplates();
+      // With nothing open yet, open the first template that comes in.
+      if (!folder && templates.some((t) => t.folder === name)) {
+        folder = name;
+        await openTemplate();
+      }
+    }}
+  />
+{/if}
 
 {#if showSettings}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (showSettings = false)}>

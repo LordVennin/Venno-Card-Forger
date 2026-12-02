@@ -13,6 +13,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "2", features = ["native-certs"] }
+# Proxyshop's templates come as 7z archives (LZMA). Pure Rust, unpacking only.
+sevenz-rust2 = { version = "0.10", default-features = false }
 
 [dev-dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }

@@ -343,3 +343,40 @@ fn sets_are_listed_newest_first_for_choosing_by_name() {
     assert_eq!(listed, [("fdn", "Foundations"), ("tfdn", "Foundations Tokens"), ("lea", "Limited Edition Alpha")]);
     assert_eq!((sets[2].released.as_str(), sets[1].kind.as_str()), ("1993-08-05", "token"));
 }
+
+// ---- Proxyshop's templates ------------------------------------------------------------
+
+#[test]
+fn a_template_is_downloaded_from_drive_and_its_psd_taken_out() {
+    use cardsmith_scryfall::templates::{drive_url, entry, extract_psd, CATALOG};
+    // Proxyshop's whole list, with sizes, and each id is a Drive id.
+    assert_eq!(CATALOG.len(), 37);
+    assert!(CATALOG.iter().all(|e| e.bytes > 0 && e.drive.len() > 20));
+    let normal = entry("normal").expect("the normal template is listed");
+
+    // The archive (here a tiny made-up one, packed with LZMA as Proxyshop's are) comes from Drive's download address.
+    let net = Fake::default();
+    let archive = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tiny-template.7z")).unwrap();
+    net.pages.borrow_mut().insert(drive_url(normal.drive), archive);
+    let dir = temp("templates");
+    let mut client = Client::with_transport(net.clone(), &dir);
+    let mut seen = Vec::new();
+    let path = client.template_archive(normal, &mut |done, total| {
+        seen.push((done, total));
+        true
+    }).unwrap();
+    assert_eq!(net.asked(), vec![drive_url(normal.drive)]);
+    assert!(path.ends_with("templates/normal.7z") && !seen.is_empty());
+
+    // The PSD comes out; the other files in the archive do not.
+    let out = dir.join("unpacked");
+    let psd = extract_psd(&path, &out, &mut |_, _| true).unwrap();
+    assert!(psd.ends_with("tiny.psd"));
+    assert_eq!(std::fs::read(&psd).unwrap(), b"8BPS made up, not a real PSD\n");
+    assert!(!out.join("readme.txt").exists() && !out.join("docs").exists());
+
+    // Stopping part way leaves nothing behind.
+    let stopped = extract_psd(&path, &dir.join("stopped"), &mut |_, _| false);
+    assert!(stopped.is_err());
+    assert_eq!(std::fs::read_dir(dir.join("stopped")).unwrap().count(), 0);
+}
