@@ -735,6 +735,69 @@ fn a_fill_goes_under_the_art_of_the_card_it_was_made_for_and_leaves_with_it() {
 }
 
 #[test]
+fn moving_or_scaling_the_art_by_hand_fills_whatever_it_leaves_uncovered() {
+    use cardsmith_core::arrange::{place_edit, Placement};
+    let mask = |doc: &Doc| layer(doc, "card-art").base().vector_mask.clone();
+    let (mut bench, mut session) = bench();
+    bench.set_art(&mut session, picture(400, 300)).unwrap();
+    // An ordinary frame: the art covers its window (200..1800 x 400..1400), so nothing is filled.
+    let built = bench.build(&mut session, &request(&card(json!({})))).unwrap();
+    assert!(built.fill.is_none() && mask(session.doc()).is_none());
+    assert_eq!(bench.fit_fill(&mut session).unwrap().unwrap().fill, None);
+
+    // Made half the size about the middle of the window, the art no longer covers it: what it leaves is filled.
+    let shrink = place_edit(session.doc(), "card-art", &Placement { scale: 0.5, turn: 0.0, tx: 500.0, ty: 450.0 }).unwrap();
+    session.execute(shrink, "Scale art").unwrap();
+    let report = bench.fit_fill(&mut session).unwrap().unwrap();
+    let fill = report.fill.clone().expect("the window shows past the art");
+    // 800 x 600 from (600, 600), trusted 6 px in from its edges.
+    assert_eq!((fill.art_position, fill.art_scale, fill.keep, report.fill_kept), ((600.0, 600.0), 2.0, [606.0, 606.0, 1394.0, 1194.0], false));
+    // Asking again before the fill comes changes nothing in the document.
+    let steps = session.labels().len();
+    let again = bench.fit_fill(&mut session).unwrap().unwrap();
+    assert_eq!((again.fill.as_ref(), session.labels().len()), (Some(&fill), steps));
+    // The fill goes beneath the art, and the art is masked to its trusted part, as one step.
+    assert!(bench.add_fill(&mut session, report.build, picture(500, 750), "patchmatch", json!({ "seed": 1 })).unwrap());
+    assert_eq!(session.labels().last().copied(), Some("Fill around the art"));
+    let order: Vec<&str> = session.doc().root.children.iter().map(|l| l.id()).take(3).collect();
+    assert_eq!(order, ["placeholder", "card-fill", "card-art"]);
+    assert!(mask(session.doc()).is_some());
+    assert!(bench.fit_fill(&mut session).unwrap().unwrap().fill_kept);
+
+    // Moved again: the fill there stays until the new one comes; one made for the old place is turned away.
+    let drag = place_edit(session.doc(), "card-art", &Placement::shift(100.0, 0.0)).unwrap();
+    session.execute(drag, "Move art").unwrap();
+    let moved = bench.fit_fill(&mut session).unwrap().unwrap();
+    assert_eq!((moved.fill.as_ref().unwrap().art_position, moved.fill_kept), ((700.0, 600.0), false));
+    assert!(tree::find(session.doc(), "card-fill").is_some());
+    assert!(!bench.add_fill(&mut session, report.build, picture(500, 750), "patchmatch", json!({})).unwrap());
+    assert!(bench.add_fill(&mut session, moved.build, picture(500, 750), "patchmatch", json!({})).unwrap());
+    let fills = tree::all_ids(session.doc()).iter().filter(|id| **id == "card-fill").count();
+    assert_eq!(fills, 1);
+    // A rebuild keeps the fill, since the art has not moved since it was made.
+    let renamed = bench.build(&mut session, &request(&card(json!({ "name": "bbbb" })))).unwrap();
+    assert!(renamed.fill_kept && tree::find(session.doc(), "card-fill").is_some() && mask(session.doc()).is_some());
+    let fill_asset = match layer(session.doc(), "card-fill") { Layer::Fill(f) => f.asset.clone(), _ => panic!() };
+    assert_frame_is_exact(&mut session, &[("card-art-1", picture(400, 300)), (fill_asset.as_str(), picture(500, 750))]);
+
+    // Made big enough to cover the window again: the fill and the mask go, as one step.
+    let grow = place_edit(session.doc(), "card-art", &Placement { scale: 2.0, turn: 0.0, tx: -1200.0, ty: -900.0 }).unwrap();
+    session.execute(grow, "Scale art").unwrap();
+    let covered = bench.fit_fill(&mut session).unwrap().unwrap();
+    assert!(covered.fill.is_none());
+    assert!(tree::find(session.doc(), "card-fill").is_none() && mask(session.doc()).is_none());
+    assert_eq!(session.labels().last().copied(), Some("Remove the fill"));
+    assert!(session.undo());
+    assert!(tree::find(session.doc(), "card-fill").is_some() && mask(session.doc()).is_some());
+
+    // Turned art is left as it is.
+    assert!(session.redo());
+    let turn = place_edit(session.doc(), "card-art", &Placement { scale: 1.0, turn: 0.1, tx: 0.0, ty: 0.0 }).unwrap();
+    session.execute(turn, "Turn art").unwrap();
+    assert!(bench.fit_fill(&mut session).unwrap().is_none());
+}
+
+#[test]
 fn layers_added_by_hand_survive_a_rebuild_and_a_bad_picture_is_refused() {
     let (mut bench, mut session) = bench();
     assert!(bench.set_art(&mut session, b"not a picture".to_vec()).unwrap_err().contains("not a picture"));
@@ -791,9 +854,15 @@ fn what_was_changed_by_hand_on_the_cards_layers_survives_a_rebuild_unless_the_en
     let Layer::Text(kind) = layer(session.doc(), "type") else { panic!() };
     assert_eq!(kind.style.color, [1.0, 0.0, 0.0, 1.0]);
     assert!(!layer(session.doc(), "col-top").base().visible);
-    // The fill was made for where the engine put the art, and the engine's plan has not changed, so it stays too.
-    assert!(next.fill_kept);
+    // The fill was made for where the engine put the art, not where it was dragged: a new one is wanted, for the art where it is now.
+    assert!(!next.fill_kept && tree::find(session.doc(), "card-fill").is_none());
+    assert_eq!(next.fill.as_ref().unwrap().art_position, (placed[2] + 30.0, placed[5] - 20.0));
     assert!(runs(session.doc(), "rules-c").contains('b'));
+    // Once made, it stays through the next rebuild.
+    assert!(bench.add_fill(&mut session, next.build, picture(500, 750), "patchmatch", json!({})).unwrap());
+    let again = bench.build(&mut session, &request(&card(edited.clone()))).unwrap();
+    assert!(again.fill_kept && tree::find(session.doc(), "card-fill").is_some());
+    assert!(session.undo() && session.undo());
 
     // Where the engine changes the same thing, the engine wins: a new type line replaces the old words, but keeps the hand-picked color only if the style is untouched by it.
     edited["type_line"] = json!("Creature — Cat");
@@ -840,6 +909,9 @@ fn a_saved_card_is_taken_up_again_with_its_fields_and_hand_changes() {
     assert!(bench.add_fill(&mut session, report.build, picture(500, 750), "patchmatch", json!({})).unwrap());
     let drag = place_edit(session.doc(), "card-art", &Placement::shift(30.0, -20.0)).unwrap();
     session.execute(drag, "Move art").unwrap();
+    // The art moved, so the space around it is filled again for where it is now.
+    let refit = bench.fit_fill(&mut session).unwrap().unwrap();
+    assert!(bench.add_fill(&mut session, refit.build, picture(500, 750), "patchmatch", json!({})).unwrap());
     let moved = match layer(session.doc(), "card-art") { Layer::Art(a) => a.transform, _ => panic!() };
     let file = session.save_available().unwrap();
 

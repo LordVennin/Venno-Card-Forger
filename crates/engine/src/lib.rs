@@ -156,6 +156,8 @@ pub struct FillPlan {
     /// where it shows, less a margin at its edges, where scans often have a
     /// border. Everything outside this is to be filled.
     pub keep: [f64; 4],
+    /// The outline the art is masked to so that only its trusted part shows (SVG path data).
+    mask: String,
     parent: String,
     index: usize,
 }
@@ -163,17 +165,133 @@ pub struct FillPlan {
 impl FillPlan {
     /// The edit that adds a finished fill: an image of the whole card area,
     /// one pixel of it covering `scale` document pixels, on its own layer
-    /// just beneath the art. `source` names what made it ("patchmatch") and
-    /// `params` records how (seed, size), so it can be made again differently.
+    /// just beneath the art, with the art masked to its trusted part.
+    /// `source` names what made it ("patchmatch") and `params` records how
+    /// (seed, size), so it can be made again differently; the fill also
+    /// records which art it was made for and where that sat ([`FillPlan::record`]).
     pub fn edit(&self, asset: &str, path: &str, width: u32, height: u32, scale: f64, source: &str, params: Value) -> Result<Edit, String> {
+        let mut params = params;
+        if let Some(map) = params.as_object_mut() {
+            map.insert(MADE_FOR.into(), self.record());
+        }
         let layer: Layer = serde_json::from_value(json!({
             "kind": "fill", "id": "card-fill", "name": "Art Fill", "visible": true, "opacity": 1, "blend": "normal", "clip": false, "role": "card.fill",
             "source": source, "params": params, "asset": asset, "transform": [scale, 0.0, 0.0, 0.0, scale, 0.0]
         }))
         .map_err(|e| e.to_string())?;
         let image = serde_json::from_value(json!({ "kind": "image", "path": path, "width": width, "height": height })).map_err(|e| e.to_string())?;
-        Ok(Edit::Batch { edits: vec![Edit::SetAsset { id: asset.to_string(), asset: Some(image) }, Edit::AddLayer { parent: self.parent.clone(), layer, index: Some(self.index) }] })
+        Ok(Edit::Batch {
+            edits: vec![
+                Edit::SetAsset { id: asset.to_string(), asset: Some(image) },
+                Edit::AddLayer { parent: self.parent.clone(), layer, index: Some(self.index) },
+                Edit::SetLayerProps { id: ART_LAYER.into(), props: json!({ "vectorMask": { "path": { "d": self.mask } } }).as_object().cloned().unwrap_or_default() },
+            ],
+        })
     }
+
+    /// What a fill made from this plan was made for: the art, where it sat, and what of it was trusted.
+    /// Two plans with the same record take the same fill.
+    pub fn record(&self) -> Value {
+        json!({ "art": self.art_asset, "position": [self.art_position.0, self.art_position.1], "scale": self.art_scale, "keep": self.keep })
+    }
+
+    /// What a fill layer says it was made for, if it says.
+    pub fn made_for(layer: &Layer) -> Option<&Value> {
+        match layer {
+            Layer::Fill(fill) => fill.params.get(MADE_FOR),
+            _ => None,
+        }
+    }
+}
+
+const ART_LAYER: &str = "card-art";
+/// The key in a fill layer's params that holds [`FillPlan::record`].
+const MADE_FOR: &str = "madeFor";
+
+/// The space the card's art has to fill, wherever it is moved or scaled to:
+/// the whole card on a frame that shows past the art (extended, borderless,
+/// full-art), the art window on any other. Whatever of it the art leaves
+/// uncovered is filled.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArtSpace {
+    /// Left, top, right, bottom.
+    pub area: [f64; 4],
+    /// Document size in pixels.
+    pub canvas: (u32, u32),
+    /// Proxyshop's 10 px margin and 5 px rounding at this template's size.
+    pull: f64,
+    round: f64,
+}
+
+/// How the art sits in its space.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ArtFit {
+    /// It covers all of it: nothing to fill.
+    Covered,
+    /// It leaves some uncovered, to be filled like this.
+    Fill(FillPlan),
+    /// There is no art, or it is turned or stretched, which fills are not made for.
+    Unknown,
+}
+
+impl ArtSpace {
+    /// How the card's art sits in this space in a document.
+    pub fn fit(&self, doc: &Doc) -> ArtFit {
+        let Some(Layer::Art(art)) = tree::find(doc, ART_LAYER) else { return ArtFit::Unknown };
+        let Some(asset) = art.asset.as_ref() else { return ArtFit::Unknown };
+        let Some((width, height)) = doc.assets.get(asset).and_then(|a| Some((a.width?, a.height?))) else { return ArtFit::Unknown };
+        let [a, b, tx, c, d, ty] = art.transform;
+        if b.abs() > 1e-9 || c.abs() > 1e-9 || a <= 0.0 || (a - d).abs() > 1e-9 * a.max(1.0) {
+            return ArtFit::Unknown;
+        }
+        let Some((parent, index)) = beneath_art(doc) else { return ArtFit::Unknown };
+        match self.plan_at(asset, (width as f64, height as f64), (tx, ty), a, parent, index) {
+            Some(plan) => ArtFit::Fill(plan),
+            None => ArtFit::Covered,
+        }
+    }
+
+    /// The fill for art of `size` placed at `at` and scaled by `scale`, if it leaves part of the space uncovered.
+    fn plan_at(&self, asset: &str, size: (f64, f64), at: (f64, f64), scale: f64, parent: String, index: usize) -> Option<FillPlan> {
+        let (cw, ch) = (self.canvas.0 as f64, self.canvas.1 as f64);
+        let art = [at.0, at.1, at.0 + size.0 * scale, at.1 + size.1 * scale];
+        let area = self.area;
+        // Within half a pixel counts as covered.
+        if art[0] <= area[0] + 0.5 && art[1] <= area[1] + 0.5 && art[2] >= area[2] - 0.5 && art[3] >= area[3] - 0.5 {
+            return None;
+        }
+        let shown = [art[0].max(0.0), art[1].max(0.0), art[2].min(cw), art[3].min(ch)];
+        // Proxyshop's selection: the art, pulled in 10 px and its corners rounded by 5, except along the card's own edges.
+        let keep = [
+            if shown[0] > 0.0 { shown[0] + self.pull } else { 0.0 },
+            if shown[1] > 0.0 { shown[1] + self.pull } else { 0.0 },
+            if shown[2] < cw { shown[2] - self.pull } else { cw },
+            if shown[3] < ch { shown[3] - self.pull } else { ch },
+        ];
+        // Art (nearly) off the card leaves nothing to carry on from.
+        if keep[2] - keep[0] <= 2.0 * self.round || keep[3] - keep[1] <= 2.0 * self.round {
+            return None;
+        }
+        let outline = kurbo::Shape::to_path(&kurbo::RoundedRect::new(keep[0], keep[1], keep[2], keep[3], self.round), 0.05);
+        Some(FillPlan { art_asset: asset.to_string(), art_position: at, art_scale: scale, canvas: self.canvas, keep, mask: svg::path_data(&outline), parent, index })
+    }
+}
+
+/// Where a fill goes in a document: just beneath the art, as if no fill were there yet.
+pub(crate) fn beneath_art(doc: &Doc) -> Option<(String, usize)> {
+    let path = tree::locate(doc, ART_LAYER)?;
+    let (&at, parents) = path.split_last()?;
+    let (parent, siblings) = if parents.is_empty() {
+        (doc.root.base.id.clone(), &doc.root.children)
+    } else {
+        match tree::layer_at(doc, parents) {
+            Layer::Group(g) => (g.base.id.clone(), &g.children),
+            _ => return None,
+        }
+    };
+    // A fill already there, below the art, is taken out before the new one goes in.
+    let below = siblings[..at].iter().any(|l| l.id() == "card-fill");
+    Some((parent, if below { at - 1 } else { at }))
 }
 
 /// What building a card gives back.
@@ -183,6 +301,8 @@ pub struct Built {
     pub edit: Edit,
     /// Set when the art leaves space that should be filled.
     pub fill: Option<FillPlan>,
+    /// What the art has to cover, for working out the fill again after it is moved or scaled ([`ArtSpace::fit`]).
+    pub space: Option<ArtSpace>,
     /// Things that could not be done, in plain words: a color the template has no layer for, a font that is not loaded.
     pub warnings: Vec<String>,
 }
@@ -994,6 +1114,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     // ---- art -------------------------------------------------------------------------
 
     let mut fill = None;
+    let mut space = None;
     if let Some(art) = &options.art {
         // Tall art, or a full-art frame when asked, goes in the full-art area if the template has one.
         let tall = art.height as f64 > art.width as f64 * 1.1;
@@ -1025,25 +1146,16 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                         // when its art sits in the ordinary art area.
                         let always = plan.planeswalker || matches!(class, Class::BorderlessVector | Class::Fullart | Class::Stargazing | Class::ClassicModern | Class::Token) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
                         let in_full_area = (tall || fullart) && build.bound(&b.art_refs, "fullArt").is_some();
-                        if always || (frame.is_colorless && !in_full_area) {
-                            let (cw, ch) = (template.doc.width as f64, template.doc.height as f64);
-                            let shown = [tx.max(0.0), ty.max(0.0), (tx + art.width as f64 * s).min(cw), (ty + art.height as f64 * s).min(ch)];
-                            // Proxyshop's selection: the art, pulled in 10 px and its corners rounded by 5, except along the card's own edges.
-                            let (pull, round) = ((10.0 * scale).round(), (5.0 * scale).round());
-                            let keep = [
-                                if shown[0] > 0.0 { shown[0] + pull } else { 0.0 },
-                                if shown[1] > 0.0 { shown[1] + pull } else { 0.0 },
-                                if shown[2] < cw { shown[2] - pull } else { cw },
-                                if shown[3] < ch { shown[3] - pull } else { ch },
-                            ];
-                            let covers = keep[0] <= 0.0 && keep[1] <= 0.0 && keep[2] >= cw && keep[3] >= ch;
-                            if !covers && keep[2] - keep[0] > 2.0 * round && keep[3] - keep[1] > 2.0 * round {
-                                // The art shows only where it is trusted; the fill underneath shows everywhere else.
-                                let outline = kurbo::Shape::to_path(&kurbo::RoundedRect::new(keep[0], keep[1], keep[2], keep[3], round), 0.05);
-                                build.set("card-art", json!({ "vectorMask": { "path": { "d": svg::path_data(&outline) } } }));
-                                fill = Some(FillPlan { art_asset: art.asset.clone(), art_position: (tx, ty), art_scale: s, canvas: (template.doc.width, template.doc.height), keep, parent, index });
-                            }
+                        // What the art must cover wherever it is moved: those frames show the whole card, any other only its art window.
+                        let (cw, ch) = (template.doc.width as f64, template.doc.height as f64);
+                        let area = if always || (frame.is_colorless && !in_full_area) { [0.0, 0.0, cw, ch] } else { r };
+                        let art_space = ArtSpace { area, canvas: (template.doc.width, template.doc.height), pull: (10.0 * scale).round(), round: (5.0 * scale).round() };
+                        if let Some(plan) = art_space.plan_at(&art.asset, (art.width as f64, art.height as f64), (tx, ty), s, parent, index) {
+                            // The art shows only where it is trusted; the fill underneath shows everywhere else.
+                            build.set("card-art", json!({ "vectorMask": { "path": { "d": plan.mask } } }));
+                            fill = Some(plan);
                         }
+                        space = Some(art_space);
                     }
                     Err(e) => build.warn(format!("The art layer could not be made: {e}")),
                 }
@@ -1061,5 +1173,5 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     props.insert("templateId".into(), json!(template.id));
     build.edit(Edit::SetDocProps { props });
 
-    Ok(Built { edit: Edit::Batch { edits: build.edits }, fill, warnings: build.warnings })
+    Ok(Built { edit: Edit::Batch { edits: build.edits }, fill, space, warnings: build.warnings })
 }

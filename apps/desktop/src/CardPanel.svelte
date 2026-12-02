@@ -562,6 +562,26 @@
     if (next) await fill(next);
   }
 
+  /**
+   * The art was moved or scaled by hand: fill whatever of its space it now leaves uncovered,
+   * on any template, or take the fill away if it covers everything again. Asked once a run
+   * of moves (arrow keys) has paused.
+   */
+  let refitting: ReturnType<typeof setTimeout> | undefined;
+  export function artMoved() {
+    clearTimeout(refitting);
+    refitting = setTimeout(async () => {
+      try {
+        const report = await core.fitFill();
+        if (!report) return;
+        if (!report.fill) await changed();
+        else if (tier !== "none" && artPath && !report.fillKept) await fill(report);
+      } catch (err) {
+        fail("The space around the art could not be worked out")(err);
+      }
+    }, 300);
+  }
+
   /** A different way of filling was chosen: make the fill again that way, or take it away. */
   async function tierChanged() {
     if (tier !== "none") return build(true);

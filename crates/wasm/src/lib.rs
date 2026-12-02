@@ -316,6 +316,21 @@ pub unsafe extern "C" fn cs_add_fill(build: u32, ptr: *const u8, len: usize, sou
     })
 }
 
+/// The card's art was moved, scaled or swapped by hand: the output buffer
+/// holds a build report saying what it now leaves to fill (its `build` is the
+/// number to give back with that fill), or `null` when there is no card or
+/// the art is turned. When the art covers everything again, the fill and the
+/// art's mask are taken away here, as one undoable step.
+#[no_mangle]
+pub extern "C" fn cs_fit_fill() -> u32 {
+    attempt(|s| {
+        let bench = s.bench.as_mut().ok_or("Open a template first")?;
+        let report = bench.fit_fill(&mut s.session)?;
+        s.out = serde_json::to_vec(&report).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
 // ---- arranging -------------------------------------------------------------------
 
 /// The topmost showing layer with ink at a document point: its id in the

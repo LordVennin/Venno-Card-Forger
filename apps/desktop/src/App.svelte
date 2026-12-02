@@ -48,7 +48,7 @@
   // The loaded fonts' names, read when the document is re-read, not every time the panel is drawn.
   let fonts = $state.raw<string[]>([]);
   // The card panel, which fetches a template's images as layers come to need them.
-  let panel = $state<{ loadImages(): Promise<void> }>();
+  let panel = $state<{ loadImages(): Promise<void>; artMoved(): void }>();
 
   // Brush settings. Size is in document pixels.
   let erase = $state(false);
@@ -521,6 +521,7 @@
       await core.dragEnd(true, `${done.pivot ? "Turn" : done.anchor ? "Scale" : "Move"} ${done.name}`);
       await refresh();
       void refine();
+      if (find(done.id)?.layer.role === "card.art") panel?.artMoved();
     } else if (e && !done.anchor && !done.pivot) {
       // A click without a drag picks what is under the pointer.
       const p = toDoc(e);
@@ -536,6 +537,7 @@
       await core!.dragEnd(true, "Nudge");
     });
     void refine();
+    if (find(id)?.layer.role === "card.art") panel?.artMoved();
   }
 
   // ---- text on the canvas ---------------------------------------------------------------

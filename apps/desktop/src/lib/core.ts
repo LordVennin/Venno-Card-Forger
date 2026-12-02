@@ -26,6 +26,7 @@ type Exports = {
   cs_set_art(ptr: number, len: number): number;
   cs_build_card(ptr: number, len: number): number;
   cs_add_fill(build: number, ptr: number, len: number, sourcePtr: number, sourceLen: number, paramsPtr: number, paramsLen: number): number;
+  cs_fit_fill(): number;
   cs_hit(x: number, y: number): void;
   cs_layer_box(ptr: number, len: number): number;
   cs_drag(ptr: number, len: number, scale: number, turn: number, tx: number, ty: number): number;
@@ -243,6 +244,12 @@ export class Core {
     );
     this.check(ok);
     return decoder.decode(this.out()) === "true";
+  }
+
+  /** The card's art was moved or scaled by hand: what it now leaves to fill, if anything (null without a card, or with the art turned). Covering everything again takes the fill away. */
+  fitFill(): BuildReport | null {
+    this.check(this.x.cs_fit_fill());
+    return JSON.parse(decoder.decode(this.out()));
   }
 
   /** The document as `.cardsmith` file bytes, holding the images that are loaded: for a card built on a template, the ones it shows. */

@@ -11,7 +11,7 @@
 //! Which build is showing is written in the document itself (`card._build`),
 //! so undo and redo need no bookkeeping here.
 
-use crate::{build_card, svg, Art, FillPlan, Options, Template};
+use crate::{build_card, svg, Art, ArtFit, ArtSpace, FillPlan, Options, Template};
 use cardsmith_cards::layout::{card_data, process_card_data, CardData, CardInput};
 use cardsmith_core::commands::{apply, Edit};
 use cardsmith_core::doc::Doc;
@@ -81,7 +81,7 @@ pub struct FillInfo {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
-    /// Names this build. Give it back with the fill made for it.
+    /// Names this build, or for [`Workbench::fit_fill`] the art's new place. Give it back with the fill made for it.
     pub build: u64,
     pub warnings: Vec<String>,
     /// Present when the art leaves space that should be filled.
@@ -94,8 +94,10 @@ pub struct Report {
 pub struct Workbench {
     template: Template,
     art: Option<Art>,
-    /// How to take each build out again, and where its fill goes.
+    /// How to take each build out again, and what its art has to cover.
     inverses: BTreeMap<u64, Edit>,
+    spaces: BTreeMap<u64, ArtSpace>,
+    /// The fill each build or move of the art asked for, by the number reported with it.
     plans: BTreeMap<u64, FillPlan>,
     /// The document as each recent build left it, to tell afterwards what was changed by hand.
     built: BTreeMap<u64, Doc>,
@@ -106,7 +108,7 @@ const FILL_LAYER: &str = "card-fill";
 
 impl Workbench {
     pub fn new(template: Template) -> Workbench {
-        Workbench { template, art: None, inverses: BTreeMap::new(), plans: BTreeMap::new(), built: BTreeMap::new(), next: 1 }
+        Workbench { template, art: None, inverses: BTreeMap::new(), spaces: BTreeMap::new(), plans: BTreeMap::new(), built: BTreeMap::new(), next: 1 }
     }
 
     /// The document to open a session with: the template as imported.
@@ -198,8 +200,8 @@ impl Workbench {
         let inverse = apply(&mut scratch, &built.edit).map_err(|e| e.to_string())?;
         bench.inverses.insert(build, inverse);
         bench.built.insert(build, scratch);
-        if let Some(plan) = built.fill {
-            bench.plans.insert(build, plan);
+        if let Some(space) = built.space {
+            bench.spaces.insert(build, space);
         }
         // Past every number already used for a build or a picture in this document.
         let used = doc.assets.keys().filter_map(|id| id.rsplit('-').next()?.parse::<u64>().ok()).max().unwrap_or(0);
@@ -226,16 +228,10 @@ impl Workbench {
         self.next += 1;
         let mut edits = Vec::new();
         let showing = Self::showing(session.doc());
-        // A fill made for art that has not moved is still right: typing in the rules box
-        // must not make it again. It comes out with the old build and goes straight back in.
-        let mut kept = None;
+        let fill_now = tree::find(session.doc(), FILL_LAYER).cloned();
         if let Some(inverse) = showing.and_then(|n| self.inverses.get(&n)) {
             // The fill was added after the build it belongs to, so it comes out first.
-            if let Some(layer) = tree::find(session.doc(), FILL_LAYER) {
-                let same_place = built.fill.is_some() && showing.and_then(|n| self.plans.get(&n)) == built.fill.as_ref();
-                if same_place {
-                    kept = Some(layer.clone());
-                }
+            if fill_now.is_some() {
                 edits.push(Edit::RemoveLayer { id: FILL_LAYER.into() });
             }
             edits.push(inverse.clone());
@@ -249,9 +245,21 @@ impl Workbench {
         if let Some(before) = showing.and_then(|n| self.built.get(&n)) {
             edits.extend(by_hand(before, session.doc(), &scratch));
         }
+        // Where the art ends up, hand moves included, says what fill the card needs. A fill made
+        // for art in that same place is still right (typing in the rules box must not make it
+        // again): it comes out with the old build and goes straight back in. So does any fill
+        // while the art is turned, which fills are not worked out for.
+        let mut after = session.doc().clone();
+        apply(&mut after, &Edit::Batch { edits: edits.clone() }).map_err(|e| format!("The card could not be rebuilt, because a layer it sets was changed by hand ({e}). Undo that change, or open the template again."))?;
+        let fit = built.space.as_ref().map_or(ArtFit::Unknown, |space| space.fit(&after));
+        let kept = fill_now.filter(|layer| match &fit {
+            ArtFit::Fill(plan) => FillPlan::made_for(layer) == Some(&plan.record()),
+            ArtFit::Unknown => built.space.is_some(),
+            ArtFit::Covered => false,
+        });
         let fill_kept = kept.is_some();
-        if let (Some(layer), Some(plan)) = (kept, &built.fill) {
-            edits.push(Edit::AddLayer { parent: plan.parent.clone(), layer, index: Some(plan.index) });
+        if let (Some(layer), Some((parent, index))) = (kept, crate::beneath_art(&after)) {
+            edits.push(Edit::AddLayer { parent, layer, index: Some(index) });
         }
         let mut noted = serde_json::to_value(&card).map_err(|e| e.to_string())?;
         noted["_build"] = json!(build);
@@ -267,12 +275,60 @@ impl Workbench {
         while self.built.len() > 24 {
             self.built.pop_first();
         }
-        let fill = built.fill.map(|plan| {
-            let info = FillInfo { art_position: plan.art_position, art_scale: plan.art_scale, canvas: plan.canvas, keep: plan.keep };
-            self.plans.insert(build, plan);
-            info
-        });
+        if let Some(space) = built.space {
+            self.spaces.insert(build, space);
+        }
+        let fill = match fit {
+            ArtFit::Fill(plan) => Some(self.remember(build, plan)),
+            _ => None,
+        };
         Ok(Report { build, warnings, fill, fill_kept })
+    }
+
+    /// Keep a plan under the number reported with it, for when its fill arrives.
+    fn remember(&mut self, key: u64, plan: FillPlan) -> FillInfo {
+        let info = FillInfo { art_position: plan.art_position, art_scale: plan.art_scale, canvas: plan.canvas, keep: plan.keep };
+        self.plans.insert(key, plan);
+        // Fills take seconds; plans older than a good many moves of the art are not waited for.
+        while self.plans.len() > 64 {
+            self.plans.pop_first();
+        }
+        info
+    }
+
+    /// The art was moved, scaled or swapped by hand: work out what it now
+    /// leaves uncovered. When it leaves something, the report says what to
+    /// fill (unless the fill there was made for art in this very place), and
+    /// the fill is made and added as for a build; the one there stays until
+    /// then. When it covers everything again, the fill and the art's mask are
+    /// taken away, as one undoable step. None when the document holds no card
+    /// built here, or the art is turned.
+    pub fn fit_fill(&mut self, session: &mut Session) -> Result<Option<Report>, String> {
+        let Some(showing) = Self::showing(session.doc()) else { return Ok(None) };
+        let Some(space) = self.spaces.get(&showing) else { return Ok(None) };
+        match space.fit(session.doc()) {
+            ArtFit::Unknown => Ok(None),
+            ArtFit::Covered => {
+                let mut edits = Vec::new();
+                if tree::find(session.doc(), FILL_LAYER).is_some() {
+                    edits.push(Edit::RemoveLayer { id: FILL_LAYER.into() });
+                }
+                if tree::find(session.doc(), "card-art").is_some_and(|art| art.base().vector_mask.is_some()) {
+                    edits.push(Edit::SetLayerProps { id: "card-art".into(), props: json!({ "vectorMask": null }).as_object().cloned().unwrap_or_default() });
+                }
+                if !edits.is_empty() {
+                    session.execute(Edit::Batch { edits }, "Remove the fill").map_err(|e| e.to_string())?;
+                }
+                Ok(Some(Report { build: showing, warnings: Vec::new(), fill: None, fill_kept: false }))
+            }
+            ArtFit::Fill(plan) => {
+                let fill_kept = tree::find(session.doc(), FILL_LAYER).and_then(FillPlan::made_for) == Some(&plan.record());
+                let key = self.next;
+                self.next += 1;
+                let info = self.remember(key, plan);
+                Ok(Some(Report { build: key, warnings: Vec::new(), fill: Some(info), fill_kept }))
+            }
+        }
     }
 
     /// Add a finished fill (PNG bytes of the whole card area) for a build, on
@@ -282,10 +338,13 @@ impl Workbench {
         // The card may have been rebuilt while the fill was being made. If its art has
         // not moved, the fill is as good for the card now showing.
         let Some(showing) = Self::showing(session.doc()) else { return Ok(false) };
-        let plan = self.plans.get(&build).ok_or("That build needs no fill.")?;
-        if showing != build && self.plans.get(&showing) != Some(plan) {
-            return Ok(false);
-        }
+        let made_for = self.plans.get(&build).ok_or("That build needs no fill.")?.record();
+        // Whatever happened meanwhile (a rebuild, the art moved and moved back, undo), the fill
+        // is as good as long as the art sits where it was made for.
+        let plan = match self.spaces.get(&showing).map(|space| space.fit(session.doc())) {
+            Some(ArtFit::Fill(plan)) if plan.record() == made_for => plan,
+            _ => return Ok(false),
+        };
         let image = decode_image(&png).ok_or("The fill is not a readable picture.")?;
         let asset = format!("card-fill-{}", self.next);
         self.next += 1;
