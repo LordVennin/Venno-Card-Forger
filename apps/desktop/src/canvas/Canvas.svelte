@@ -7,6 +7,7 @@
   import MoveHandles from "./MoveHandles.svelte";
   import SelectionOverlay from "./SelectionOverlay.svelte";
   import TextBox from "./TextBox.svelte";
+  import ZoomControl from "./ZoomControl.svelte";
 
   // The canvas the core's frame is drawn on, and what is drawn over it: the move tool's handles,
   // the selection, the box text is typed into, the healing path and the brush's outline.
@@ -44,6 +45,7 @@
   <SelectionOverlay />
   {#if ed.typing}<TextBox />{/if}
   <BrushOverlay />
+  {#if !ed.nothingOpen}<ZoomControl />{/if}
 </section>
 
 <style>

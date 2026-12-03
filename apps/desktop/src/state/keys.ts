@@ -1,18 +1,26 @@
 /** The keyboard shortcuts, heard on the window. None act while a text box or list has the keyboard. */
 import { hasNative } from "../lib/native";
-import { duplicateSelected, newText, removeSelected, run, step } from "./document";
+import { openDocument, saveDocument } from "./card-panel.svelte";
+import { duplicateSelected, exportPng, newText, removeSelected, run, step } from "./document";
 import { ed } from "./editor.svelte";
 import { cancelDrag, nudge, paintMode } from "./input";
-import { copySelection, deselect, eraseSelection, invertSelection } from "./selecting";
+import { copySelection, deselect, eraseSelection, invertSelection, selectAll } from "./selecting";
 import { panels } from "./panels.svelte";
-import { fit } from "./view";
+import { actualSize, fit, zoomBy } from "./view";
 
 export function key(e: KeyboardEvent) {
   // Already answered by a pop-up or a dialog (Escape closing it).
   if (e.defaultPrevented) return;
+  const mod = e.ctrlKey || e.metaKey;
+  // Opening, saving and exporting work wherever the keyboard is, even in a box of the card form.
+  if (mod && hasNative && !ed.busy) {
+    const k = e.key.toLowerCase();
+    if (k === "o" && !e.shiftKey) return e.preventDefault(), void openDocument();
+    if (k === "s" && !e.shiftKey && !ed.nothingOpen) return e.preventDefault(), void saveDocument();
+    if (k === "e" && e.shiftKey && !ed.nothingOpen) return e.preventDefault(), void exportPng();
+  }
   if (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") return;
   if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
-  const mod = e.ctrlKey || e.metaKey;
   const { active, sel, tool } = ed;
   if (mod && e.key.toLowerCase() === "z") {
     e.preventDefault();
@@ -34,6 +42,18 @@ export function key(e: KeyboardEvent) {
   } else if (mod && e.key.toLowerCase() === "d" && sel) {
     e.preventDefault();
     deselect();
+  } else if (mod && e.key.toLowerCase() === "a" && !ed.nothingOpen) {
+    e.preventDefault();
+    selectAll();
+  } else if (mod && (e.key === "=" || e.key === "+")) {
+    e.preventDefault();
+    zoomBy(1.25);
+  } else if (mod && e.key === "-") {
+    e.preventDefault();
+    zoomBy(0.8);
+  } else if (mod && e.key === "1") {
+    e.preventDefault();
+    actualSize();
   } else if (mod && e.shiftKey && e.key.toLowerCase() === "i") {
     e.preventDefault();
     invertSelection();

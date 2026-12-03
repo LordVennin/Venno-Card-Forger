@@ -34,10 +34,10 @@ Everything in `apps/desktop/src`:
 |---|---|
 | `App.svelte` | Lays out the pieces, and listens for keys on the window |
 | `state/` | Shared state and what is done with it: `editor.svelte.ts` (`ed`), `document.ts`, `view.ts`, `input.ts`, `keys.ts`, `selecting.ts`, `pictures.ts`, `demo.ts`; the card panel's `card.svelte.ts` (`card`) and `card-panel.svelte.ts` |
-| `toolbar/` | The top bar (`Toolbar`), the tool column (`ToolRail`), the options bar (`OptionsBar`) with one component for each tool's options, and the selection's actions (`SelectionActions`) |
-| `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state |
+| `toolbar/` | The top bar (`Toolbar`, with `MenuBar`: File, Edit, Select, Templates, View), the tool column (`ToolRail`), the options bar (`OptionsBar`) with one component for each tool's options, and the selection's actions (`SelectionActions`) |
+| `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state, the zoom control |
 | `layers/` | The layers panel: blend and opacity, the list (folding groups, dragging rows), New ▾ / Duplicate / Delete, the Properties / History / Timings tabs under it, the folder tab that hides it (and L), the right-click menu |
-| `card/` | The card panel: Open/Save, then the Template (with `Library…`), Card, Set & credits and Art & fill sections, which fold; the Settings dialog and the template download dialog |
+| `card/` | The card panel: the Template, Card, Set & credits and Art & fill sections, which fold; the Settings dialog and the template download dialog |
 | `ui/` | The shared look: `theme.css` (every colour and size by name), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Tabs`, `Section`, `Icon`, `ColorPicker` |
 | `StatusBar.svelte` | The status bar |
 | `lib/*.ts` | Bridges to the core and the native side, and helpers. Use them; don't change what they export without asking (see below) |

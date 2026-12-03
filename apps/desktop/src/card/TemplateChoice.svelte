@@ -2,7 +2,6 @@
   import { card } from "../state/card.svelte";
   import { build, openTemplate } from "../state/card-panel.svelte";
   import { ed } from "../state/editor.svelte";
-  import Library from "./Library.svelte";
 </script>
 
 <!-- The template the card is built on, its look, and whether its text casts shadows. -->
@@ -13,7 +12,6 @@
       <option value={t.folder} disabled={!t.buildable}>{t.name}{t.buildable ? "" : " (no card layers found)"}</option>
     {/each}
   </select>
-  <Library />
 </div>
 {#if card.importing}
   {@const importing = card.importing}
@@ -23,7 +21,7 @@
   </p>
   <progress max="100" value={importing.phase === "finishing" ? 100 : importing.percent}></progress>
 {/if}
-{#if !card.settings.fontsDir}<p class="note">No fonts folder is chosen, so card text cannot be drawn: see Library… › Settings.</p>{/if}
+{#if !card.settings.fontsDir}<p class="note">No fonts folder is chosen, so card text cannot be drawn: see Settings at the top right.</p>{/if}
 {#if card.styles.length > 1 || card.raw}
   <div class="form">
     {#if card.styles.length > 1}

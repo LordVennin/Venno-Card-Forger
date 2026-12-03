@@ -31,7 +31,7 @@
     <div class="tool" bind:offsetWidth={optionsWidth}>
       <span class="name"><Icon name={ed.hand} size={16} />{NAMES[ed.hand]}</span>
       {#if ed.hand === "move"}
-        <span class="note">Drag to move the selected layer · Ctrl-drag takes what is under the pointer · corners scale, the round handle turns · arrows nudge</span>
+        <span class="note">Drag to move the selected layer · its corners scale it · the round handle turns it</span>
       {:else if ed.hand === "select"}<SelectOptions />
       {:else if ed.hand === "brush"}<BrushOptions />
       {:else if ed.hand === "mixer"}<MixerOptions />

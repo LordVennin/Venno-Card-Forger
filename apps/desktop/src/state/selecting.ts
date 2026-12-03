@@ -41,6 +41,14 @@ export async function wandAt(p: { x: number; y: number }, how: Sel.Combine) {
   }
 }
 
+/** Select the whole card. */
+export function selectAll() {
+  if (!ed.doc) return;
+  ed.sel = Sel.invert(null, ed.doc.width, ed.doc.height);
+  ed.selection = null;
+  ed.outline = null;
+}
+
 export function deselect() {
   ed.sel = null;
   ed.selection = null;

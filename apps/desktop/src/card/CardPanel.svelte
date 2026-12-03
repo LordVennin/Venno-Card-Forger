@@ -2,8 +2,7 @@
   import { tick } from "svelte";
   import Section from "../ui/Section.svelte";
   import { card, fileName } from "../state/card.svelte";
-  import { downloaded, openDocument, saveDocument, startCardPanel } from "../state/card-panel.svelte";
-  import { exportPng } from "../state/document";
+  import { downloaded, startCardPanel } from "../state/card-panel.svelte";
   import { ed } from "../state/editor.svelte";
   import { panels } from "../state/panels.svelte";
   import ArtSection from "./ArtSection.svelte";
@@ -48,12 +47,6 @@
 </script>
 
 <aside class="card" bind:this={panel}>
-  <div class="file">
-    <button onclick={() => openDocument()} disabled={ed.busy} title="Open a saved card (.cardsmith)">Open…</button>
-    <button onclick={saveDocument} disabled={ed.busy} title="Save the card with its layers, to carry on with later">Save…</button>
-    <button onclick={exportPng} disabled={ed.busy || ed.nothingOpen} title="Save the card as a PNG picture at its full size">Export PNG…</button>
-    {#if card.filePath}<span class="path name" title={card.filePath}>{fileName(card.filePath)}</span>{/if}
-  </div>
   {#if card.filePath && !card.raw && !card.folder}
     <p class="note opened">This file opened as plain layers: move, restyle, paint and export as before. Its card form is not available, because its template is not in the templates folder or it was not built as a card here.</p>
   {/if}
@@ -88,9 +81,6 @@
     display: flex;
     flex-direction: column;
   }
-  .file { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--edge); }
-  /* The open file's name, on a line of its own under the buttons. */
-  .name { flex-basis: 100%; font-size: 12px; }
   .opened { padding: 6px 10px; border-bottom: 1px solid var(--edge); }
   .warning { padding: 6px 10px; }
 </style>

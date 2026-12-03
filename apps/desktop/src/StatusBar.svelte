@@ -1,12 +1,25 @@
 <script lang="ts">
   import { ed } from "./state/editor.svelte";
+
+  // The keys and clicks that matter for the tool in hand, then those that work with any tool.
+  const HINTS = {
+    move: "Click picks a layer · drag moves it · Ctrl-drag takes what is under the pointer · arrows nudge · double-click text to edit",
+    select: "Shift adds · Alt takes away · Ctrl+D lets go · Delete erases inside",
+    brush: "[ and ] change the size · paints on a layer of its own",
+    mixer: "Alt+click loads the brush from the card · [ and ] change the size",
+    smudge: "[ and ] change the size · smudges on a layer of its own",
+    eraser: "[ and ] change the size · Restore brings back what was erased",
+    magic: "Click a color on the selected layer to erase it",
+    heal: "Brush over a mark on the selected picture · [ and ] change the size",
+    pick: "Click the card to take its color",
+  } as const;
 </script>
 
-<!-- What just happened, warnings from the core, and the shortcuts. (Timings are in their tab under the layers.) -->
+<!-- What just happened, warnings from the core, and hints for the tool in hand. (Timings are in their tab under the layers.) -->
 <footer>
   <span>{ed.status}</span>
   {#each ed.history.warnings as warning}<span class="warning">{warning}</span>{/each}
-  <span class="hint">V: move (drag moves the selected layer, click picks one, Ctrl-drag takes what is under the pointer) · double-click text to edit · T: new text · arrows: nudge · Wheel: zoom · Alt-drag: pan · B/E: brush/eraser · Ctrl+Z: undo</span>
+  <span class="hint">{HINTS[ed.hand]} · wheel zooms · Alt-drag pans · Ctrl+Z undoes</span>
 </footer>
 
 <style>

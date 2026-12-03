@@ -134,6 +134,20 @@ export function fit() {
   applyView();
 }
 
+/** Zoom by a factor about the middle of the canvas (the zoom buttons and keys). */
+export function zoomBy(factor: number) {
+  const { stage, view } = ed;
+  if (!stage || !ed.core) return;
+  const [cx, cy] = [(stage.clientWidth * dpr()) / 2, (stage.clientHeight * dpr()) / 2];
+  const [x, y] = [view.x + cx / view.scale, view.y + cy / view.scale];
+  const scale = Math.min(16, Math.max(0.02, view.scale * factor));
+  ed.view = { scale, x: x - cx / scale, y: y - cy / scale };
+  viewChanged();
+}
+
+/** One document pixel to one pixel of the screen, about the middle of the canvas. */
+export const actualSize = () => zoomBy(1 / ed.view.scale);
+
 /** A pointer or wheel event on the canvas, in document pixels. */
 export const toDoc = (e: PointerEvent | WheelEvent | MouseEvent) => ({ x: ed.view.x + (e.offsetX * dpr()) / ed.view.scale, y: ed.view.y + (e.offsetY * dpr()) / ed.view.scale });
 

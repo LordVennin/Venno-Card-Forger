@@ -181,7 +181,7 @@ blocks put in before the new layout so each new piece is built once.
    the timings moved out of the status bar.
 4. **Card panel sections.** Done 2026-12-03 (the library chores sit behind `Library…` beside the template until the Templates menu comes in step 5). Add Template, Card, Set & credits, and Art & fill, with aligned form
    rows, and move the library chores to the Templates menu. Every `data-field` stays.
-5. **Top bar and menus.** File, Edit, Select, Templates and View; the document title; Undo, Redo,
+5. **Top bar and menus.** Done 2026-12-03 (Open, Save and Export PNG are only in the File menu, by the owner's choice). File, Edit, Select, Templates and View; the document title; Undo, Redo,
    Settings as words (Export PNG… stays beside Open… and Save…, and is in the File menu); the floating zoom control; Load fonts… moves into File.
    Hints in the status bar follow the tool in hand.
 6. **The look.** The bevels, the brass accent and the colour themes with their choice in Settings,

@@ -1,22 +1,26 @@
 <script lang="ts">
-  import { loadFonts, run } from "../state/document";
+  import { hasNative } from "../lib/native";
+  import { card, fileName } from "../state/card.svelte";
+  import { run } from "../state/document";
   import { ed } from "../state/editor.svelte";
-  import { fit } from "../state/view";
+  import MenuBar from "./MenuBar.svelte";
 
-  // The bar along the top: fonts, zoom and history. (The tools are in the column beside
-  // the canvas, and the tool in hand's settings in the options bar under this one.)
+  // The bar along the top: the menus, what is open, and history and settings. (The tools are in
+  // the column beside the canvas, the tool in hand's settings in the options bar under this one,
+  // and the zoom over the canvas.)
+  const title = $derived(card.side?.name || (card.filePath ? fileName(card.filePath) : "") || (ed.nothingOpen ? "" : "Untitled"));
+  const template = $derived(card.templates.find((t) => t.folder === card.folder)?.name ?? "");
 </script>
 
 <header>
-  <strong>Cardsmith</strong>
-  <label class="file" title="Load font files (TTF, OTF) so text layers can be drawn. Fonts are never stored in documents.">
-    Fonts… <input type="file" accept=".ttf,.otf,.ttc" multiple onchange={loadFonts} />
-  </label>
-  <span class="spacer"></span>
-  <button onclick={fit} title="Fit to window (0)">Fit</button>
-  <output class="zoom">{Math.round(ed.view.scale * 100)}%</output>
+  <strong class="brand">Cardsmith</strong>
+  <MenuBar />
+  <div class="doc-title" title={card.filePath || undefined}>
+    {#if title}<b>{title}</b>{#if template}<span class="dim"> · {template}</span>{/if}{/if}
+  </div>
   <button disabled={!ed.history.canUndo} onclick={() => run("Undo", () => ed.core!.undo())} title="Undo (Ctrl+Z)">Undo</button>
   <button disabled={!ed.history.canRedo} onclick={() => run("Redo", () => ed.core!.redo())} title="Redo (Ctrl+Shift+Z)">Redo</button>
+  {#if hasNative}<button class="settings" onclick={() => (card.showSettings = true)} title="Where templates are kept, and where fonts are read from">Settings</button>{/if}
 </header>
 
 <style>
@@ -26,13 +30,15 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 6px 12px;
+    padding: 5px 12px;
     background: var(--bg-bar);
     border-bottom: 1px solid var(--edge);
     font-size: 13px;
-    --label-gap: 4px;
   }
-  label.file { cursor: pointer; }
-  label.file input { display: none; }
-  .zoom { text-align: right; }
+  .brand { margin-right: 6px; }
+  .doc-title { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+  .doc-title b { color: var(--text); font-weight: 600; }
+  .dim { color: var(--text-dim); }
+  header > button:not(.settings) { background: none; border-color: transparent; color: var(--text-label); }
+  header > button:not(.settings):hover:not(:disabled) { background: var(--bg-control); border-color: var(--border); color: var(--text); }
 </style>
