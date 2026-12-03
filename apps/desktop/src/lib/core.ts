@@ -70,7 +70,9 @@ type Exports = {
 /** Where the art sits and what of it to trust, in document pixels, for whoever makes the fill. */
 export type FillInfo = { artPosition: [number, number]; artScale: number; canvas: [number, number]; keep: [number, number, number, number] };
 /** What building a card reports. `build` names it; a fill made for it is given back with that number. `fillKept`: the art has not moved, so the fill already there was kept. */
-export type BuildReport = { build: number; warnings: string[]; fill: FillInfo | null; fillKept: boolean };
+export type BuildReport = { build: number; warnings: string[]; fill: FillInfo | null; fillKept: boolean; /** The collector, set and artist lines the card shows, each to edit whole. */ lines: CreditLine[] };
+/** A credit line on the card, by the role of its layer ("card.collector", "card.legal", "card.artist", "card.set"); the artist's brush is written as ✒. */
+export type CreditLine = { role: string; name: string; text: string };
 /**
  * What to build: Scryfall's JSON for the card (as looked up, or as edited in
  * the card form) and the name of the face wanted, or card data already read from it.
@@ -92,6 +94,8 @@ export type BuildRequest = {
   removeReminder?: boolean;
   hideFlavorDivider?: boolean;
   verticalFullart?: boolean;
+  /** Credit lines written by hand, whole, by role: they replace the lines the card would give. */
+  lines?: Record<string, string>;
 };
 
 /** `labels` are the steps done, oldest first; `redoLabels` the steps undone, the next to redo first. */
@@ -209,7 +213,7 @@ export class Core {
    * Take up a saved card again: the open document was built on this template in an earlier
    * session. Returns what it was built from, for the card form. Throws if it is not such a card.
    */
-  resumeCard(doc: string, manifest: string): BuildRequest {
+  resumeCard(doc: string, manifest: string): BuildRequest & { creditLines: CreditLine[] } {
     this.check(this.passText(doc, (docPtr, docLen) => this.passText(manifest, (ptr, len) => this.x.cs_resume_card(docPtr, docLen, ptr, len))));
     return JSON.parse(decoder.decode(this.out()));
   }

@@ -129,12 +129,16 @@ pub struct Options {
     pub font_symbol: String,
     /// Which of the template's looks to use ("Fullart", "Stargazing"), when it has several. The first that draws the card otherwise.
     pub style: Option<String>,
+    /// Credit lines written by hand, each whole, by the role of its layer ("card.collector",
+    /// "card.legal", "card.artist", "card.set"), in place of the line the card would give.
+    /// See [`credit_text`].
+    pub lines: BTreeMap<String, String>,
 }
 
 impl Default for Options {
     fn default() -> Options {
         let fonts = RulesFormat::for_dpi(72.0);
-        Options { flavor_divider: true, remove_flavor: false, remove_reminder: false, vertical_fullart: false, art: None, symbol: None, basic_watermark: None, set_size: None, text_shadows: None, font_italic: fonts.font_italic, font_bold: fonts.font_bold, font_symbol: fonts.font_symbol, style: None }
+        Options { flavor_divider: true, remove_flavor: false, remove_reminder: false, vertical_fullart: false, art: None, symbol: None, basic_watermark: None, set_size: None, text_shadows: None, font_italic: fonts.font_italic, font_bold: fonts.font_bold, font_symbol: fonts.font_symbol, style: None, lines: BTreeMap::new() }
     }
 }
 
@@ -553,6 +557,75 @@ impl Builder<'_> {
     }
 }
 
+/// What stands for the artist's brush (the symbol font's "a") in a credit line written out as plain text.
+pub const BRUSH: char = '\u{2712}';
+
+/// A credit line as one line of plain text, as the user edits it: the runs one after
+/// another, the brush drawn in the symbol font written as [`BRUSH`].
+pub fn credit_text(content: &RichText, symbol_font: &str) -> String {
+    content.runs.iter().map(|run| shown_run(run, symbol_font)).collect()
+}
+
+fn shown_run(run: &TextRun, symbol_font: &str) -> String {
+    if run.font.as_deref() == Some(symbol_font) && run.text == "a" {
+        BRUSH.to_string()
+    } else {
+        run.text.clone()
+    }
+}
+
+/// A credit line with its words changed to `line` (as [`credit_text`] writes it). What is
+/// left as it was keeps its look; what is typed takes the look of the words it is typed
+/// beside, never the symbol font's.
+pub fn rewrite_line(content: &RichText, line: &str, symbol_font: &str) -> RichText {
+    let shown: Vec<Vec<char>> = content.runs.iter().map(|run| shown_run(run, symbol_font).chars().collect()).collect();
+    let old: Vec<char> = shown.iter().flatten().copied().collect();
+    let new: Vec<char> = line.chars().collect();
+    let mut prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    prefix = prefix.min(old.len()).min(new.len());
+    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let typed: String = new[prefix..new.len() - suffix].iter().collect();
+    let (cut_from, cut_to) = (prefix, old.len() - suffix);
+    let mut ranges = Vec::new();
+    let mut at = 0;
+    for run in &shown {
+        ranges.push((at, at + run.len()));
+        at += run.len();
+    }
+    // The run the typing goes into: the one it lands inside, else the one it follows, else the one it
+    // comes before, preferring words to the symbol font's runs.
+    let words = |i: usize| content.runs[i].font.as_deref() != Some(symbol_font);
+    let (inside, ends_here, starts_here) = (
+        |i: usize| ranges[i].0 < prefix && prefix < ranges[i].1,
+        |i: usize| ranges[i].1 == prefix && ranges[i].0 < ranges[i].1,
+        |i: usize| ranges[i].0 == prefix && ranges[i].0 < ranges[i].1,
+    );
+    let all = 0..content.runs.len();
+    let host = all.clone().find(|&i| inside(i))
+        .or_else(|| all.clone().find(|&i| ends_here(i) && words(i)))
+        .or_else(|| all.clone().find(|&i| starts_here(i) && words(i)))
+        .or_else(|| all.clone().find(|&i| ends_here(i) || starts_here(i)))
+        .unwrap_or(0);
+    let mut runs = Vec::new();
+    for (i, run) in content.runs.iter().enumerate() {
+        let (start, end) = ranges[i];
+        let before: String = shown[i][..cut_from.clamp(start, end) - start].iter().collect();
+        let after: String = shown[i][cut_to.clamp(start, end) - start..].iter().collect();
+        let mut text = before + if i == host { typed.as_str() } else { "" } + &after;
+        if text.is_empty() {
+            continue;
+        }
+        if text == BRUSH.to_string() && run.font.as_deref() == Some(symbol_font) {
+            text = "a".into();
+        }
+        runs.push(TextRun { text, ..run.clone() });
+    }
+    if runs.is_empty() {
+        runs.push(TextRun { text: String::new(), ..content.runs.first().cloned().unwrap_or_default() });
+    }
+    RichText { runs, paragraphs: content.paragraphs.clone() }
+}
+
 fn plain(text: &str) -> RichText {
     RichText { runs: vec![TextRun { text: text.to_string(), ..TextRun::default() }], paragraphs: Vec::new() }
 }
@@ -823,6 +896,19 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                     }
                     build.set(id, json!({ "content": text.content, "role": "card.set" }));
                 }
+            }
+        }
+    }
+
+    // Lines written by hand replace what was worked out, keeping the look of each part.
+    if !options.lines.is_empty() {
+        let mut credits: Vec<String> = [collector.clone(), child("Top"), child("Bottom"), artist.clone(), set.clone()].into_iter().flatten().collect();
+        credits.dedup();
+        for id in credits {
+            let Some(text) = build.text(&id) else { continue };
+            let Some(line) = text.base.role.as_ref().and_then(|role| options.lines.get(role)) else { continue };
+            if text.base.visible && *line != credit_text(&text.content, &options.font_symbol) {
+                build.set(&id, json!({ "content": rewrite_line(&text.content, line, &options.font_symbol) }));
             }
         }
     }

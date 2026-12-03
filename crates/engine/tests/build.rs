@@ -302,6 +302,47 @@ fn a_card_with_no_collector_number_keeps_the_plain_set_and_artist_lines() {
 }
 
 #[test]
+fn a_credit_line_is_edited_as_one_line_and_keeps_the_look_of_each_part() {
+    use cardsmith_core::doc::{RichText, TextRun};
+    use cardsmith_engine::{credit_text, rewrite_line, BRUSH};
+    let run = |text: &str, font: Option<&str>, bold: bool| TextRun { text: text.into(), font: font.map(str::to_string), bold: bold.then_some(true), ..TextRun::default() };
+    // Proxyshop's line below the collector number: set, language, the brush in the symbol font, the artist in bold.
+    let line = RichText { runs: vec![run("FDN", None, false), run(" • ", None, false), run("EN", None, false), run(" ", Some("Sym"), false), run("a", Some("Sym"), false), run("Kev Walker", Some("Bold"), true)], paragraphs: Vec::new() };
+    let shown = credit_text(&line, "Sym");
+    assert_eq!(shown, format!("FDN • EN {BRUSH}Kev Walker"));
+    let parts = |text: &RichText| text.runs.iter().map(|r| (r.text.clone(), r.font.clone())).collect::<Vec<_>>();
+    // A new artist keeps the artist's font and the brush stays the brush.
+    let artist = rewrite_line(&line, &format!("FDN • EN {BRUSH}Jane Doe"), "Sym");
+    assert_eq!(parts(&artist)[3..], [(" ".into(), Some("Sym".into())), ("a".into(), Some("Sym".into())), ("Jane Doe".into(), Some("Bold".into()))]);
+    assert_eq!(credit_text(&artist, "Sym"), format!("FDN • EN {BRUSH}Jane Doe"));
+    // Words typed just after the brush go with the artist, not in the symbol font.
+    let typed = rewrite_line(&line, &format!("FDN • EN {BRUSH}Art: Kev Walker"), "Sym");
+    assert_eq!(parts(&typed).last().unwrap(), &("Art: Kev Walker".to_string(), Some("Bold".to_string())));
+    // A new set code takes the set's place; taking out the brush takes out its run.
+    let set = rewrite_line(&line, &format!("M21 • EN {BRUSH}Kev Walker"), "Sym");
+    assert_eq!(parts(&set)[0], ("M21".into(), None));
+    let plain = rewrite_line(&line, "FDN • EN Kev Walker", "Sym");
+    assert!(plain.runs.iter().all(|r| r.text != "a"));
+    assert_eq!(credit_text(&plain, "Sym"), "FDN • EN Kev Walker");
+    // Everything taken out leaves one empty run with the first part's look.
+    assert_eq!(parts(&rewrite_line(&line, "", "Sym")), [(String::new(), None)]);
+}
+
+#[test]
+fn credit_lines_written_by_hand_replace_the_ones_the_card_gives() {
+    let lines = [("card.collector".to_string(), "042 • Proxy".to_string()), ("card.legal".to_string(), "TST * EN Someone".to_string())].into_iter().collect();
+    let (doc, _) = build(&card(json!({})), &Options { lines, ..Options::default() });
+    assert_eq!((runs(&doc, "col-top"), runs(&doc, "col-bottom")), ("042 • Proxy".into(), "TST * EN Someone".into()));
+    // The artist's part keeps its own size.
+    let Layer::Text(bottom) = layer(&doc, "col-bottom") else { panic!() };
+    assert_eq!((bottom.content.runs.last().unwrap().text.as_str(), bottom.content.runs.last().unwrap().size), (" Someone", Some(50.0)));
+    // A line for a layer the template does not show changes nothing.
+    let lines = [("card.artist".to_string(), "Illus. Someone".to_string())].into_iter().collect();
+    let (doc, _) = build(&card(json!({})), &Options { lines, ..Options::default() });
+    assert_eq!(runs(&doc, "artist"), "Artist");
+}
+
+#[test]
 fn a_template_with_no_bindings_is_refused_with_a_reason() {
     let mut template = template();
     template.bindings.kind = String::new();
@@ -795,6 +836,24 @@ fn moving_or_scaling_the_art_by_hand_fills_whatever_it_leaves_uncovered() {
     let turn = place_edit(session.doc(), "card-art", &Placement { scale: 1.0, turn: 0.1, tx: 0.0, ty: 0.0 }).unwrap();
     session.execute(turn, "Turn art").unwrap();
     assert!(bench.fit_fill(&mut session).unwrap().is_none());
+}
+
+#[test]
+fn each_build_reports_the_credit_lines_and_an_edited_one_stays_through_rebuilds() {
+    let (mut bench, mut session) = bench();
+    let report = bench.build(&mut session, &request(&card(json!({})))).unwrap();
+    let shown: Vec<(&str, &str)> = report.lines.iter().map(|l| (l.role.as_str(), l.text.as_str())).collect();
+    assert_eq!(shown, [("card.collector", "R 0007"), ("card.legal", "TST * EN bb")]);
+    // The collector line written by hand, whole.
+    let mut edited = request(&card(json!({})));
+    edited.lines.insert("card.collector".into(), "007/280 R".into());
+    let report = bench.build(&mut session, &edited).unwrap();
+    assert_eq!((report.lines[0].text.as_str(), runs(session.doc(), "col-top")), ("007/280 R", "007/280 R".into()));
+    // A change elsewhere on the card leaves it as written.
+    let mut renamed = request(&card(json!({ "name": "bbbb" })));
+    renamed.lines = edited.lines.clone();
+    bench.build(&mut session, &renamed).unwrap();
+    assert_eq!((runs(session.doc(), "col-top"), runs(session.doc(), "name")), ("007/280 R".into(), "bbbb".into()));
 }
 
 #[test]

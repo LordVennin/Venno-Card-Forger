@@ -228,8 +228,11 @@ pub unsafe extern "C" fn cs_resume_card(doc_ptr: *const u8, doc_len: usize, mani
     let manifest = text(manifest_ptr, manifest_len);
     attempt(|s| {
         let (bench, request) = Workbench::resume(Template::from_json(doc?, manifest?)?, &s.session)?;
+        // The request, and the credit lines the card shows for the form.
+        let mut answer = serde_json::to_value(&request).map_err(|e| e.to_string())?;
+        answer["creditLines"] = serde_json::to_value(bench.credit_lines(&s.session)).map_err(|e| e.to_string())?;
         s.bench = Some(bench);
-        s.out = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
+        s.out = serde_json::to_vec(&answer).map_err(|e| e.to_string())?;
         Ok(())
     })
 }

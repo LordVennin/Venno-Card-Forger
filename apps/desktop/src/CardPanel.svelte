@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BuildReport } from "./lib/core";
+  import type { BuildReport, CreditLine } from "./lib/core";
   import type { RemoteCore } from "./lib/remote";
   import { native, type Extras, type Printing, type SetEntry, type SettingsView, type TemplateEntry, type TierState } from "./lib/native";
   import { importPsds, type ImportStatus } from "./lib/importing";
@@ -70,6 +70,10 @@
   let prompt = $state("");
   let filling = $state("");
   let warnings = $state<string[]>([]);
+  /** The credit lines the card shows, and those written by hand (by role), which the card keeps until another card, set or template is chosen. */
+  let creditLines = $state<CreditLine[]>([]);
+  let lines = $state<Record<string, string>>({});
+  const LINE_NAMES: Record<string, string> = { "card.collector": "Collector line", "card.legal": "Set and artist line", "card.artist": "Artist line", "card.set": "Set line" };
   // Whether the card's text casts a shadow: the template's own choice, or the user's.
   let shadows = $state<"template" | "on" | "off">("template");
   /** The template's looks, and the one chosen ("" for the first that draws the card). */
@@ -108,7 +112,7 @@
   async function demo() {
     const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
     if (!text) return;
-    const want = JSON.parse(text) as { dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+    const want = JSON.parse(text) as { focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
     tier = want.tier ?? tier;
     if (want.settings) {
       showSettings = true;
@@ -147,6 +151,10 @@
     await find();
     if (want.symbols) palette = { field: "oracle_text", filter: "" };
     if (want.reorder) say(await demoReorder?.() ?? "no reorder check");
+    if (want.focus) {
+      focusField = want.focus;
+      say(`Credit lines: ${creditLines.map((l) => `${l.role} "${l.text}"`).join(", ") || "none"}`);
+    }
     if (want.dragCheck) {
       const result = (await demoDrag?.()) ?? "no drag check";
       say(result);
@@ -165,6 +173,8 @@
     if (!focusField) return;
     const field = panel?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${focusField}"]`);
     focusField = null;
+    // A window without the keyboard's attention does not scroll to what takes the focus; this does.
+    field?.scrollIntoView({ block: "center" });
     field?.focus();
     field?.select();
   });
@@ -240,6 +250,8 @@
 
   async function openTemplate() {
     if (!folder) return;
+    // Another template draws its credit lines its own way.
+    if (folder !== assetFolder) linesAfresh();
     busy = true;
     say(`Opening ${folder}…`);
     try {
@@ -319,6 +331,8 @@
             extras = { setSize: request.setSize ?? null, symbolSvg: request.symbolSvg ?? null, watermarkSvg: request.watermarkSvg ?? null };
             shadows = request.textShadows == null ? "template" : request.textShadows ? "on" : "off";
             artPath = request.artPath ?? "";
+            lines = request.lines ?? {};
+            creditLines = request.creditLines ?? [];
             search = String(raw.name ?? "");
             folder = assetFolder;
             symbolFor = `${raw.set}/${raw.rarity}/${side?.type_line}`;
@@ -356,6 +370,7 @@
       const found = await native.card(name, set, number);
       raw = found.scryfall;
       face = found.name;
+      lines = {};
       extras = found.extras;
       printing = `${raw.set}/${raw.collector_number}`;
       if (!set) prints = await native.printings(String(raw.name).split(" // ")[0]!).catch(() => []);
@@ -375,6 +390,7 @@
     raw = { object: "card", layout: "normal", lang: "en", name: "New Card", mana_cost: "", colors: [], color_identity: [], type_line: "Creature", oracle_text: "", flavor_text: "", power: "", toughness: "", artist: "", set: "", collector_number: "", rarity: "common" };
     face = "";
     prints = [];
+    lines = {};
     extras = { setSize: null, symbolSvg: null, watermarkSvg: null };
     build();
   }
@@ -409,6 +425,18 @@
     rebuild();
   }
 
+  /** A credit line edited whole; empty goes back to the line the card gives. */
+  function editLine(role: string, text: string | null) {
+    if (text === null) delete lines[role];
+    else lines[role] = text;
+    rebuild();
+  }
+
+  /** The set, the rarity or the template changed: the credit lines are worked out afresh. */
+  function linesAfresh() {
+    lines = {};
+  }
+
   let symbolFor = "";
   async function setChanged() {
     if (!raw) return;
@@ -434,6 +462,7 @@
     const set = sets.find((s) => s.name.toLowerCase() === typed) ?? sets.find((s) => s.code === typed);
     if (!set || !raw) return;
     raw.set = set.code;
+    linesAfresh();
     setChanged();
   }
 
@@ -513,8 +542,9 @@
     let report: BuildReport;
     try {
       const started = performance.now();
-      report = await core.buildCard({ scryfall: $state.snapshot(raw), name: face, ...extras, artPath: artPath || null, textShadows: shadows === "template" ? null : shadows === "on", style: look || null });
+      report = await core.buildCard({ scryfall: $state.snapshot(raw), name: face, ...extras, artPath: artPath || null, textShadows: shadows === "template" ? null : shadows === "on", style: look || null, lines: $state.snapshot(lines) });
       warnings = report.warnings;
+      creditLines = report.lines;
       await changed();
       await loadImages();
       say(`Built ${side?.name ?? raw.name} in ${Math.round(performance.now() - started)} ms`);
@@ -704,18 +734,25 @@
       <label>Power <input class="short" data-field="power" value={side.power ?? ""} oninput={(e) => edit("power", e.currentTarget.value)} /></label>
       <label>Toughness <input class="short" value={side.toughness ?? ""} oninput={(e) => edit("toughness", e.currentTarget.value)} /></label>
     </div>
-    <label>Artist <input value={side.artist ?? raw.artist ?? ""} oninput={(e) => edit("artist", e.currentTarget.value)} /></label>
+    {#each creditLines as line (line.role)}
+      <label title="The line as it shows on the card, edited whole. ✒ stands for the artist's brush.">
+        {LINE_NAMES[line.role] ?? line.name}
+        <span class="row">
+          <input data-field="line:{line.role}" value={lines[line.role] ?? line.text} oninput={(e) => editLine(line.role, e.currentTarget.value)} />
+          {#if lines[line.role] !== undefined}<button class="quiet" title="Go back to the line the card gives" onclick={() => editLine(line.role, null)}>Reset</button>{/if}
+        </span>
+      </label>
+    {/each}
     <label title="Type part of a set's name"
       >Set
       <input list="set-names" placeholder={currentSet?.name ?? "Set name"} bind:value={setName} onchange={setPicked} />
       <datalist id="set-names">{#each setChoices as s}<option value={s.name}>{s.code.toUpperCase()} · {s.released.slice(0, 4)}</option>{/each}</datalist>
     </label>
     <div class="row">
-      <label>Code <input class="short" value={raw.set ?? ""} oninput={(e) => edit("set", e.currentTarget.value.toLowerCase(), "card")} onchange={setChanged} /></label>
-      <label>No. <input class="short" data-field="collector_number" value={raw.collector_number ?? ""} oninput={(e) => edit("collector_number", e.currentTarget.value, "card")} /></label>
+      <label>Code <input class="short" value={raw.set ?? ""} oninput={(e) => (linesAfresh(), edit("set", e.currentTarget.value.toLowerCase(), "card"))} onchange={setChanged} /></label>
       <label
         >Rarity
-        <select value={raw.rarity ?? "common"} onchange={(e) => (edit("rarity", e.currentTarget.value, "card"), setChanged())}>
+        <select value={raw.rarity ?? "common"} onchange={(e) => (linesAfresh(), edit("rarity", e.currentTarget.value, "card"), setChanged())}>
           {#each RARITIES as r}<option value={r}>{r}</option>{/each}
         </select>
       </label>

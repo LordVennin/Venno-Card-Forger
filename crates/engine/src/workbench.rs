@@ -66,6 +66,9 @@ pub struct BuildRequest {
     pub hide_flavor_divider: bool,
     #[serde(default)]
     pub vertical_fullart: bool,
+    /// Credit lines written by hand, whole, by the role of the layer they go in ("card.collector", "card.legal", "card.artist").
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lines: BTreeMap<String, String>,
 }
 
 /// Where the art sits and what of it to trust, for whoever makes the fill.
@@ -89,6 +92,43 @@ pub struct Report {
     /// The art sits exactly where it did, so the fill already made for it was
     /// kept and no new one is needed (unless a different one is wanted).
     pub fill_kept: bool,
+    /// The credit lines the card shows (collector number, set and artist), each as one line
+    /// of text to edit whole; give an edited one back in [`BuildRequest::lines`].
+    #[serde(default)]
+    pub lines: Vec<CreditLine>,
+}
+
+/// A credit line on the card, as the user edits it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct CreditLine {
+    /// The role of its layer: "card.collector", "card.legal", "card.artist" or "card.set".
+    pub role: String,
+    /// The layer's name in the template.
+    pub name: String,
+    /// The line as plain text, the artist's brush written as [`crate::BRUSH`].
+    pub text: String,
+}
+
+const CREDIT_ROLES: [&str; 4] = ["card.collector", "card.legal", "card.artist", "card.set"];
+
+/// The credit lines showing in a document, top to bottom as the layers list has them.
+fn credit_lines(doc: &Doc, symbol_font: &str) -> Vec<CreditLine> {
+    let mut lines = Vec::new();
+    fn walk(group: &cardsmith_core::doc::GroupLayer, symbol_font: &str, lines: &mut Vec<CreditLine>) {
+        for layer in group.children.iter().rev().filter(|l| l.base().visible) {
+            match layer {
+                cardsmith_core::doc::Layer::Group(g) => walk(g, symbol_font, lines),
+                cardsmith_core::doc::Layer::Text(t) => {
+                    if let Some(role) = t.base.role.as_deref().filter(|r| CREDIT_ROLES.contains(r)) {
+                        lines.push(CreditLine { role: role.to_string(), name: t.base.name.clone(), text: crate::credit_text(&t.content, symbol_font) });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(&doc.root, symbol_font, &mut lines);
+    lines
 }
 
 pub struct Workbench {
@@ -171,6 +211,7 @@ impl Workbench {
             set_size: request.set_size,
             text_shadows: request.text_shadows,
             style: request.style.clone(),
+            lines: request.lines.clone(),
             ..Options::default()
         };
         Ok((card, options))
@@ -282,7 +323,8 @@ impl Workbench {
             ArtFit::Fill(plan) => Some(self.remember(build, plan)),
             _ => None,
         };
-        Ok(Report { build, warnings, fill, fill_kept })
+        let lines = credit_lines(session.doc(), &options.font_symbol);
+        Ok(Report { build, warnings, fill, fill_kept, lines })
     }
 
     /// Keep a plan under the number reported with it, for when its fill arrives.
@@ -294,6 +336,11 @@ impl Workbench {
             self.plans.pop_first();
         }
         info
+    }
+
+    /// The credit lines the card in a session shows, as a build reports them.
+    pub fn credit_lines(&self, session: &Session) -> Vec<CreditLine> {
+        credit_lines(session.doc(), &Options::default().font_symbol)
     }
 
     /// The art was moved, scaled or swapped by hand: work out what it now
@@ -319,14 +366,14 @@ impl Workbench {
                 if !edits.is_empty() {
                     session.execute(Edit::Batch { edits }, "Remove the fill").map_err(|e| e.to_string())?;
                 }
-                Ok(Some(Report { build: showing, warnings: Vec::new(), fill: None, fill_kept: false }))
+                Ok(Some(Report { build: showing, warnings: Vec::new(), fill: None, fill_kept: false, lines: Vec::new() }))
             }
             ArtFit::Fill(plan) => {
                 let fill_kept = tree::find(session.doc(), FILL_LAYER).and_then(FillPlan::made_for) == Some(&plan.record());
                 let key = self.next;
                 self.next += 1;
                 let info = self.remember(key, plan);
-                Ok(Some(Report { build: key, warnings: Vec::new(), fill: Some(info), fill_kept }))
+                Ok(Some(Report { build: key, warnings: Vec::new(), fill: Some(info), fill_kept, lines: Vec::new() }))
             }
         }
     }
