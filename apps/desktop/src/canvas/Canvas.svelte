@@ -52,7 +52,7 @@
     position: relative;
     overflow: hidden;
     /* Checkerboard, so transparency and the area around the document are visible. */
-    background: repeating-conic-gradient(#3a3a3a 0% 25%, #2e2e2e 0% 50%) 0 0 / 20px 20px;
+    background: repeating-conic-gradient(var(--checker-light) 0% 25%, var(--checker-dark) 0% 50%) 0 0 / 20px 20px;
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
   canvas.moving { cursor: default; }

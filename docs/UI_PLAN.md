@@ -162,10 +162,14 @@ the next step starts.
    overlays, the layers list, the layer's properties, history and the status bar. `CardPanel.svelte`
    became its sections. Shared state is in `state/` (`ed` for the editor, `card` for the card
    panel).
-1. **Tokens, themes, font and components, same layout.** Add the tokens, the six colour themes and
-   their choice in Settings, Inter, and the `ui/` components to `app.css`.
-   Swap every button, field and heading over to them, and remove the per-file style copies. The window
-   looks better already and nothing has moved, so this step is easy to review.
+The owner chose (2026-12-03) to settle the shape first and the look last, with the shared building
+blocks put in before the new layout so each new piece is built once.
+
+1. **Building blocks, looking as before.** Done 2026-12-03. The colours, sizes and font by name
+   (`ui/theme.css`); the shared styles of buttons, text boxes, dropdowns, labels, headings and a
+   few layout helpers (`ui/base.css`); `Slider`, `Dialog`, `Menu` and `MenuItem` in `ui/`. Every
+   component takes its look from them; the per-file copies are gone. Section and Tabs are made in
+   the steps that first use them, so they are shaped by real use.
 2. **Tool rail and options bar.** Move the tools to the rail and give each tool's options their own
    bar. Hide options the tool doesn't use. Move the selection group to the right, with Fill… and
    Feather… popovers. The bar has a fixed height and doesn't wrap. Update the check selectors
@@ -178,8 +182,10 @@ the next step starts.
    rows, and move the library chores to the Templates menu. Every `data-field` stays.
 5. **Top bar and menus.** File, Edit, Select, Templates and View; the document title; Undo, Redo,
    Export PNG… and Settings as words; the floating zoom control; Load fonts… moves into File.
-6. **Dialogs, menus and the status bar.** Restyle Settings, Download templates, the right-click
-   menu and the colour picker. Hints follow the tool in hand.
+   Hints in the status bar follow the tool in hand.
+6. **The look.** The bevels, the brass accent and the colour themes with their choice in Settings,
+   Inter, the sliders' number boxes, and the dialogs, menus and colour picker restyled. Mostly a
+   change to `ui/theme.css` and `ui/base.css`.
 7. **Polish.** Focus rings and keyboard order, hover and disabled states, a minimum window width
    (1100 px) with sensible folding below it, and a check at 1300 × 820 and 1920 × 1080 in the real
    window (webkit2gtk draws fonts and form controls differently from Chromium).

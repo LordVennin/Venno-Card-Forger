@@ -1,3 +1,6 @@
+@import "./ui/theme.css";
+@import "./ui/base.css";
+
 :root {
   /* Native controls (drop-downs, scroll bars) in their dark form. */
   color-scheme: dark;
@@ -6,7 +9,7 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: #1e1f22;
-  color: #e6e6e6;
-  font-family: system-ui, sans-serif;
+  background: var(--bg-app);
+  color: var(--text);
+  font-family: var(--font-ui);
 }

@@ -29,12 +29,11 @@
     gap: 4px 16px;
     padding: 4px 12px;
     font-size: 12px;
-    color: #9a9ca3;
-    background: #2b2d31;
-    border-top: 1px solid #111;
+    color: var(--text-dim);
+    background: var(--bg-bar);
+    border-top: 1px solid var(--edge);
     font-variant-numeric: tabular-nums;
   }
-  .perf { color: #7ee0a1; }
-  .warning { color: #f0b232; }
-  .hint { margin-left: auto; color: #6d7078; }
+  .perf { color: var(--good); }
+  .hint { margin-left: auto; color: var(--text-faint); }
 </style>

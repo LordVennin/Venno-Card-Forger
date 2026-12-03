@@ -1,0 +1,70 @@
+/*
+ * The app's controls: buttons, text boxes, dropdowns, labels, headings and a few layout helpers.
+ * Every rule is inside :where(), so it counts for nothing against a component's own styles,
+ * which always win. Containers set a few variables to adjust what is inside them:
+ *   --label-gap   the space between a label's words and its control (6px)
+ *   --field-bg    a text box's or dropdown's background (--bg-field)
+ *   --field-pad   a text box's or dropdown's padding (4px 6px)
+ */
+
+/* ---- buttons ---- */
+:where(button) {
+  background: var(--bg-control);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  font: inherit;
+  white-space: nowrap;
+}
+:where(button:disabled) { opacity: 0.4; }
+/* A tool or toggle that is on. */
+:where(button.active) { background: var(--accent); border-color: var(--accent); }
+/* The main action of a dialog or an area. */
+:where(button.primary) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+:where(button.small) { font-size: 11px; padding: 2px 8px; }
+/* A button that reads as a link. */
+:where(button.quiet) { background: none; border: none; color: var(--link); text-align: left; padding: 0; }
+
+/* ---- text boxes and dropdowns ---- */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select) {
+  background-color: var(--field-bg, var(--bg-field));
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--field-pad, 4px 6px);
+  font: inherit;
+  min-width: 0;
+}
+:where(textarea) { resize: vertical; }
+/* Dropdowns draw their own arrow, the same everywhere. */
+:where(select) {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  padding-right: 20px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%), linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 11px) 55%, calc(100% - 7px) 55%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+
+/* ---- labels and readouts ---- */
+:where(label) { display: flex; align-items: center; gap: var(--label-gap, 6px); color: var(--text-label); }
+:where(output) { min-width: 2.6em; color: var(--text); font-variant-numeric: tabular-nums; }
+:where(kbd) { color: var(--text-kbd); font: inherit; font-size: 11px; }
+
+/* ---- headings and notes ---- */
+/* The small capital heading over a part of a panel. */
+:where(.heading) { font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin: 8px 0 0; }
+:where(.note) { color: var(--text-dim); margin: 0; font-size: 12px; }
+/* A file name or a count beside a control: one line, cut short with an ellipsis. */
+:where(.path) { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.warning) { color: var(--warning); margin: 0; }
+
+/* ---- layout helpers ---- */
+:where(.row) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+:where(.grow) { flex: 1; min-width: 0; }
+:where(.spacer) { flex: 1; }
+:where(.divider) { width: 1px; align-self: stretch; background: var(--border); margin-inline: 4px; }

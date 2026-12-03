@@ -54,25 +54,15 @@
     gap: 8px;
     align-items: center;
     padding: 6px 12px;
-    background: #2b2d31;
-    border-bottom: 1px solid #111;
+    background: var(--bg-bar);
+    border-bottom: 1px solid var(--edge);
     font-size: 13px;
+    /* Tighter labels, and dropdowns that look like the buttons beside them. */
+    --label-gap: 4px;
+    --field-bg: var(--bg-control);
+    --field-pad: 3px 6px;
   }
-  .spacer { flex: 1; }
-  .divider { width: 1px; align-self: stretch; background: #50545c; margin-inline: 4px; }
-  label { display: flex; align-items: center; gap: 4px; color: #b5b7bd; }
   label.file { cursor: pointer; }
   label.file input { display: none; }
-  output { min-width: 2.6em; color: #e6e6e6; font-variant-numeric: tabular-nums; }
   .zoom { text-align: right; }
-  button {
-    background: #3a3d43;
-    color: inherit;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font: inherit;
-  }
-  button.active { background: #5865f2; border-color: #5865f2; }
-  button:disabled { opacity: 0.4; }
 </style>

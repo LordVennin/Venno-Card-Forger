@@ -11,7 +11,7 @@
 </script>
 
 <aside bind:this={listPanel} class:reordering={ed.dragged !== null}>
-  <h2>Layers</h2>
+  <h2 class="heading">Layers</h2>
   <div class="new">
     <button class="small" onclick={newText} disabled={ed.busy} title="New text layer (T)">+ Text</button>
     <button class="small" onclick={newShape} disabled={ed.busy} title="New rectangle">+ Shape</button>
@@ -25,34 +25,15 @@
 </aside>
 
 <style>
-  button {
-    background: #3a3d43;
-    color: inherit;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font: inherit;
-  }
-  button:disabled { opacity: 0.4; }
   /* While a row is dragged, the pointer shows it over the whole panel. */
   aside.reordering, aside.reordering :global(*) { cursor: grabbing !important; }
   .new { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
   aside {
     grid-area: aside;
     overflow: auto;
-    background: #26282c;
-    border-left: 1px solid #111;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--edge);
     padding: 8px 10px;
   }
-  h2 {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #9a9ca3;
-    margin: 4px 0 8px;
-  }
-  .small { font-size: 11px; padding: 2px 8px; text-transform: none; letter-spacing: 0; }
+  h2 { margin: 4px 0 8px; }
 </style>

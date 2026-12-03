@@ -44,23 +44,11 @@
 {/if}
 
 <style>
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  label { display: flex; align-items: center; gap: 6px; color: #b5b7bd; }
   label.tall { flex-direction: column; align-items: stretch; gap: 2px; }
-  label > input, label > textarea { flex: 1; min-width: 0; }
-  input, textarea {
-    background: #1e1f22;
-    color: #e6e6e6;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font: inherit;
-  }
-  textarea { resize: vertical; }
+  label > input, label > textarea { flex: 1; }
   .short { width: 3.2em; flex: none; }
-  button { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 4px 10px; font: inherit; white-space: nowrap; }
-  .chips { white-space: pre-wrap; color: #c8c9cd; font-size: 12px; line-height: 1.7; }
+  .chips { white-space: pre-wrap; color: var(--text-soft); font-size: 12px; line-height: 1.7; }
   .chips .sym { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
-  .chip { padding: 0 6px; font-size: 11px; color: #b5b7bd; }
+  .chip { padding: 0 6px; font-size: 11px; color: var(--text-label); }
   .sym { min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px; border: 1px solid #111; color: #111; font-size: 11px; font-weight: 600; }
 </style>

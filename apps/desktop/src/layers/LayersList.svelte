@@ -138,26 +138,17 @@
 </ul>
 
 <style>
-  button {
-    background: #3a3d43;
-    color: inherit;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font: inherit;
-  }
-  .grip { cursor: grab; color: #6d7078; padding: 0 2px; user-select: none; }
-  .twisty { background: none; border: none; color: #b5b7bd; padding: 0; width: 14px; flex: none; cursor: pointer; font-size: 11px; line-height: 1; }
+  .grip { cursor: grab; color: var(--text-faint); padding: 0 2px; user-select: none; }
+  .twisty { background: none; border: none; color: var(--text-label); padding: 0; width: 14px; flex: none; cursor: pointer; font-size: 11px; line-height: 1; }
   .twisty-space { width: 14px; flex: none; }
-  :global(aside) ul li { touch-action: none; user-select: none; -webkit-user-select: none; }
   li.lifted { opacity: 0.45; }
-  li.drop-above { box-shadow: 0 -2px 0 #5b9dff; }
-  li.drop-below { box-shadow: 0 2px 0 #5b9dff; }
-  li.drop-inside { outline: 2px solid #5b9dff; outline-offset: -2px; }
+  li.drop-above { box-shadow: 0 -2px 0 var(--guide); }
+  li.drop-below { box-shadow: 0 2px 0 var(--guide); }
+  li.drop-inside { outline: 2px solid var(--guide); outline-offset: -2px; }
   ul { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; }
-  li { display: flex; align-items: center; gap: 4px; padding-block: 1px; border-radius: 4px; }
-  li.selected { background: #3d4270; }
-  li.hidden .name { color: #777; }
-  .name { flex: 1; text-align: left; background: none; border: none; padding: 2px 4px; }
-  small { color: #777; margin-left: 4px; }
+  li { display: flex; align-items: center; gap: 4px; padding-block: 1px; border-radius: var(--radius); touch-action: none; user-select: none; -webkit-user-select: none; }
+  li.selected { background: var(--selected); }
+  li.hidden .name { color: var(--text-off); }
+  .name { flex: 1; text-align: left; background: none; border: none; padding: 2px 4px; white-space: normal; }
+  small { color: var(--text-off); margin-left: 4px; }
 </style>

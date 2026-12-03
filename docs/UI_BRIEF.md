@@ -38,7 +38,7 @@ Everything in `apps/desktop/src`:
 | `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state |
 | `layers/` | The layers panel: the list (folding groups, dragging rows), the selected layer's properties, history, the right-click menu |
 | `card/` | The card panel's sections, the Settings dialog and the template download dialog |
-| `ui/ColorPicker.svelte` | The app's colour picker |
+| `ui/` | The shared look: `theme.css` (every colour and size by name), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `ColorPicker` |
 | `StatusBar.svelte` | The status bar |
 | `lib/*.ts` | Bridges to the core and the native side, and helpers. Use them; don't change what they export without asking (see below) |
 

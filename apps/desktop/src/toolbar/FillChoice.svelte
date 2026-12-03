@@ -22,16 +22,3 @@
     <option value="patchmatch">PatchMatch</option>
   </select>
 {/if}
-
-<style>
-  button {
-    background: #3a3d43;
-    color: inherit;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font: inherit;
-  }
-  button:disabled { opacity: 0.4; }
-  select { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 3px 6px; font: inherit; }
-</style>

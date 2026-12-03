@@ -26,7 +26,7 @@
 </div>
 
 <style>
-  .outline { position: absolute; border: 1px solid #5b9dff; outline: 1px solid rgba(0, 0, 0, 0.5); pointer-events: none; box-sizing: border-box; }
+  .outline { position: absolute; border: 1px solid var(--guide); outline: 1px solid rgba(0, 0, 0, 0.5); pointer-events: none; box-sizing: border-box; }
   .handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #1f5fd0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
   .handle.turn { left: 50%; top: -22px; border-radius: 50%; cursor: grab; }
 </style>

@@ -16,7 +16,7 @@
 </div>
 
 <style>
-  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: #9a9ca3; pointer-events: none; z-index: 1; }
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: var(--text-dim); pointer-events: none; z-index: 1; }
   .empty p { margin: 0; max-width: 420px; line-height: 1.5; }
-  .empty strong { color: #dbdee1; }
+  .empty strong { color: var(--text-strong); }
 </style>

@@ -17,7 +17,7 @@
 </script>
 
 <!-- The webview would drag the canvas or a picture out as an image file, as a browser does; nothing here wants that (lists reorder with pointer events). -->
-<svelte:window onkeydown={key} onpointerdown={(e) => ed.menu && !(e.target as HTMLElement).closest(".menu") && (ed.menu = null)} onblur={() => (ed.menu = null)} ondragstart={(e) => e.preventDefault()} />
+<svelte:window onkeydown={key} ondragstart={(e) => e.preventDefault()} />
 
 <main class:with-card={hasNative}>
   <Toolbar />

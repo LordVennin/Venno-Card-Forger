@@ -51,13 +51,12 @@
   .card {
     grid-area: card;
     overflow: auto;
-    background: #26282c;
-    border-right: 1px solid #111;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--edge);
     padding: 8px 10px;
     font-size: 13px;
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-  .warning { color: #f0b232; margin: 0; }
 </style>

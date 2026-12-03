@@ -26,15 +26,5 @@
 {/if}
 
 <style>
-  select { appearance: none; -webkit-appearance: none; max-width: 100%; text-overflow: ellipsis; }
-  label { display: flex; align-items: center; gap: 6px; color: #b5b7bd; }
-  label > select { flex: 1; min-width: 0; }
-  select {
-    background: #1e1f22;
-    color: #e6e6e6;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font: inherit;
-  }
+  label > select { flex: 1; }
 </style>

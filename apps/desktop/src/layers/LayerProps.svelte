@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Layer } from "@cardsmith/doc";
   import ColorPicker from "../ui/ColorPicker.svelte";
+  import Slider from "../ui/Slider.svelte";
   import { hasNative, native } from "../lib/native";
   import { duplicateSelected, editText, EFFECT_NAMES, removeSelected, setEffect, setProp, step } from "../state/document";
   import { ed, hex, rgb } from "../state/editor.svelte";
@@ -12,7 +13,7 @@
 </script>
 
 <div class="props">
-  <label>Opacity <input type="range" min="0" max="1" step="0.01" value={selected.opacity} onchange={(e) => setProp({ opacity: Number(e.currentTarget.value) }, "Opacity")} /> <output>{Math.round(selected.opacity * 100)}%</output></label>
+  <Slider label="Opacity" min={0} max={1} step={0.01} value={selected.opacity} format={(v) => `${Math.round(v * 100)}%`} onchange={(v) => setProp({ opacity: v }, "Opacity")} />
   <label
     >Blend
     <select value={selected.blend} onchange={(e) => setProp({ blend: e.currentTarget.value }, "Blend mode")}>
@@ -99,27 +100,25 @@
 </div>
 
 <style>
-  label { display: flex; align-items: center; gap: 4px; color: #b5b7bd; }
-  input[type="range"] { width: 70px; }
-  output { min-width: 2.6em; color: #e6e6e6; font-variant-numeric: tabular-nums; }
-  button {
-    background: #3a3d43;
-    color: inherit;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font: inherit;
-  }
-  button:disabled { opacity: 0.4; }
   .upscale { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .upscale .note { font-size: 12px; color: #9a9ca3; flex-basis: 100%; }
+  .upscale .note { flex-basis: 100%; }
   .checks { display: flex; flex-wrap: wrap; gap: 2px 10px; }
   .fx { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-left: 8px; }
-  .fx .number { width: 3.4em; }
-  .props .text { background: #2b2d31; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 2px 4px; font: inherit; min-width: 0; flex: 1; }
   .new { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-  .props { display: flex; flex-direction: column; gap: 5px; padding: 6px; margin-bottom: 8px; background: #1e1f22; border-radius: 4px; font-size: 12px; }
-  .props select, .props input[type="number"] { background: #2b2d31; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 2px 4px; font: inherit; min-width: 0; flex: 1; }
+  .props {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px;
+    margin-bottom: 8px;
+    background: var(--bg-app);
+    border-radius: var(--radius);
+    font-size: 12px;
+    /* Tighter labels, and smaller boxes that stand out from the box they are in. */
+    --label-gap: 4px;
+    --field-bg: var(--bg-bar);
+    --field-pad: 2px 4px;
+  }
+  .props select, .props input:not([type="checkbox"]) { flex: 1; }
   .props .number { width: 4em; flex: none; }
-  .small { font-size: 11px; padding: 2px 8px; text-transform: none; letter-spacing: 0; }
 </style>

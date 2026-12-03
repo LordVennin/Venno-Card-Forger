@@ -1,0 +1,53 @@
+/*
+ * The app's colours, sizes and font, by name. Every component takes its look from these, so a
+ * change of look (or a colour theme) is made here. The values are the app's look as it was before
+ * the shared styles; the new look of docs/UI_PLAN.md replaces them.
+ */
+:root {
+  /* Surfaces, darkest to lightest */
+  --bg-app: #1e1f22; /* the window, and sunken areas (lists, the properties box, the symbol palette) */
+  --bg-panel: #26282c; /* the side panels */
+  --bg-bar: #2b2d31; /* the toolbar, the status bar, menus and dialogs */
+  --bg-control: #3a3d43; /* buttons */
+  --bg-field: #1e1f22; /* text boxes and dropdowns */
+
+  /* Lines */
+  --border: #50545c; /* around controls */
+  --border-strong: #6b6f78; /* around colour swatches */
+  --border-soft: #3f4147; /* between rows of a list */
+  --edge: #111; /* between the window's areas */
+
+  /* Text */
+  --text: #e6e6e6;
+  --text-strong: #dbdee1;
+  --text-soft: #c8c9cd;
+  --text-label: #b5b7bd;
+  --text-dim: #9a9ca3;
+  --text-kbd: #8a8d94;
+  --text-off: #777; /* hidden layers, past history */
+  --text-faint: #6d7078;
+
+  /* Meaning */
+  --accent: #5865f2; /* the tool in hand, the main action */
+  --accent-ink: #fff;
+  --selected: #3d4270; /* the selected row */
+  --link: #8ea1e1; /* quiet buttons that read as links */
+  --guide: #5b9dff; /* outlines and drop marks over the canvas and the list */
+  --warning: #f0b232;
+  --good: #7ee0a1;
+  --good-soft: #8fd19e;
+  --good-line: #3c6b47;
+  --good-bg: #24352a;
+  --bad-bg: #3a2a2a;
+  --danger: #7a2e2e;
+
+  /* The checkerboard around the card, which shows where it is transparent */
+  --checker-light: #3a3a3a;
+  --checker-dark: #2e2e2e;
+
+  /* Shape and type */
+  --radius: 4px;
+  --radius-lg: 6px;
+  --font-ui: system-ui, sans-serif;
+  --shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.5);
+}

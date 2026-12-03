@@ -13,15 +13,5 @@
 <button onclick={deselect} title="Let go of the selection (Ctrl+D, Esc)">Deselect</button>
 
 <style>
-  .divider { width: 1px; align-self: stretch; background: #50545c; margin-inline: 4px; }
-  label { display: flex; align-items: center; gap: 4px; color: #b5b7bd; }
-  button {
-    background: #3a3d43;
-    color: inherit;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font: inherit;
-  }
-  button:disabled { opacity: 0.4; }
+  .number { width: 4em; }
 </style>

@@ -27,22 +27,8 @@
 </div>
 
 <style>
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  select { appearance: none; -webkit-appearance: none; max-width: 100%; text-overflow: ellipsis; }
-  .path { color: #9a9ca3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  label { display: flex; align-items: center; gap: 6px; color: #b5b7bd; }
-  label > input, label > select { flex: 1; min-width: 0; }
-  input, select {
-    background: #1e1f22;
-    color: #e6e6e6;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font: inherit;
-  }
-  button { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 4px 10px; font: inherit; white-space: nowrap; }
-  .quiet { background: none; border: none; color: #8ea1e1; text-align: left; padding: 0; }
-  .symbol { width: 26px; height: 26px; object-fit: contain; background: #d8d8d8; border-radius: 4px; padding: 2px; }
-  label.file { cursor: pointer; }
+  label > input, label > select { flex: 1; }
+  .symbol { width: 26px; height: 26px; object-fit: contain; background: #d8d8d8; border-radius: var(--radius); padding: 2px; }
+  label.file { cursor: pointer; color: var(--link); }
   label.file input { display: none; }
 </style>

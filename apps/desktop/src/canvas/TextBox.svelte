@@ -31,5 +31,5 @@
 ></textarea>
 
 <style>
-  .typing { position: absolute; background: rgba(255, 255, 255, 0.92); color: #111; border: 1px solid #5b9dff; padding: 2px 4px; resize: both; font-family: inherit; z-index: 2; }
+  .typing { position: absolute; background: rgba(255, 255, 255, 0.92); color: #111; border: 1px solid var(--guide); border-radius: 0; padding: 2px 4px; resize: both; font-family: inherit; z-index: 2; }
 </style>

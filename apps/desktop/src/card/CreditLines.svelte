@@ -13,18 +13,3 @@
     </span>
   </label>
 {/each}
-
-<style>
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  label { display: flex; align-items: center; gap: 6px; color: #b5b7bd; }
-  input {
-    background: #1e1f22;
-    color: #e6e6e6;
-    border: 1px solid #50545c;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font: inherit;
-  }
-  button { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 4px 10px; font: inherit; white-space: nowrap; }
-  .quiet { background: none; border: none; color: #8ea1e1; text-align: left; padding: 0; }
-</style>
