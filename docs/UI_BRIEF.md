@@ -86,15 +86,19 @@ short description. Then build it in steps they can look at.
 Each of these was asked for and decided with the owner (see the Decisions log):
 
 - **Tools:** Move, with corner handles to scale and a handle to turn, snapping, and
-  arrow-key nudges. Brush, Eraser (with Restore), Mixer (Alt+click loads it from the
+  arrow-key nudges. Brush, Eraser (with Restore), Mixer (Ctrl+click loads it from the
   card), Smudge, Magic eraser, Eyedropper, Heal, Select (rectangle, lasso, magic wand;
-  Shift adds, Alt takes away). The same keyboard shortcuts: V, B, E, X, R, W, I, J, M,
-  `[` and `]`, Ctrl+Z, Ctrl+J, Ctrl+D, Ctrl+Shift+I, Delete, Escape.
+  Shift adds, Ctrl takes away). Space+drag pans, as do the middle and right buttons. The
+  same keyboard shortcuts: V, B, E, X, R, W, I, J, M, `[` and `]`, Ctrl+Z, Ctrl+J, Ctrl+D,
+  Ctrl+Shift+I, Delete, Escape.
+- **No gesture may need Alt.** Many Linux desktops take Alt+click and Alt+drag to move
+  the window, so the app never sees them. Alt may stay as a second way where Photoshop
+  uses it, but each gesture has a Ctrl or Space way too.
 - **Selection actions:** erase inside or outside, fill, copy to a layer, invert,
   feather, deselect.
 - **Colours** are always chosen with `ColorPicker.svelte` (square, hue bar, hex box,
   recent colours, the brush's Pick button), never the webview's `<input type="color">`.
-- **Layers list:** groups start folded, triangles open them (Alt: everything inside),
+- **Layers list:** groups start folded, triangles open them (Ctrl: everything inside),
   selecting a layer opens its groups, rows drag with pointer events (resting on a group
   opens it), right-click menu, visibility ticks, history list.
 - **Card form:** power and toughness in one box; each credit line (collector, set and

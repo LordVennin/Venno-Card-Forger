@@ -37,7 +37,7 @@
   // Drawn freehand instead: the points of the outline, in document pixels. The rectangle is then its bounds.
   /**
    * The selection: how much of each document pixel is selected (the rectangle or lasso above is only
-   * the shape being drawn). How it was drawn, and how the next one joins it (Shift adds, Alt takes away).
+   * the shape being drawn). How it was drawn, and how the next one joins it (Shift adds, Ctrl or Alt takes away).
    */
   let sel = $state.raw<Selection | null>(null);
   let selectMode = $state<"rect" | "lasso" | "wand">("rect");
@@ -1145,14 +1145,16 @@
     window.getSelection()?.removeAllRanges();
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!core || busy) return;
-    // The mixer brush is loaded from the card by Alt+click, as in Photoshop, or by a click after Load.
-    if (tool === "paint" && mixing && !erase && e.button === 0 && (e.altKey || loadingMixer)) {
+    // The mixer brush is loaded from the card by Ctrl+click (or Alt+click, as in Photoshop, where the
+    // desktop lets Alt through: many Linux desktops take Alt+click to move the window), or a click after Load.
+    if (tool === "paint" && mixing && !erase && e.button === 0 && (e.ctrlKey || e.altKey || loadingMixer)) {
       loadMixerAt(e);
       return;
     }
     capture(canvas!, e.pointerId);
-    // Alt+drag pans, except where Alt means something else (taking away from a selection).
-    if (e.button === 1 || e.button === 2 || (e.altKey && tool !== "select")) {
+    // Space+drag pans, as in Photoshop, and so do the middle and right buttons. Alt+drag too, except where
+    // Alt means something else, and where the desktop lets it through.
+    if (e.button === 1 || e.button === 2 || spaceHeld || (e.altKey && tool !== "select")) {
       panning = { x: e.clientX, y: e.clientY };
       return;
     }
@@ -1166,7 +1168,7 @@
       return;
     }
     if (tool === "select") {
-      const how: Sel.Combine = e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
+      const how: Sel.Combine = e.shiftKey ? "add" : e.ctrlKey || e.altKey ? "subtract" : "replace";
       if (selectMode === "wand") {
         void wandAt(toDoc(e), how);
         return;
@@ -1319,9 +1321,22 @@
     viewChanged();
   }
 
+  /** Space is held: a drag on the canvas pans, whatever the tool. */
+  let spaceHeld = $state(false);
+
+  function keyUp(e: KeyboardEvent) {
+    if (e.key === " ") spaceHeld = false;
+  }
+
   function key(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") return;
     if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+    if (e.key === " ") {
+      // Not a click on whatever button has the focus.
+      e.preventDefault();
+      spaceHeld = true;
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -1444,7 +1459,7 @@
 </script>
 
 <!-- The webview would drag the canvas or a picture out as an image file, as a browser does; nothing here wants that (lists reorder with pointer events). -->
-<svelte:window onkeydown={key} onpointerdown={(e) => menu && !(e.target as HTMLElement).closest(".menu") && (menu = null)} onblur={() => (menu = null)} ondragstart={(e) => e.preventDefault()} />
+<svelte:window onkeydown={key} onkeyup={keyUp} onpointerdown={(e) => menu && !(e.target as HTMLElement).closest(".menu") && (menu = null)} onblur={() => ((menu = null), (spaceHeld = false))} ondragstart={(e) => e.preventDefault()} />
 
 <main class:with-card={hasNative}>
   <header>
@@ -1456,7 +1471,7 @@
     <button class:active={tool === "move"} onclick={() => (tool = "move")} title="Move and scale layers (V)">Move</button>
     <button class:active={tool === "paint" && !erase && !smudging && !mixing} onclick={() => paintMode("brush")} title="Brush (B)">Brush</button>
     <button class:active={tool === "paint" && erase} onclick={() => paintMode("erase")} title="Eraser (E)">Eraser</button>
-    <button class:active={tool === "paint" && mixing && !erase} onclick={() => paintMode("mixer")} title="Mixer brush (X): Alt+click the card to load the brush with that part of it, then paint with it, mixed with the colors already there. Works on a layer of its own just above the selected one.">Mixer</button>
+    <button class:active={tool === "paint" && mixing && !erase} onclick={() => paintMode("mixer")} title="Mixer brush (X): Ctrl+click the card to load the brush with that part of it, then paint with it, mixed with the colors already there. Works on a layer of its own just above the selected one.">Mixer</button>
     <button class:active={tool === "paint" && smudging && !erase} onclick={() => paintMode("smudge")} title="Smudge (R): drag the colors under the brush along, as with a finger in wet paint. Works on a layer of its own just above the selected one, so the picture underneath is never changed.">Smudge</button>
     {#if tool === "paint" && erase}
       <label title="Bring back what was erased, instead of erasing. Works on any layer that is not a paint layer: those are erased through a mask, so nothing is lost."><input type="checkbox" bind:checked={restore} /> Restore</label>
@@ -1468,7 +1483,7 @@
     {/if}
     <button class:active={tool === "pick"} onclick={() => (tool = "pick")} title="Take the brush color from the picture (I)">Eyedropper</button>
     {#if hasNative}<button class:active={tool === "heal"} onclick={() => (tool = "heal")} title="Spot healing (J): brush over a mark, a signature or a speck on the selected picture, and it is made again from what is around it, on a layer of its own">Heal</button>{/if}
-    <button class:active={tool === "select"} onclick={() => (tool = "select")} title="Select part of the card (M): a rectangle, freehand, or by color. Shift adds to the selection, Alt takes away.">Select</button>
+    <button class:active={tool === "select"} onclick={() => (tool = "select")} title="Select part of the card (M): a rectangle, freehand, or by color. Shift adds to the selection, Ctrl takes away.">Select</button>
     {#if tool === "select"}
       <select bind:value={selectMode} title="How to select">
         <option value="rect">Rectangle</option>
@@ -1509,10 +1524,10 @@
     <label title="Brush size in document pixels ([ and ])">Size <input type="range" min="1" max="800" bind:value={size} /> <output>{size}</output></label>
     <label>Hardness <input type="range" min="0" max="1" step="0.05" bind:value={hardness} /> <output>{Math.round(hardness * 100)}%</output></label>
     {#if tool === "paint" && mixing && !erase}
-      <span class="mixer-load" title={mixerPatch ? "The brush is loaded with this part of the card" : "The brush paints its color; Alt+click the card or Load to load it with part of the card"}>
+      <span class="mixer-load" title={mixerPatch ? "The brush is loaded with this part of the card" : "The brush paints its color; Ctrl+click the card or Load to load it with part of the card"}>
         {#if mixerPatch}<canvas class="patch" width={mixerPatch.side} height={mixerPatch.side} use:drawPatch={mixerPatch}></canvas>{:else}<ColorPicker value={color} title="Mixer brush color" oninput={(c) => (color = c)} onpick={pickOnce} />{/if}
       </span>
-      <button class:active={loadingMixer} onclick={() => ((loadingMixer = !loadingMixer), (status = loadingMixer ? "Click the card to load the brush with that part of it (Alt+click does this any time)" : ""))} title="Load the brush with part of the card: click where (or Alt+click the card)">Load</button>
+      <button class:active={loadingMixer} onclick={() => ((loadingMixer = !loadingMixer), (status = loadingMixer ? "Click the card to load the brush with that part of it (Ctrl+click does this any time)" : ""))} title="Load the brush with part of the card: click where (or Alt+click the card)">Load</button>
       <button disabled={!mixerPatch} onclick={() => (core?.clearMixer(), (mixerPatch = null))} title="Empty the brush: it paints its color again">Clean</button>
       <label title="How much of the color it picks up it keeps carrying: higher makes longer streaks">Wet <input type="range" min="0" max="1" step="0.01" bind:value={wet} /> <output>{Math.round(wet * 100)}%</output></label>
       <label title="How much paint the brush holds: lower runs dry sooner">Load <input type="range" min="0" max="1" step="0.01" bind:value={paintLoad} /> <output>{Math.round(paintLoad * 100)}%</output></label>
@@ -1641,6 +1656,7 @@
       onpointercancel={() => void pointerUp()}
       ondblclick={doubleClick}
       class:moving={tool === "move"}
+      class:panning={spaceHeld}
       class:picking={tool === "pick"}
       onpointerleave={() => (cursor = null)}
       onwheel={wheel}
@@ -1836,7 +1852,7 @@
         >
           <span class="grip" title="Drag a row to another place in the list: onto the top half of a row to go above it, the bottom half to go below (or into a group; rest there to open it)">⠿</span>
           {#if layer.kind === "group"}
-            <button class="twisty" onclick={(e) => fold(layer, e.altKey)} title={expanded.has(layer.id) ? "Close the group (Alt: and every group in it)" : "Open the group (Alt: and every group in it)"} aria-expanded={expanded.has(layer.id)}>{expanded.has(layer.id) ? "▾" : "▸"}</button>
+            <button class="twisty" onclick={(e) => fold(layer, e.ctrlKey || e.altKey)} title={expanded.has(layer.id) ? "Close the group (Ctrl: and every group in it)" : "Open the group (Ctrl: and every group in it)"} aria-expanded={expanded.has(layer.id)}>{expanded.has(layer.id) ? "▾" : "▸"}</button>
           {:else}
             <span class="twisty-space"></span>
           {/if}
@@ -1880,7 +1896,7 @@
       </span>
     {/if}
     {#each history.warnings as warning}<span class="warning">{warning}</span>{/each}
-    <span class="hint">V: move (drag moves the selected layer, click picks one, Ctrl-drag takes what is under the pointer) · double-click text to edit · T: new text · arrows: nudge · Wheel: zoom · Alt-drag: pan · B/E: brush/eraser · Ctrl+Z: undo</span>
+    <span class="hint">V: move (drag moves the selected layer, click picks one, Ctrl-drag takes what is under the pointer) · double-click text to edit · T: new text · arrows: nudge · Wheel: zoom · Space-drag: pan · B/E: brush/eraser · Ctrl+Z: undo</span>
   </footer>
 </main>
 
@@ -1975,6 +1991,7 @@
   .history li.undone .name { color: #666; font-style: italic; }
   ol.history li .name { color: #c8c9cd; }
   canvas.picking { cursor: crosshair; }
+  canvas.panning { cursor: grab; }
   .new { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
   .props { display: flex; flex-direction: column; gap: 5px; padding: 6px; margin-bottom: 8px; background: #1e1f22; border-radius: 4px; font-size: 12px; }
   .props select, .props input[type="number"] { background: #2b2d31; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 2px 4px; font: inherit; min-width: 0; flex: 1; }
