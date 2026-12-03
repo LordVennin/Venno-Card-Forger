@@ -18,8 +18,6 @@
   // The core runs in a worker of its own, so nothing it does can freeze this window. Every call
   // to it answers with a promise, and the part of the picture a call changed arrives with the answer.
   let core = $state.raw<RemoteCore>();
-  let samples = $state<string[]>([]);
-  let current = $state(0);
   let doc = $state.raw<Doc>();
   let history = $state.raw<CoreState>({ canUndo: false, canRedo: false, labels: [], redoLabels: [], warnings: [] });
   let active = $state<string>();
@@ -47,6 +45,8 @@
   let wandTolerance = $state(32);
   let wandContiguous = $state(true);
   let featherBy = $state(8);
+  /** No template or card is open: the core holds only its blank 1 × 1 starting document. */
+  const nothingOpen = $derived(!doc || (doc.width <= 1 && doc.height <= 1 && doc.root.children.length === 0));
   /** The selection's box, for placing its overlay. */
   const selBox = $derived(sel ? Sel.bounds(sel) : null);
   let outline = $state.raw<{ x: number; y: number }[] | null>(null);
@@ -106,12 +106,11 @@
 
   {
     const started = startCore(takeFrame, onDisplay);
+    // Any answer means the core is up. Nothing is open until a template or a card is.
     started
       .sampleNames()
-      .then((names) => {
+      .then(() => {
         core = started;
-        samples = names;
-        return open(0);
       })
       .catch((err) => (status = `The core failed to load: ${err.message ?? err}`));
   }
@@ -272,27 +271,6 @@
     }
   }
 
-  async function open(index: number) {
-    if (!core) return;
-    current = index;
-    busy = true;
-    status = `Opening ${samples[index]}…`;
-    try {
-      const started = performance.now();
-      await core.openSample(index);
-      active = undefined;
-      await refresh();
-      timings = { core: [], blit: [] };
-      lastStroke = "";
-      fit();
-      status = `${doc!.width}×${doc!.height} · opened in ${Math.round(performance.now() - started)} ms`;
-    } catch (err) {
-      status = `That could not be opened: ${err instanceof Error ? err.message : err}`;
-    } finally {
-      busy = false;
-    }
-  }
-
   /** Load the chosen font files into the core. Text that was waiting for them is drawn. */
   async function loadFonts(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -339,7 +317,6 @@
   /** The card panel opened a template. */
   async function cardOpened() {
     active = undefined;
-    current = -1;
     await refresh();
     fit();
   }
@@ -1472,9 +1449,6 @@
 <main class:with-card={hasNative}>
   <header>
     <strong>Cardsmith</strong>
-    {#each samples as sample, i}
-      <button class:active={i === current} disabled={busy} onclick={() => open(i)}>{sample}</button>
-    {/each}
     <label class="file" title="Load font files (TTF, OTF) so text layers can be drawn. Fonts are never stored in documents.">
       Fonts… <input type="file" accept=".ttf,.otf,.ttc" multiple onchange={loadFonts} />
     </label>
@@ -1647,6 +1621,18 @@
   {/if}
 
   <section class="stage" bind:this={stage}>
+    {#if nothingOpen}
+      <div class="empty">
+        {#if !core}
+          <p>Starting…</p>
+        {:else if hasNative}
+          <p><strong>Nothing is open yet.</strong></p>
+          <p>Choose a template on the left and find a card to start one, open a saved card with <em>Open…</em>, or bring in Proxyshop templates with <em>Import PSDs…</em> or <em>Download templates…</em></p>
+        {:else}
+          <p>Templates and cards are opened in the desktop app.</p>
+        {/if}
+      </div>
+    {/if}
     <canvas
       bind:this={canvas}
       onpointerdown={pointerDown}
@@ -1952,6 +1938,9 @@
   .handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #1f5fd0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
   .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .lasso polygon { fill: rgba(91, 157, 255, 0.12); stroke: #fff; stroke-width: 1; stroke-dasharray: 4 3; paint-order: stroke; filter: drop-shadow(0 0 1px #000); }
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: #9a9ca3; pointer-events: none; z-index: 1; }
+  .empty p { margin: 0; max-width: 420px; line-height: 1.5; }
+  .empty strong { color: #dbdee1; }
   .selection { position: absolute; pointer-events: none; image-rendering: pixelated; z-index: 1; }
   .marquee { position: absolute; border: 1px dashed #fff; outline: 1px dashed #000; pointer-events: none; box-sizing: border-box; }
   header select { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 3px 6px; font: inherit; }
