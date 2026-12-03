@@ -566,6 +566,40 @@ fn fill_selection(shared: State<Shared>, request: tauri::ipc::Request) -> Answer
     Ok(json!({ "ticket": ticket, "provider": outcome.provider, "notices": outcome.notices, "ms": started.elapsed().as_millis() as u64, "x": patch.x, "y": patch.y, "width": patch.width, "height": patch.height, "scale": patch.scale }))
 }
 
+#[derive(Deserialize)]
+struct HealArgs {
+    /// Where the brushed mask's top-left corner lies, in the picture's pixels, and its size.
+    at: (i64, i64),
+    size: (u32, u32),
+    tier: String,
+    seed: u64,
+}
+
+/// Spot healing: fill a brushed shape of a picture from its surroundings. The request's body is
+/// the picture's file bytes, after their length (4 bytes, little-endian), followed by the mask
+/// (one byte a pixel, 0..255, row by row); what to do is in the `x-args` header. Returns, as
+/// `fill_selection` does, which tier did it, where the patch goes and a ticket for the patch,
+/// which is clear outside the shape.
+#[tauri::command(async)]
+fn heal_spot(shared: State<Shared>, request: tauri::ipc::Request) -> Answer<Value> {
+    let started = std::time::Instant::now();
+    let args: HealArgs = serde_json::from_str(&header(&request, "x-args")?).map_err(|e| e.to_string())?;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("There was no picture to heal.".into()) };
+    let length = data.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or("The picture is missing.")?;
+    let (picture, mask) = data.get(4..).filter(|rest| rest.len() >= length).map(|rest| rest.split_at(length)).ok_or("The picture is cut short.")?;
+    let image = cardsmith_core::render::decode_image(picture).ok_or("The layer's picture could not be read.")?;
+    let cut = cardsmith_fill::cut_out_shape(image.w as u32, image.h as u32, &image.data, args.at, args.size, mask).ok_or("Brush over part of the layer's picture to heal it.")?;
+    let outcome = Tiers::new(&shared.cache).fill(&args.tier, &cut.request(args.seed, None), cut.work_width())?;
+    let filled = outcome.filled.ok_or("There was nothing around the spot to heal it from.")?;
+    let patch = cut.patch(&filled);
+    let png = cardsmith_core::render::encode_png(patch.width, patch.height, &patch.rgba).map_err(|e| e.to_string())?;
+    let mut fills = shared.fills.lock().unwrap();
+    fills.0 += 1;
+    let ticket = fills.0;
+    fills.1.insert(ticket, png);
+    Ok(json!({ "ticket": ticket, "provider": outcome.provider, "notices": outcome.notices, "ms": started.elapsed().as_millis() as u64, "x": patch.x, "y": patch.y, "width": patch.width, "height": patch.height, "scale": patch.scale }))
+}
+
 /// The picture of a finished fill (PNG). A ticket is good once.
 #[tauri::command]
 fn fill_image(shared: State<Shared>, ticket: u64) -> Answer<Response> {
@@ -591,7 +625,7 @@ pub fn run() {
             app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

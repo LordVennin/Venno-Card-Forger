@@ -241,7 +241,7 @@ pub struct Patch {
     pub y: u32,
     pub width: u32,
     pub height: u32,
-    /// Straight-alpha RGBA, fully opaque.
+    /// Straight-alpha RGBA: opaque, or for a brushed shape as opaque as the shape.
     pub rgba: Vec<u8>,
     /// How many of the picture's pixels one pixel of the patch covers.
     pub scale: f64,
@@ -259,6 +259,9 @@ pub struct Cutout {
     pub origin: (u32, u32),
     /// The rectangle, within the surroundings: left, top, right, bottom.
     pub hole: [u32; 4],
+    /// For a brushed shape ([`cut_out_shape`]): how much of each pixel of the rectangle is in it
+    /// (0..255, row by row), which the patch keeps as its alpha.
+    pub shape: Option<Vec<u8>>,
 }
 
 /// Cut `hole` (left, top, right, bottom, in the picture's pixels) out of a
@@ -283,7 +286,55 @@ pub fn cut_out(width: u32, height: u32, rgba: &[u8], hole: [f64; 4]) -> Option<C
             out[(((y - cy0) * w + (x - cx0)) * 4 + 3) as usize] = 0;
         }
     }
-    Some(Cutout { rgba: out, width: w, height: h, origin: (cx0, cy0), hole: [x0 - cx0, y0 - cy0, x1 - cx0, y1 - cy0] })
+    Some(Cutout { rgba: out, width: w, height: h, origin: (cx0, cy0), hole: [x0 - cx0, y0 - cy0, x1 - cx0, y1 - cy0], shape: None })
+}
+
+/// Cut a brushed shape out of a picture, for spot healing: `mask` (`size` pixels, row by row,
+/// 0..255) lies with its top-left corner at `at` in the picture's pixels, and every pixel it
+/// touches is filled from the surroundings. The patch keeps the mask as its alpha, so it blends
+/// in at a soft brush's edge. None if the shape is empty or misses the picture.
+pub fn cut_out_shape(width: u32, height: u32, rgba: &[u8], at: (i64, i64), size: (u32, u32), mask: &[u8]) -> Option<Cutout> {
+    if mask.len() < (size.0 * size.1) as usize {
+        return None;
+    }
+    // The shape's bounds, within the picture.
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+    let inside = |mx: u32, my: u32| -> Option<(u32, u32)> {
+        let (x, y) = (at.0 + mx as i64, at.1 + my as i64);
+        (x >= 0 && y >= 0 && x < width as i64 && y < height as i64).then_some((x as u32, y as u32))
+    };
+    for my in 0..size.1 {
+        for mx in 0..size.0 {
+            if mask[(my * size.0 + mx) as usize] == 0 {
+                continue;
+            }
+            if let Some((x, y)) = inside(mx, my) {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+            }
+        }
+    }
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let mut cut = cut_out(width, height, rgba, [x0 as f64, y0 as f64, x1 as f64, y1 as f64])?;
+    // Only the shape is a hole: the rest of the rectangle goes back to the picture's own pixels.
+    let (hw, hh) = (x1 - x0, y1 - y0);
+    let mut shape = vec![0u8; (hw * hh) as usize];
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (mx, my) = (x as i64 - at.0, y as i64 - at.1);
+            let m = if mx >= 0 && my >= 0 && (mx as u32) < size.0 && (my as u32) < size.1 { mask[(my as u32 * size.0 + mx as u32) as usize] } else { 0 };
+            shape[((y - y0) * hw + (x - x0)) as usize] = m;
+            if m == 0 {
+                let (cx, cy) = (x - cut.origin.0, y - cut.origin.1);
+                let i = ((cy * cut.width + cx) * 4) as usize;
+                let o = ((y * width + x) * 4) as usize;
+                cut.rgba[i + 3] = rgba[o + 3];
+            }
+        }
+    }
+    cut.shape = Some(shape);
+    Some(cut)
 }
 
 impl Cutout {
@@ -298,7 +349,8 @@ impl Cutout {
         self.width.min(1024)
     }
 
-    /// The part of a finished fill that covers the rectangle, as a patch for the picture.
+    /// The part of a finished fill that covers the rectangle (for a brushed shape, only the
+    /// shape: clear elsewhere), as a patch for the picture.
     pub fn patch(&self, filled: &Filled) -> Patch {
         let s = filled.scale;
         let (x0, y0) = ((self.hole[0] as f64 / s).floor() as u32, (self.hole[1] as f64 / s).floor() as u32);
@@ -308,6 +360,19 @@ impl Cutout {
         for y in y0..y0 + h {
             let row = ((y.min(filled.height - 1) * filled.width + x0) * 4) as usize;
             rgba.extend_from_slice(&filled.rgba[row..row + (w * 4) as usize]);
+        }
+        if let Some(shape) = &self.shape {
+            // A brushed shape: the patch is as opaque as the shape is at each of its pixels.
+            let (hw, hh) = (self.hole[2] - self.hole[0], self.hole[3] - self.hole[1]);
+            for py in 0..h {
+                for px in 0..w {
+                    let hx = ((x0 + px) as f64 + 0.5) * s - self.hole[0] as f64;
+                    let hy = ((y0 + py) as f64 + 0.5) * s - self.hole[1] as f64;
+                    let m = if hx >= 0.0 && hy >= 0.0 && (hx as u32) < hw && (hy as u32) < hh { shape[(hy as u32 * hw + hx as u32) as usize] } else { 0 };
+                    let a = &mut rgba[((py * w + px) * 4 + 3) as usize];
+                    *a = ((*a as u32 * m as u32 + 127) / 255) as u8;
+                }
+            }
         }
         Patch { x: self.origin.0 + (x0 as f64 * s).round() as u32, y: self.origin.1 + (y0 as f64 * s).round() as u32, width: w, height: h, rgba, scale: s }
     }

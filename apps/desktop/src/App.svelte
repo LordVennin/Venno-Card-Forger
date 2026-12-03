@@ -26,7 +26,7 @@
   let busy = $state(false);
 
   // The tool in hand: moving layers about, or painting.
-  let tool = $state<"move" | "paint" | "pick" | "select" | "magic">("move");
+  let tool = $state<"move" | "paint" | "pick" | "select" | "magic" | "heal">("move");
   // The eraser can also bring back what it took (on layers erased through a mask).
   let restore = $state(false);
   // The magic eraser: how alike a color must be to go, and whether only the part touching the click goes.
@@ -836,6 +836,84 @@
     }
   }
 
+  // ---- spot healing ----------------------------------------------------------------
+
+  /** A heal being brushed: the pointer's path in document pixels, shown over the card until it is let go. */
+  let healing = $state<{ points: { x: number; y: number }[] } | null>(null);
+
+  /** The selected layer, if it is a picture that can be healed; says why not otherwise. */
+  function healable(): (Layer & { kind: "pixel" | "art" | "fill" }) | null {
+    const layer = active ? find(active)?.layer : null;
+    if (!layer || (layer.kind !== "pixel" && layer.kind !== "art" && layer.kind !== "fill") || !layer.asset) {
+      status = "Select an image layer (the art, a picture or a fill) to heal.";
+      return null;
+    }
+    const [a, b, , c, d] = layer.transform;
+    if (b !== 0 || c !== 0 || Math.abs(a - d) > 1e-9 || a <= 0) {
+      status = "A turned or stretched layer cannot be healed yet.";
+      return null;
+    }
+    return layer as Layer & { kind: "pixel" | "art" | "fill" };
+  }
+
+  /**
+   * Spot healing: what was brushed over the selected picture is made again from what is around
+   * it, with the fill tiers, and put on a layer of its own just above the picture (whose own
+   * pixels never change). The brush's hardness gives the healed patch its soft edge.
+   */
+  async function heal(points: { x: number; y: number }[]) {
+    const found = active ? find(active) : null;
+    const layer = healable();
+    if (!core || !found || !layer || !points.length) return;
+    const [a, , tx, , , ty] = layer.transform;
+    // The brushed path in the picture's own pixels, and a mask of it with room for the brush.
+    const path = points.map((p) => ({ x: (p.x - tx) / a, y: (p.y - ty) / a }));
+    const r = size / 2 / a;
+    const x0 = Math.floor(Math.min(...path.map((p) => p.x)) - r - 2);
+    const y0 = Math.floor(Math.min(...path.map((p) => p.y)) - r - 2);
+    const w = Math.ceil(Math.max(...path.map((p) => p.x)) + r + 2) - x0;
+    const h = Math.ceil(Math.max(...path.map((p) => p.y)) + r + 2) - y0;
+    const mask = document.createElement("canvas");
+    [mask.width, mask.height] = [w, h];
+    const ctx = mask.getContext("2d")!;
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.strokeStyle = ctx.fillStyle = "#fff";
+    // A soft brush: passes from wide to narrow, added up (not laid over each other, which would never
+    // reach full strength), so the middle is fully healed and the soft part fades out.
+    ctx.globalCompositeOperation = "lighter";
+    const passes = hardness >= 0.99 ? 1 : 6;
+    for (let i = 0; i < passes; i++) {
+      const width = 2 * r * (1 - ((1 - hardness) * i) / passes);
+      ctx.globalAlpha = 1 / passes;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      path.forEach((p, k) => (k ? ctx.lineTo(p.x - x0, p.y - y0) : ctx.moveTo(p.x - x0, p.y - y0)));
+      if (path.length === 1) ctx.lineTo(path[0]!.x - x0 + 0.01, path[0]!.y - y0);
+      ctx.stroke();
+    }
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const shape = new Uint8Array(w * h);
+    for (let i = 0; i < shape.length; i++) shape[i] = pixels[i * 4 + 3]!;
+    busy = true;
+    status = "Healing…";
+    try {
+      const seed = fillSeed++;
+      const made = await native.healSpot(await core.assetBytes(layer.asset!), shape, [x0, y0], [w, h], fillTier, seed);
+      const id = newId("heal");
+      await core.addAsset(id, await native.fillImage(made.ticket), false);
+      const s = a * made.scale;
+      const patch = { ...base(id, "Healing"), kind: "fill", source: made.provider, params: { seed, healed: [x0, y0, w, h] }, asset: id, transform: [s, 0, tx + made.x * a, 0, s, ty + made.y * a] };
+      const edits: Edit[] = [{ type: "setAsset", id, asset: { kind: "image", path: `assets/${id}.png`, width: made.width, height: made.height } }, { type: "addLayer", parent: found.parent, layer: patch, index: found.index + 1 }];
+      await core.execute({ type: "batch", edits }, "Spot healing");
+      await refresh();
+      status = `Healed with ${made.provider} in ${(made.ms / 1000).toFixed(1)} s` + (made.notices.length && fillTier !== "auto" ? ` (${made.notices.join("; ")})` : "");
+    } catch (err) {
+      status = `That spot could not be healed: ${err instanceof Error ? err.message : err}`;
+    } finally {
+      busy = false;
+    }
+  }
+
   /** The selection as a closed path in document pixels: the lasso's outline, or the rectangle. */
   function selectionPath(): string | null {
     if (!selection) return null;
@@ -965,6 +1043,10 @@
       pickColor(e);
       return;
     }
+    if (tool === "heal") {
+      if (healable()) healing = { points: [toDoc(e)] };
+      return;
+    }
     if (tool === "select") {
       selecting = toDoc(e);
       selection = null;
@@ -1041,6 +1123,10 @@
 
   function pointerMove(e: PointerEvent) {
     cursor = { x: e.offsetX, y: e.offsetY };
+    if (healing) {
+      healing.points = [...healing.points, toDoc(e)];
+      return;
+    }
     if (panning) {
       view = { ...view, x: view.x - ((e.clientX - panning.x) * dpr()) / view.scale, y: view.y - ((e.clientY - panning.y) * dpr()) / view.scale };
       panning = { x: e.clientX, y: e.clientY };
@@ -1072,6 +1158,12 @@
   }
 
   async function pointerUp(e?: PointerEvent) {
+    if (healing) {
+      const done = healing;
+      healing = null;
+      void heal(done.points);
+      return;
+    }
     panning = null;
     selecting = null;
     down = false;
@@ -1083,7 +1175,7 @@
     if (!painting || !core) return;
     painting = false;
     strokeReady = false;
-    await core.strokeEnd(erase ? (restore ? "Restore" : "Eraser") : "Brush");
+    await core.strokeEnd(erase ? (restore ? "Restore" : "Eraser") : smudging ? "Smudge" : mixing ? "Mixer brush" : "Brush");
     timings = { core: strokeCore, blit: strokeBlit };
     await refresh();
   }
@@ -1141,6 +1233,7 @@
     else if (e.key.toLowerCase() === "b") paintMode("brush");
     else if (e.key.toLowerCase() === "r") paintMode("smudge");
     else if (e.key.toLowerCase() === "x") paintMode("mixer");
+    else if (e.key.toLowerCase() === "j" && hasNative) tool = "heal";
     else if (e.key === "0") fit();
   }
 
@@ -1240,6 +1333,7 @@
       <label title="Off: erase that color everywhere on the layer, not only where it touches the click"><input type="checkbox" bind:checked={contiguous} /> Touching only</label>
     {/if}
     <button class:active={tool === "pick"} onclick={() => (tool = "pick")} title="Take the brush color from the picture (I)">Eyedropper</button>
+    {#if hasNative}<button class:active={tool === "heal"} onclick={() => (tool = "heal")} title="Spot healing (J): brush over a mark, a signature or a speck on the selected picture, and it is made again from what is around it, on a layer of its own">Heal</button>{/if}
     <button class:active={tool === "select"} onclick={() => (tool = "select")} title="Mark out a rectangle (M)">Select</button>
     {#if tool === "select"}
       <label title="Draw the selection freehand instead of as a rectangle"><input type="checkbox" bind:checked={lasso} /> Lasso</label>
@@ -1247,6 +1341,14 @@
     {#if selection}
       <button onclick={() => eraseSelection(false)} disabled={busy || !active} title="Erase the selected layer inside the selection (Delete). Nothing is lost: the eraser's Restore brings it back.">Erase inside</button>
       <button onclick={() => eraseSelection(true)} disabled={busy || !active} title="Erase everything of the selected layer outside the selection: draw around a figure, then this cuts it out.">Erase outside</button>
+    {/if}
+    {#if hasNative && tool === "heal" && !selection}
+      <select bind:value={fillTier} title="How to heal">
+        <option value="auto">Automatic</option>
+        <option value="sd">Stable Diffusion</option>
+        <option value="lama">LaMa model</option>
+        <option value="patchmatch">PatchMatch</option>
+      </select>
     {/if}
     {#if hasNative && selection}
       <button onclick={fillSelected} disabled={busy || !active} title="Paint over the selection on the selected image layer, made up from what is around it. The result is its own layer.">Fill selection</button>
@@ -1289,6 +1391,16 @@
       selection = { x, y, width, height };
       fillTier = "patchmatch";
       await fillSelected();
+    }} demoHeal={async (path, brush) => {
+      // The art selected, a path brushed over it with the healing brush, as a hand would.
+      const art = layers.find((l) => l.layer.role === "card.art")?.layer ?? (function walk(list: Layer[]): Layer | undefined { for (const l of list) { if (l.role === "card.art") return l; if (l.kind === "group") { const inner = walk(l.children); if (inner) return inner; } } })(doc!.root.children);
+      if (!art || art.kind !== "art" || !art.asset) return;
+      select(art.id);
+      tool = "heal";
+      size = brush;
+      const [a, , tx, , , ty] = art.transform;
+      const asset = doc!.assets[art.asset]!;
+      await heal(path.map(([u, v]) => ({ x: tx + u * (asset.width ?? 1) * a, y: ty + v * (asset.height ?? 1) * a })));
     }} demoDrag={async () => {
       // Select the art, move it by dragging on the canvas, then make it smaller by its bottom-right handle; time both as the window sees them.
       const art = (function walk(list: any[]): any { for (const l of list) { if (l.role === "card.art") return l; const inner = l.children && walk(l.children); if (inner) return inner; } })(doc!.root.children);
@@ -1415,7 +1527,12 @@
         }}
       ></textarea>
     {/if}
-    {#if cursor && tool === "paint"}
+    {#if healing && healing.points.length}
+      <svg class="heal-path" aria-hidden="true">
+        <polyline points={healing.points.map((p) => `${((p.x - view.x) * view.scale) / dpr()},${((p.y - view.y) * view.scale) / dpr()}`).join(" ")} stroke-width={Math.max(2, (size * view.scale) / dpr())} />
+      </svg>
+    {/if}
+    {#if cursor && (tool === "paint" || tool === "heal")}
       <div class="brush" style:left="{cursor.x}px" style:top="{cursor.y}px" style:width="{cursorSize}px" style:height="{cursorSize}px"></div>
     {/if}
   </section>
@@ -1626,6 +1743,8 @@
   .handle.turn { left: 50%; top: -22px; border-radius: 50%; cursor: grab; }
   .mixer-load { display: inline-flex; align-items: center; }
   .patch { width: 24px; height: 24px; border: 1px solid #6b6f78; border-radius: 4px; image-rendering: auto; }
+  .heal-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  .heal-path polyline { fill: none; stroke: rgba(255, 70, 70, 0.45); stroke-linecap: round; stroke-linejoin: round; }
   .typing { position: absolute; background: rgba(255, 255, 255, 0.92); color: #111; border: 1px solid #5b9dff; padding: 2px 4px; resize: both; font-family: inherit; z-index: 2; }
   .menu { position: fixed; z-index: 10; min-width: 170px; display: flex; flex-direction: column; padding: 4px; background: #2b2d31; border: 1px solid #50545c; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); font-size: 13px; }
   .menu button { display: flex; justify-content: space-between; gap: 16px; background: none; border: none; border-radius: 4px; padding: 5px 8px; text-align: left; }

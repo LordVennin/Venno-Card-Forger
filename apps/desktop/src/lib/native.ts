@@ -52,6 +52,15 @@ export const native = {
   fillSelection: (picture: Uint8Array, hole: [number, number, number, number], tier: string, seed: number, prompt = "") =>
     invoke<PatchResult>("fill_selection", picture, { headers: { "x-args": encodeURIComponent(JSON.stringify({ hole, tier, seed, prompt })) } }),
 
+  /** Spot healing: fill a brushed shape of a picture (`mask`, one byte a pixel, `size` across from `at` in the picture's pixels) from around it. */
+  healSpot: (picture: Uint8Array, mask: Uint8Array, at: [number, number], size: [number, number], tier: string, seed: number) => {
+    const body = new Uint8Array(4 + picture.length + mask.length);
+    new DataView(body.buffer).setUint32(0, picture.length, true);
+    body.set(picture, 4);
+    body.set(mask, 4 + picture.length);
+    return invoke<PatchResult>("heal_spot", body, { headers: { "x-args": encodeURIComponent(JSON.stringify({ at, size, tier, seed })) } });
+  },
+
   /** Ask where to save a picture, then write it there. Returns the path, or null if the user backed out. */
   async savePng(suggested: string, data: () => Uint8Array | Promise<Uint8Array>): Promise<string | null> {
     const path = await save({ title: "Export the card as a picture", defaultPath: suggested, filters: [{ name: "PNG picture", extensions: ["png"] }] });

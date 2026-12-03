@@ -203,3 +203,38 @@ fn a_rectangle_cut_out_of_a_picture_is_filled_from_its_surroundings() {
     assert!(right > 1400, "only {right} of 1600 pixels continue the stripes");
     assert!(cut_out(w, h, &rgba, [10.0, 10.0, 10.0, 50.0]).is_none() && cut_out(w, h, &rgba, [-5.0, -5.0, 400.0, 400.0]).is_none());
 }
+
+#[test]
+fn a_brushed_shape_is_healed_from_its_surroundings_and_only_the_shape_is_patched() {
+    use cardsmith_fill::{cut_out_shape, FillProvider, PatchMatch};
+    // Stripes with a black blot; a round shape is brushed over the blot.
+    let (w, h) = (300u32, 200u32);
+    let stripe = |x: u32| if (x / 10) % 2 == 0 { [200u8, 60, 60, 255] } else { [60u8, 60, 200, 255] };
+    let mut rgba: Vec<u8> = (0..h).flat_map(|_| (0..w).flat_map(stripe)).collect();
+    for y in 90..110 {
+        for x in 140..160 {
+            rgba[((y * w + x) * 4) as usize..((y * w + x) * 4 + 4) as usize].copy_from_slice(&[0, 0, 0, 255]);
+        }
+    }
+    // The shape: a disc of radius 18 around (150, 100), given as a 40 x 40 mask from (130, 80).
+    let mask: Vec<u8> = (0..40u32).flat_map(|y| (0..40u32).map(move |x| if ((x as f64 - 19.5).powi(2) + (y as f64 - 19.5).powi(2)).sqrt() <= 18.0 { 255 } else { 0 })).collect();
+    let cut = cut_out_shape(w, h, &rgba, (130, 80), (40, 40), &mask).unwrap();
+    let filled = PatchMatch { work_width: cut.work_width() }.fill(&cut.request(1, None)).unwrap().expect("there is a hole to fill");
+    let patch = cut.patch(&filled);
+    // The shape's own bounds: the disc covers 132..168 both ways.
+    assert_eq!((patch.x, patch.y, patch.width, patch.height), (132, 82, 36, 36));
+    // A pixel of the patch, by its place in the picture.
+    let at = |x: u32, y: u32| &patch.rgba[(((y - 82) * 36 + (x - 132)) * 4) as usize..][..4];
+    // Outside the disc (the patch's corners) it is clear, so the picture shows there as it was.
+    assert_eq!((at(132, 82)[3], at(167, 117)[3]), (0, 0));
+    // Inside, the blot is gone: stripe colors, in the right columns.
+    let healed = (92..108u32).flat_map(|y| (142..158u32).map(move |x| (x, y))).filter(|&(x, y)| {
+        let p = at(x, y);
+        let want = stripe(x);
+        p[3] == 255 && (0..3).all(|c| (p[c] as i32 - want[c] as i32).abs() < 40)
+    }).count();
+    assert!(healed > 200, "only {healed} of 256 pixels continue the stripes");
+    // An empty shape, or one outside the picture, is nothing to heal.
+    assert!(cut_out_shape(w, h, &rgba, (130, 80), (40, 40), &vec![0; 1600]).is_none());
+    assert!(cut_out_shape(w, h, &rgba, (400, 400), (40, 40), &mask).is_none());
+}
