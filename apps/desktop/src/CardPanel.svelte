@@ -112,7 +112,7 @@
   async function demo() {
     const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
     if (!text) return;
-    const want = JSON.parse(text) as { focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+    const want = JSON.parse(text) as { click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
     tier = want.tier ?? tier;
     if (want.settings) {
       showSettings = true;
@@ -151,6 +151,11 @@
     await find();
     if (want.symbols) palette = { field: "oracle_text", filter: "" };
     if (want.reorder) say(await demoReorder?.() ?? "no reorder check");
+    // Click these, one after another, as a person would (CSS selectors; the first match of each).
+    for (const selector of want.click ?? []) {
+      (document.querySelector(selector) as HTMLElement | null)?.click();
+      await new Promise((r) => setTimeout(r, 300));
+    }
     if (want.focus) {
       focusField = want.focus;
       say(`Credit lines: ${creditLines.map((l) => `${l.role} "${l.text}"`).join(", ") || "none"}`);

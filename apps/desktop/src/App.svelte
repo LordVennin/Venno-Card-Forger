@@ -4,6 +4,7 @@
   import { startCore, type FramePart, type RemoteCore } from "./lib/remote";
   import { hasNative, native } from "./lib/native";
   import CardPanel from "./CardPanel.svelte";
+  import ColorPicker from "./ColorPicker.svelte";
 
   // The Rust core (WebAssembly) owns the document, its history and the pixels.
   // This component sends input and edits, and copies the part of the view the
@@ -822,6 +823,14 @@
     run(outside ? "Erase outside" : "Erase inside", () => core!.eraseArea(active!, path, outside));
   }
 
+  /** The tool to go back to after picking a color from the color picker's Pick button. */
+  let pickReturn: typeof tool | null = null;
+  function pickOnce() {
+    if (tool !== "pick") pickReturn = tool;
+    tool = "pick";
+    status = "Click the card to take its color";
+  }
+
   /** Take the brush color from what is on screen under the pointer. */
   function pickColor(e: PointerEvent) {
     if (!core || !canvas) return;
@@ -831,6 +840,10 @@
     if (pixel[3] === 0) return;
     color = "#" + [pixel[0], pixel[1], pixel[2]].map((v) => v!.toString(16).padStart(2, "0")).join("");
     status = `Brush color ${color}`;
+    if (pickReturn) {
+      tool = pickReturn;
+      pickReturn = null;
+    }
   }
 
   // The menu a right-click on a layer's row opens.
@@ -1140,7 +1153,7 @@
     <label title="Brush size in document pixels ([ and ])">Size <input type="range" min="1" max="800" bind:value={size} /> <output>{size}</output></label>
     <label>Hardness <input type="range" min="0" max="1" step="0.05" bind:value={hardness} /> <output>{Math.round(hardness * 100)}%</output></label>
     <label>Opacity <input type="range" min="0.05" max="1" step="0.05" bind:value={opacity} /> <output>{Math.round(opacity * 100)}%</output></label>
-    <input type="color" bind:value={color} title="Brush color" disabled={erase} />
+    <ColorPicker value={color} title="Brush color" disabled={erase} oninput={(c) => (color = c)} onpick={pickOnce} />
     <span class="spacer"></span>
     {#if hasNative}<button onclick={exportPng} disabled={busy || !doc} title="Save the card as a PNG picture at its full size">Export PNG…</button>{/if}
     <button onclick={fit} title="Fit to window (0)">Fit</button>
@@ -1314,7 +1327,7 @@
           </label>
           <label>
             Size <input class="number" type="number" min="1" value={Math.round(text.style.size)} onchange={(e) => setProp({ style: { ...text.style, size: Math.max(1, Number(e.currentTarget.value)) } }, "Text size")} />
-            <input type="color" value={hex(text.style.color)} onchange={(e) => setProp({ style: { ...text.style, color: rgb(e.currentTarget.value, text.style.color[3]) } }, "Text color")} />
+            <ColorPicker value={hex(text.style.color)} title="Text color" onchange={(c) => setProp({ style: { ...text.style, color: rgb(c, text.style.color[3]) } }, "Text color")} />
             <select value={text.style.align} onchange={(e) => setProp({ style: { ...text.style, align: e.currentTarget.value } }, "Alignment")}>
               {#each ["left", "center", "right"] as align}<option value={align}>{align}</option>{/each}
             </select>
@@ -1323,7 +1336,7 @@
         {/if}
         {#if selected.kind === "shape" && selected.fill.type === "solid"}
           {@const shape = selected}
-          <label>Color <input type="color" value={hex(shape.fill.type === "solid" ? shape.fill.color : [0, 0, 0, 1])} onchange={(e) => setProp({ fill: { type: "solid", color: rgb(e.currentTarget.value) } }, "Shape color")} /></label>
+          <label>Color <ColorPicker value={hex(shape.fill.type === "solid" ? shape.fill.color : [0, 0, 0, 1])} title="Shape color" onchange={(c) => setProp({ fill: { type: "solid", color: rgb(c) } }, "Shape color")} /></label>
         {/if}
         <label>Name <input class="text" value={selected.name} onchange={(e) => setProp({ name: e.currentTarget.value || selected!.name }, "Rename")} /></label>
         <div class="checks">
@@ -1351,7 +1364,7 @@
                 <label title="Size in pixels">⌀<input class="number" type="number" min="0" value={effect.size} onchange={(e) => setEffect(i, { size: Math.max(0, Number(e.currentTarget.value)) })} /></label>
               {/if}
               {#if "color" in effect}
-                <input type="color" value={hex(effect.color)} onchange={(e) => setEffect(i, { color: rgb(e.currentTarget.value, effect.color[3]) })} />
+                <ColorPicker value={hex(effect.color)} title="Effect color" onchange={(c) => setEffect(i, { color: rgb(c, effect.color[3]) })} />
               {/if}
             </div>
           {/each}
