@@ -542,7 +542,7 @@
 
   // ---- text on the canvas ---------------------------------------------------------------
 
-  const CARD_FIELDS: Record<string, string> = { "card.name": "name", "card.mana": "mana_cost", "card.type": "type_line", "card.rules": "oracle_text", "card.pt": "power", "card.collector": "line:card.collector", "card.legal": "line:card.legal", "card.artist": "line:card.artist", "card.set": "line:card.set" };
+  const CARD_FIELDS: Record<string, string> = { "card.name": "name", "card.mana": "mana_cost", "card.type": "type_line", "card.rules": "oracle_text", "card.pt": "pt", "card.collector": "line:card.collector", "card.legal": "line:card.legal", "card.artist": "line:card.artist", "card.set": "line:card.set" };
 
   /** Start typing into a text layer: a card's own text in the card panel, any other where it sits. */
   async function editText(id: string) {

@@ -410,6 +410,23 @@
     pending = setTimeout(() => build(), 300);
   }
 
+  /** What was typed in the power and toughness box, kept as typed (so "2" does not become "2/"), until another card or face is shown. */
+  let ptTyped = $state<string | null>(null);
+  $effect(() => {
+    void side;
+    ptTyped = null;
+  });
+
+  /** Power and toughness typed as one line: what comes before the first slash is the power, the rest the toughness. */
+  function editPt(text: string) {
+    if (!side) return;
+    ptTyped = text;
+    const at = text.indexOf("/");
+    side.power = (at < 0 ? text : text.slice(0, at)).trim();
+    side.toughness = at < 0 ? "" : text.slice(at + 1).trim();
+    rebuild();
+  }
+
   function edit(field: string, value: string, on: "side" | "card" = "side") {
     const target = on === "side" ? side : raw;
     if (!target || !raw) return;
@@ -730,10 +747,7 @@
       </div>
     {/if}
     <label class="tall">Flavor <textarea rows="3" value={side.flavor_text ?? ""} oninput={(e) => edit("flavor_text", e.currentTarget.value)}></textarea></label>
-    <div class="row">
-      <label>Power <input class="short" data-field="power" value={side.power ?? ""} oninput={(e) => edit("power", e.currentTarget.value)} /></label>
-      <label>Toughness <input class="short" value={side.toughness ?? ""} oninput={(e) => edit("toughness", e.currentTarget.value)} /></label>
-    </div>
+    <label title="As it shows on the card, e.g. 2/3 or */1+*">Power / toughness <input class="short" data-field="pt" value={ptTyped ?? (side.power || side.toughness ? `${side.power ?? ""}/${side.toughness ?? ""}` : "")} oninput={(e) => editPt(e.currentTarget.value)} /></label>
     {#each creditLines as line (line.role)}
       <label title="The line as it shows on the card, edited whole. ✒ stands for the artist's brush.">
         {LINE_NAMES[line.role] ?? line.name}
@@ -749,7 +763,6 @@
       <datalist id="set-names">{#each setChoices as s}<option value={s.name}>{s.code.toUpperCase()} · {s.released.slice(0, 4)}</option>{/each}</datalist>
     </label>
     <div class="row">
-      <label>Code <input class="short" value={raw.set ?? ""} oninput={(e) => (linesAfresh(), edit("set", e.currentTarget.value.toLowerCase(), "card"))} onchange={setChanged} /></label>
       <label
         >Rarity
         <select value={raw.rarity ?? "common"} onchange={(e) => (linesAfresh(), edit("rarity", e.currentTarget.value, "card"), setChanged())}>
