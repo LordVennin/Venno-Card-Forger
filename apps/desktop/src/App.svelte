@@ -3,6 +3,7 @@
   import type { Brush, CoreState, Edit, Rect } from "./lib/core";
   import { startCore, type FramePart, type RemoteCore } from "./lib/remote";
   import { hasNative, native } from "./lib/native";
+  import { untrack } from "svelte";
   import CardPanel from "./CardPanel.svelte";
   import ColorPicker from "./ColorPicker.svelte";
 
@@ -679,9 +680,12 @@
   let listPanel = $state<HTMLElement>();
   let scrolling = 0;
 
+  let opening: string | null = null;
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
+
   function rowDown(e: PointerEvent, id: string) {
-    // Not from the tick box, and not with a button other than the main one.
-    if (e.button !== 0 || (e.target as HTMLElement).closest("input")) return;
+    // Not from the tick box or a group's triangle, and not with a button other than the main one.
+    if (e.button !== 0 || (e.target as HTMLElement).closest("input, .twisty")) return;
     pressed = { id, x: e.clientX, y: e.clientY };
     window.addEventListener("pointermove", rowMove);
     window.addEventListener("pointerup", rowUp, { once: true });
@@ -697,6 +701,13 @@
     }
     e.preventDefault();
     dropAt = rowUnder(e);
+    // Resting on the lower half of a closed group opens it, so a layer can be dropped deep inside.
+    const resting = dropAt?.where === "inside" && !expanded.has(dropAt.id) ? dropAt.id : null;
+    if (resting !== opening) {
+      clearTimeout(openTimer);
+      opening = resting;
+      if (resting) openTimer = setTimeout(() => dragged && opening === resting && (expanded = new Set([...expanded, resting])), 600);
+    }
     // Near the top or bottom of the panel: scroll, faster the nearer the edge.
     cancelAnimationFrame(scrolling);
     const panel = listPanel?.getBoundingClientRect();
@@ -718,6 +729,8 @@
     window.removeEventListener("pointerup", rowUp);
     window.removeEventListener("pointercancel", rowUp);
     cancelAnimationFrame(scrolling);
+    clearTimeout(openTimer);
+    opening = null;
     pressed = null;
     if (dragged) {
       // The click that ends a drag is not a click on the row.
@@ -1131,14 +1144,58 @@
     else if (e.key === "0") fit();
   }
 
-  // Top layer first, like every layer panel, with children under their group.
+  // Groups are folded, as Photoshop shows a template, and open where they are needed: by their
+  // triangle, when one of their layers is selected, and when a dragged row rests on them.
+  let expanded = $state<Set<string>>(new Set());
+
+  /** Open or close a group's row; with `all`, every group inside it too. */
+  function fold(group: Layer, all = false) {
+    const next = new Set(expanded);
+    const opening = !next.has(group.id);
+    const each = (layer: Layer) => {
+      if (layer.kind !== "group") return;
+      if (opening) next.add(layer.id);
+      else next.delete(layer.id);
+      if (all) layer.children.forEach(each);
+    };
+    each(group);
+    expanded = next;
+  }
+
+  /** The ids of the groups a layer is inside, outermost first. */
+  function groupsAround(id: string): string[] {
+    const path: string[] = [];
+    const walk = (children: Layer[]): boolean => {
+      for (const layer of children) {
+        if (layer.id === id) return true;
+        if (layer.kind === "group") {
+          path.push(layer.id);
+          if (walk(layer.children)) return true;
+          path.pop();
+        }
+      }
+      return false;
+    };
+    return doc && walk(doc.root.children) ? path : [];
+  }
+
+  // A layer selected anywhere (a click on the card, a search) has its groups opened, so its row shows.
+  $effect(() => {
+    if (!active || !doc) return;
+    const around = groupsAround(active);
+    untrack(() => {
+      if (around.some((id) => !expanded.has(id))) expanded = new Set([...expanded, ...around]);
+    });
+  });
+
+  // Top layer first, like every layer panel, with children under their group when it is open.
   const layers = $derived.by(() => {
     const list: { layer: Layer; depth: number }[] = [];
     const add = (children: Layer[], depth: number) => {
       for (let i = children.length - 1; i >= 0; i--) {
         const layer = children[i]!;
         list.push({ layer, depth });
-        if (layer.kind === "group") add(layer.children, depth + 1);
+        if (layer.kind === "group" && expanded.has(layer.id)) add(layer.children, depth + 1);
       }
     };
     if (doc) add(doc.root.children, 0);
@@ -1460,11 +1517,16 @@
             menu = { x: e.clientX, y: e.clientY, id: layer.id };
           }}
         >
-          <span class="grip" title="Drag a row to another place in the list: onto the top half of a row to go above it, the bottom half to go below (or into a group)">⠿</span>
+          <span class="grip" title="Drag a row to another place in the list: onto the top half of a row to go above it, the bottom half to go below (or into a group; rest there to open it)">⠿</span>
+          {#if layer.kind === "group"}
+            <button class="twisty" onclick={(e) => fold(layer, e.altKey)} title={expanded.has(layer.id) ? "Close the group (Alt: and every group in it)" : "Open the group (Alt: and every group in it)"} aria-expanded={expanded.has(layer.id)}>{expanded.has(layer.id) ? "▾" : "▸"}</button>
+          {:else}
+            <span class="twisty-space"></span>
+          {/if}
           <input type="checkbox" checked={layer.visible} onchange={() => toggle(layer)} title="Visible" />
           <button class="name" onclick={() => !suppressClick && select(layer.id)} ondblclick={() => editText(layer.id)} title={layer.kind === "text" ? "Double-click to edit the text" : "Select this layer"}>
             {layer.name}
-            <small>{layer.kind}{layer.clip ? " · clipped" : ""}</small>
+            <small>{layer.kind === "group" ? `group · ${layer.children.length}` : layer.kind}{layer.clip ? " · clipped" : ""}</small>
           </button>
         </li>
       {/each}
@@ -1571,6 +1633,8 @@
   .menu button.danger:hover { background: #7a2e2e; }
   .menu kbd { color: #8a8d94; font: inherit; font-size: 11px; }
   .grip { cursor: grab; color: #6d7078; padding: 0 2px; user-select: none; }
+  .twisty { background: none; border: none; color: #b5b7bd; padding: 0; width: 14px; flex: none; cursor: pointer; font-size: 11px; line-height: 1; }
+  .twisty-space { width: 14px; flex: none; }
   aside ul li { touch-action: none; user-select: none; -webkit-user-select: none; }
   aside.reordering, aside.reordering * { cursor: grabbing !important; }
   li.lifted { opacity: 0.45; }
