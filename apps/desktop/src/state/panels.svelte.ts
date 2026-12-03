@@ -1,12 +1,13 @@
 /**
  * How the panels are laid out, remembered between runs (in the webview's local storage, as the
  * color picker's recent colors are): whether the layers panel is open, and the tabbed area under
- * the layers (which tab, how tall, folded down to its tabs or not).
+ * the layers (which tab, how tall, folded down to its tabs or not), and which sections of the card
+ * panel are folded.
  */
 const KEY = "cardsmith.panels";
 
-type Saved = { layersOpen: boolean; tab: "properties" | "history" | "timings"; lowerHeight: number; lowerFolded: boolean };
-const DEFAULTS: Saved = { layersOpen: true, tab: "properties", lowerHeight: 260, lowerFolded: false };
+type Saved = { layersOpen: boolean; tab: "properties" | "history" | "timings"; lowerHeight: number; lowerFolded: boolean; folded: Record<string, boolean> };
+const DEFAULTS: Saved = { layersOpen: true, tab: "properties", lowerHeight: 260, lowerFolded: false, folded: {} };
 
 function load(): Saved {
   try {
@@ -22,6 +23,8 @@ class Panels {
   /** The tabbed area's height in CSS pixels, when it is not folded. */
   lowerHeight = $state(DEFAULTS.lowerHeight);
   lowerFolded = $state(DEFAULTS.lowerFolded);
+  /** The card panel's sections that are folded, by id. */
+  folded = $state<Record<string, boolean>>({});
 
   constructor() {
     const saved = load();
@@ -29,14 +32,21 @@ class Panels {
     this.tab = saved.tab;
     this.lowerHeight = saved.lowerHeight;
     this.lowerFolded = saved.lowerFolded;
+    this.folded = saved.folded;
   }
 
   save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ layersOpen: this.layersOpen, tab: this.tab, lowerHeight: this.lowerHeight, lowerFolded: this.lowerFolded }));
+      localStorage.setItem(KEY, JSON.stringify({ layersOpen: this.layersOpen, tab: this.tab, lowerHeight: this.lowerHeight, lowerFolded: this.lowerFolded, folded: $state.snapshot(this.folded) }));
     } catch {
       // Nothing is lost but the layout.
     }
+  }
+
+  /** Fold or open a section of the card panel. */
+  fold(id: string, folded: boolean) {
+    this.folded[id] = folded;
+    this.save();
   }
 
   /** Hide or show the layers panel (its folder tab, and L). */

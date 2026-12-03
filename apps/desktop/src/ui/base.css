@@ -68,3 +68,10 @@
 :where(.grow) { flex: 1; min-width: 0; }
 :where(.spacer) { flex: 1; }
 :where(.divider) { width: 1px; align-self: stretch; background: var(--border); margin-inline: 4px; }
+
+/* ---- forms: labels in a column on the left, their boxes lined up on the right ---- */
+:where(.form) { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+:where(.form > label) { justify-content: flex-end; text-align: right; font-size: 12px; }
+/* A label beside a tall box sits at its top; a row that spans both columns. */
+:where(.form > label.top) { align-self: start; padding-top: 5px; }
+:where(.form > .wide) { grid-column: 1 / -1; }

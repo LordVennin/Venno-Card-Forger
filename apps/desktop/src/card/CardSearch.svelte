@@ -4,9 +4,8 @@
 </script>
 
 <!-- Finding a card by name, and choosing its printing; or starting one from nothing. -->
-<h2 class="heading">Card</h2>
 <div class="row">
-  <input class="grow" list="card-names" placeholder="Card name" bind:value={card.search} oninput={typed} onkeydown={(e) => e.key === "Enter" && find()} />
+  <input class="grow" list="card-names" placeholder="Find a card by name" bind:value={card.search} oninput={typed} onkeydown={(e) => e.key === "Enter" && find()} />
   <datalist id="card-names">{#each card.names as name}<option value={name}></option>{/each}</datalist>
   <button onclick={() => find()} disabled={!card.search.trim()}>Find</button>
 </div>

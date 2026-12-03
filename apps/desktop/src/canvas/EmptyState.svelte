@@ -9,7 +9,7 @@
     <p>Starting…</p>
   {:else if hasNative}
     <p><strong>Nothing is open yet.</strong></p>
-    <p>Choose a template on the left and find a card to start one, open a saved card with <em>Open…</em>, or bring in Proxyshop templates with <em>Import PSDs…</em> or <em>Download templates…</em></p>
+    <p>Choose a template on the left and find a card to start one, open a saved card with <em>Open…</em>, or bring in Proxyshop templates with <em>Library…</em> beside the template (import PSDs, or download them)</p>
   {:else}
     <p>Templates and cards are opened in the desktop app.</p>
   {/if}

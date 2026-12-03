@@ -1,43 +1,72 @@
 <script lang="ts">
-  import { card } from "../state/card.svelte";
-  import { downloaded, startCardPanel } from "../state/card-panel.svelte";
+  import { tick } from "svelte";
+  import Section from "../ui/Section.svelte";
+  import { card, fileName } from "../state/card.svelte";
+  import { downloaded, openDocument, saveDocument, startCardPanel } from "../state/card-panel.svelte";
   import { ed } from "../state/editor.svelte";
+  import { panels } from "../state/panels.svelte";
   import ArtSection from "./ArtSection.svelte";
   import CardForm from "./CardForm.svelte";
   import CardSearch from "./CardSearch.svelte";
-  import FileSection from "./FileSection.svelte";
-  import LookOptions from "./LookOptions.svelte";
+  import CreditLines from "./CreditLines.svelte";
+  import SetFields from "./SetFields.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import TemplateChoice from "./TemplateChoice.svelte";
   import TemplateDownloads from "./TemplateDownloads.svelte";
-  import TemplatesSection from "./TemplatesSection.svelte";
 
   // The card panel: choose a template, find a card (or write one), give it art, and the card is
-  // built on the canvas and rebuilt as its fields change. What it does is in `state/card-panel.svelte.ts`.
+  // built on the canvas and rebuilt as its fields change. Its parts fold away under their headings.
+  // What it does is in `state/card-panel.svelte.ts`.
 
   startCardPanel();
 
+  // What each part shows when folded.
+  const templateName = $derived(card.templates.find((t) => t.folder === card.folder)?.name ?? "");
+  const credits = $derived([String(card.raw?.set ?? "").toUpperCase(), card.raw?.artist ?? ""].filter(Boolean).join(" · "));
+
   let panel = $state<HTMLElement>();
-  // A field the canvas asked for (a double-click on the card's text) gets the cursor.
+  // A field the canvas asked for (a double-click on the card's text) gets the cursor; its part of
+  // the panel is opened first if it was folded.
   $effect(() => {
-    if (!ed.focusField) return;
-    const field = panel?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${ed.focusField}"]`);
+    const want = ed.focusField;
+    if (!want) return;
     ed.focusField = null;
-    // A window without the keyboard's attention does not scroll to what takes the focus; this does.
-    field?.scrollIntoView({ block: "center" });
-    field?.focus();
-    field?.select();
+    void (async () => {
+      const section = want.startsWith("line:") ? "credits" : "card";
+      if (panels.folded[section]) {
+        panels.fold(section, false);
+        await tick();
+      }
+      const field = panel?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${want}"]`);
+      // A window without the keyboard's attention does not scroll to what takes the focus; this does.
+      field?.scrollIntoView({ block: "center" });
+      field?.focus();
+      field?.select();
+    })();
   });
 </script>
 
 <aside class="card" bind:this={panel}>
-  <FileSection />
-  <TemplatesSection />
-  <TemplateChoice />
-  <CardSearch />
-  <CardForm />
-  <LookOptions />
-  <ArtSection />
+  <div class="file">
+    <button onclick={() => openDocument()} disabled={ed.busy} title="Open a saved card (.cardsmith)">Open…</button>
+    <button onclick={saveDocument} disabled={ed.busy} title="Save the card with its layers, to carry on with later">Save…</button>
+    <span class="path grow" title={card.filePath}>{card.filePath ? fileName(card.filePath) : ""}</span>
+  </div>
+  {#if card.filePath && !card.raw && !card.folder}
+    <p class="note opened">This file opened as plain layers: move, restyle, paint and export as before. Its card form is not available, because its template is not in the templates folder or it was not built as a card here.</p>
+  {/if}
+  <Section id="template" title="Template" summary={templateName}><TemplateChoice /></Section>
+  <Section id="card" title="Card" summary={card.side?.name ?? ""}>
+    <CardSearch />
+    <CardForm />
+  </Section>
+  {#if card.raw && card.side}
+    <Section id="credits" title="Set & credits" summary={credits}>
+      <CreditLines />
+      <SetFields />
+    </Section>
+  {/if}
+  <Section id="art" title="Art & fill" summary={card.artPath ? fileName(card.artPath) : ""}><ArtSection /></Section>
   {#each card.warnings as warning}<p class="warning">{warning}</p>{/each}
 </aside>
 
@@ -53,10 +82,11 @@
     overflow: auto;
     background: var(--bg-panel);
     border-right: 1px solid var(--edge);
-    padding: 8px 10px;
     font-size: 13px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
   }
+  .file { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--edge); }
+  .opened { padding: 6px 10px; border-bottom: 1px solid var(--edge); }
+  .warning { padding: 6px 10px; }
 </style>

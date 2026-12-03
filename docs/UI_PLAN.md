@@ -178,7 +178,7 @@ blocks put in before the new layout so each new piece is built once.
    panel is open. Blend and opacity go above the list. New ▾, Duplicate and Delete go below it; the
    Up and Down buttons go. Under those, the shrinkable Properties, History and Timings tabs, with
    the timings moved out of the status bar.
-4. **Card panel sections.** Add Template, Card, Set & credits, and Art & fill, with aligned form
+4. **Card panel sections.** Done 2026-12-03 (the library chores sit behind `Library…` beside the template until the Templates menu comes in step 5). Add Template, Card, Set & credits, and Art & fill, with aligned form
    rows, and move the library chores to the Templates menu. Every `data-field` stays.
 5. **Top bar and menus.** File, Edit, Select, Templates and View; the document title; Undo, Redo,
    Export PNG… and Settings as words; the floating zoom control; Load fonts… moves into File.
