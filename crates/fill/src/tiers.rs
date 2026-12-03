@@ -10,9 +10,9 @@ use crate::sdcpp::SdCpp;
 use crate::{fill_with_fallback, Availability, FillProvider, FillRequest, Outcome, PatchMatch};
 use std::path::PathBuf;
 
-/// What the ONNX Runtime library and the `sd-cli` program are called on this system.
-pub const RUNTIME_FILE: &str = if cfg!(target_os = "windows") { "onnxruntime.dll" } else if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
+/// What the `sd-cli` program is called on this system.
 pub const SD_CLI_FILE: &str = if cfg!(target_os = "windows") { "sd-cli.exe" } else { "sd-cli" };
+pub use crate::{runtime_build, runtime_path, RUNTIME_FILE};
 
 /// Where the tiers' files are. Everything defaults to a place under `cache`.
 #[derive(Clone, Debug, Default)]
@@ -31,7 +31,7 @@ impl Tiers {
     }
 
     fn lama(&self, work_width: u32) -> Lama {
-        let runtime = std::env::var_os("ORT_DYLIB_PATH").map(PathBuf::from).unwrap_or_else(|| self.cache.join("onnxruntime").join(RUNTIME_FILE));
+        let runtime = runtime_path(&self.cache);
         Lama::new(runtime, self.cache.join("models").join(crate::lama::MODEL_FILE), work_width)
     }
 

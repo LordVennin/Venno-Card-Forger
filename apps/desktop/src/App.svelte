@@ -914,6 +914,48 @@
     }
   }
 
+  // ---- upscaling ----------------------------------------------------------------------
+
+  let upscaleModel = $state("fast");
+  /** What an upscale under way is doing, for the panel; empty when none is. */
+  let upscaling = $state("");
+
+  /**
+   * Make the selected picture four times larger with a Real-ESRGAN model: the layer gets the new
+   * picture, scaled down so it shows at the same place and size, as one step (the old picture stays
+   * in the document for undo). Upscaled art is filled around again, from the upscaled picture.
+   */
+  async function upscaleSelected() {
+    const found = active ? find(active) : null;
+    const layer = found?.layer;
+    if (!core || !layer || (layer.kind !== "pixel" && layer.kind !== "art" && layer.kind !== "fill") || !layer.asset) return;
+    const asset = layer.asset;
+    upscaling = "Starting…";
+    const stop = await native.onUpscaleProgress((p) => {
+      upscaling = p.phase === "downloading" ? `Downloading the model (${Math.round(p.total / 1e6)} MB), the first time only…` : `Upscaling: ${p.done} of ${p.total} parts`;
+    });
+    try {
+      const made = await native.upscale(await core.assetBytes(asset), upscaleModel);
+      const id = newId("upscaled");
+      await core.addAsset(id, await native.fillImage(made.ticket), false);
+      const [a, b, tx, c, d, ty] = layer.transform;
+      const transform = [a / 4, b / 4, tx, c / 4, d / 4, ty];
+      const edits: Edit[] = [
+        { type: "setAsset", id, asset: { kind: "image", path: `assets/${id}.png`, width: made.width, height: made.height } },
+        { type: "setLayerProps", id: layer.id, props: { asset: id, transform } },
+      ];
+      await core.execute({ type: "batch", edits }, `Upscale ${layer.name}`);
+      await refresh();
+      status = `Upscaled ${layer.name} to ${made.width} × ${made.height} with ${made.model} in ${(made.ms / 1000).toFixed(1)} s`;
+      if (layer.role === "card.art") panel?.artMoved();
+    } catch (err) {
+      status = `The picture could not be upscaled: ${err instanceof Error ? err.message : err}`;
+    } finally {
+      stop();
+      upscaling = "";
+    }
+  }
+
   /** The selection as a closed path in document pixels: the lasso's outline, or the rectangle. */
   function selectionPath(): string | null {
     if (!selection) return null;
@@ -1577,6 +1619,25 @@
           <label>Color <ColorPicker value={hex(shape.fill.type === "solid" ? shape.fill.color : [0, 0, 0, 1])} title="Shape color" onchange={(c) => setProp({ fill: { type: "solid", color: rgb(c) } }, "Shape color")} /></label>
         {/if}
         <label>Name <input class="text" value={selected.name} onchange={(e) => setProp({ name: e.currentTarget.value || selected!.name }, "Rename")} /></label>
+        {#if hasNative && (selected.kind === "pixel" || selected.kind === "art" || selected.kind === "fill") && selected.asset}
+          {@const picture = doc?.assets[selected.asset]}
+          {@const shown = Math.hypot(selected.transform[0], selected.transform[3])}
+          <div class="upscale">
+            <span class="note" title="The picture's own size, and how much larger the card shows it">
+              {picture?.width ?? "?"} × {picture?.height ?? "?"} px{#if shown > 1.05}, shown at {shown.toFixed(1)}×: <strong>upscale for a sharp print</strong>{/if}
+            </span>
+            {#if upscaling}
+              <span class="note">{upscaling}</span>
+              <button class="small" onclick={() => native.cancelUpscale()}>Stop</button>
+            {:else}
+              <select bind:value={upscaleModel} title="Fast: a few seconds, good for most art. Best: sharper detail, a minute or more on the processor.">
+                <option value="fast">Fast</option>
+                <option value="best">Best</option>
+              </select>
+              <button class="small" onclick={upscaleSelected} disabled={busy} title="Make the picture four times larger with a Real-ESRGAN model, so it prints sharp. It keeps its place and size on the card; the model is downloaded the first time (5 MB fast, 62 MB best).">Upscale ×4</button>
+            {/if}
+          </div>
+        {/if}
         <div class="checks">
           <label title="Show this layer only where the layer beneath it has ink"><input type="checkbox" checked={selected.clip} onchange={(e) => setProp({ clip: e.currentTarget.checked }, "Clip to the layer below")} /> Clip</label>
           <label title="Keep it from being moved"><input type="checkbox" checked={!!selected.locked?.position} onchange={(e) => setProp({ locked: { ...selected!.locked, position: e.currentTarget.checked } }, "Lock position")} /> Lock</label>
@@ -1743,6 +1804,8 @@
   .handle.turn { left: 50%; top: -22px; border-radius: 50%; cursor: grab; }
   .mixer-load { display: inline-flex; align-items: center; }
   .patch { width: 24px; height: 24px; border: 1px solid #6b6f78; border-radius: 4px; image-rendering: auto; }
+  .upscale { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .upscale .note { font-size: 12px; color: #9a9ca3; flex-basis: 100%; }
   .heal-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
   .heal-path polyline { fill: none; stroke: rgba(255, 70, 70, 0.45); stroke-linecap: round; stroke-linejoin: round; }
   .typing { position: absolute; background: rgba(255, 255, 255, 0.92); color: #111; border: 1px solid #5b9dff; padding: 2px 4px; resize: both; font-family: inherit; z-index: 2; }

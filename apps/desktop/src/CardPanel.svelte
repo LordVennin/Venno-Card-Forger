@@ -579,7 +579,7 @@
       return;
     }
     // Editing the card's text leaves the art, and so its fill, alone.
-    if (report.fill && tier !== "none" && artPath && (refill || !report.fillKept)) await fill(report);
+    if (report.fill && tier !== "none" && (refill || !report.fillKept)) await fill(report);
   }
 
   // One fill is made at a time. If the art has moved again before it is done, one more is
@@ -596,7 +596,7 @@
     fillRunning = true;
     filling = `Filling around the art…`;
     try {
-      const made = await native.fill(artPath, report.fill, tier, seed, prompt);
+      const made = await native.fill(await core.assetBytes(report.fill.artAsset), report.fill, tier, seed, prompt);
       if (made.ticket !== null) {
         // Still right if the card was rebuilt meanwhile with its art in the same place; turned away otherwise.
         const added = await core.addFill(report.build, await native.fillImage(made.ticket), made.provider, { seed, workWidth: made.workWidth, ...(prompt ? { prompt } : {}) });
@@ -631,7 +631,7 @@
         const report = await core.fitFill();
         if (!report) return;
         if (!report.fill) await changed();
-        else if (tier !== "none" && artPath && !report.fillKept) await fill(report);
+        else if (tier !== "none" && !report.fillKept) await fill(report);
       } catch (err) {
         fail("The space around the art could not be worked out")(err);
       }
@@ -829,7 +829,7 @@
     <label class="tall">Prompt <input placeholder="what should be there (optional)" bind:value={prompt} onchange={() => build(true)} /></label>
   {/if}
   <div class="row">
-    <button onclick={variation} disabled={!raw || !artPath || tier === "none" || !!filling} title="Make the fill again, differently">Another variation</button>
+    <button onclick={variation} disabled={!raw || tier === "none" || !!filling} title="Make the fill again, differently">Another variation</button>
     <span class="path">{filling}</span>
   </div>
 

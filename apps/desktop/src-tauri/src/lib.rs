@@ -53,6 +53,9 @@ struct Shared {
     fills: Mutex<(u64, HashMap<u64, Vec<u8>>)>,
     /// Set to stop the template download under way.
     stop_download: AtomicBool,
+    /// The upscaling model last used, kept loaded, and the flag that stops an upscale under way.
+    upscaler: Mutex<Option<(String, cardsmith_fill::upscale::Upscaler)>>,
+    stop_upscale: AtomicBool,
 }
 
 type Answer<T> = Result<T, String>;
@@ -494,13 +497,24 @@ struct FillInfo {
     keep: [f64; 4],
 }
 
-/// Fill around a card's art. Returns which tier made it, what was passed
-/// over and why, and a ticket to fetch the picture with (`fill_image`), or no
-/// ticket when there was nothing to fill.
+#[derive(Deserialize)]
+struct FillArgs {
+    info: FillInfo,
+    tier: String,
+    seed: u64,
+    prompt: Option<String>,
+}
+
+/// Fill around a card's art. The request's body is the art's file bytes, as the card holds it
+/// (so a fill made after the art was upscaled or swapped uses that); what to do is in the
+/// `x-args` header. Returns which tier made it, what was passed over and why, and a ticket to
+/// fetch the picture with (`fill_image`), or no ticket when there was nothing to fill.
 #[tauri::command(async)]
-fn fill(shared: State<Shared>, art_path: String, info: FillInfo, tier: String, seed: u64, prompt: Option<String>) -> Answer<Value> {
+fn fill(shared: State<Shared>, request: tauri::ipc::Request) -> Answer<Value> {
     let started = std::time::Instant::now();
-    let image = cardsmith_core::render::decode_image(&read(Path::new(&art_path))?).ok_or("The art could not be read as a picture.")?;
+    let FillArgs { info, tier, seed, prompt } = serde_json::from_str(&header(&request, "x-args")?).map_err(|e| e.to_string())?;
+    let tauri::ipc::InvokeBody::Raw(art) = request.body() else { return Err("There was no art to fill around.".into()) };
+    let image = cardsmith_core::render::decode_image(art).ok_or("The art could not be read as a picture.")?;
     let art = cardsmith_fill::Placed { width: image.w as u32, height: image.h as u32, rgba: &image.data, x: info.art_position.0, y: info.art_position.1, scale: info.art_scale };
     // A quarter of the card's size is plenty for made-up background, and quick.
     let work_width = info.canvas.0 / 4;
@@ -566,6 +580,73 @@ fn fill_selection(shared: State<Shared>, request: tauri::ipc::Request) -> Answer
     Ok(json!({ "ticket": ticket, "provider": outcome.provider, "notices": outcome.notices, "ms": started.elapsed().as_millis() as u64, "x": patch.x, "y": patch.y, "width": patch.width, "height": patch.height, "scale": patch.scale }))
 }
 
+#[derive(Serialize, Clone)]
+struct UpscaleProgress {
+    /// "downloading" (the model or ONNX Runtime, the first time) or "upscaling".
+    phase: &'static str,
+    done: u64,
+    total: u64,
+}
+
+/// Which upscaling models are downloaded: { "fast": true, "best": false }.
+#[tauri::command]
+fn upscale_models(shared: State<Shared>) -> Value {
+    let mut have = serde_json::Map::new();
+    for m in &cardsmith_fill::upscale::MODELS {
+        have.insert(m.id.into(), json!(cardsmith_fill::upscale::upscaler(&shared.cache, m).unavailable().is_none()));
+    }
+    Value::Object(have)
+}
+
+/// Upscale a picture four times with a Real-ESRGAN model ("fast" or "best"), downloading the
+/// model and ONNX Runtime first if they are not there. The request's body is the picture's file
+/// bytes; the model is in the `x-model` header. Progress comes as `upscale-progress` events.
+/// Returns the size and a ticket for the picture (`fill_image`).
+#[tauri::command(async)]
+fn upscale(app: AppHandle, shared: State<Shared>, request: tauri::ipc::Request) -> Answer<Value> {
+    use cardsmith_fill::upscale::{model, model_folder, upscaler};
+    let started = std::time::Instant::now();
+    let id = header(&request, "x-model")?;
+    let m = model(&id).ok_or_else(|| format!("There is no upscaling model called \"{id}\"."))?;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("There was no picture to upscale.".into()) };
+    let image = cardsmith_core::render::decode_image(data).ok_or("The layer's picture could not be read.")?;
+    shared.stop_upscale.store(false, Ordering::SeqCst);
+    let mut ready = upscaler(&shared.cache, m);
+    if ready.unavailable().is_some() {
+        // The first time: the model and ONNX Runtime, into the cache the command line uses too.
+        let _ = app.emit("upscale-progress", UpscaleProgress { phase: "downloading", done: 0, total: m.zip_bytes });
+        let mut client = Client::new(&shared.cache);
+        client.zipped_model(m.url, m.zip_bytes, &model_folder(m), &[m.onnx, m.data]).map_err(|e| e.to_string())?;
+        let (platform, machine) = cardsmith_fill::tiers::runtime_build();
+        client.onnx_runtime(cardsmith_fill::tiers::RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
+        ready = upscaler(&shared.cache, m);
+        if let Some(why) = ready.unavailable() {
+            return Err(format!("{} cannot run: {why}", m.name));
+        }
+    }
+    let mut kept = shared.upscaler.lock().unwrap();
+    if kept.as_ref().is_none_or(|(have, _)| have != &id) {
+        *kept = Some((id.clone(), ready));
+    }
+    let (_, upscaler) = kept.as_mut().expect("just set");
+    let (w, h, rgba) = upscaler.upscale(image.w as u32, image.h as u32, &image.data, &mut |done, total| {
+        let _ = app.emit("upscale-progress", UpscaleProgress { phase: "upscaling", done: done as u64, total: total as u64 });
+        !shared.stop_upscale.load(Ordering::SeqCst)
+    })?;
+    let png = cardsmith_core::render::encode_png(w, h, &rgba).map_err(|e| e.to_string())?;
+    let mut fills = shared.fills.lock().unwrap();
+    fills.0 += 1;
+    let ticket = fills.0;
+    fills.1.insert(ticket, png);
+    Ok(json!({ "ticket": ticket, "width": w, "height": h, "model": m.name, "ms": started.elapsed().as_millis() as u64 }))
+}
+
+/// Stop the upscale under way.
+#[tauri::command]
+fn cancel_upscale(shared: State<Shared>) {
+    shared.stop_upscale.store(true, Ordering::SeqCst);
+}
+
 #[derive(Deserialize)]
 struct HealArgs {
     /// Where the brushed mask's top-left corner lies, in the picture's pixels, and its size.
@@ -622,10 +703,10 @@ pub fn run() {
                 settings.fonts_dir = dir.to_string_lossy().into_owned();
             }
             let cache = std::env::var_os("CARDSMITH_CACHE").map(PathBuf::from).unwrap_or_else(cache_dir);
-            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false) });
+            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

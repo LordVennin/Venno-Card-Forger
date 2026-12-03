@@ -13,6 +13,22 @@ pub mod patchmatch;
 pub mod sdcpp;
 #[cfg(all(feature = "onnx", feature = "sdcpp"))]
 pub mod tiers;
+pub mod upscale;
+
+/// What the ONNX Runtime library is called on this system.
+pub const RUNTIME_FILE: &str = if cfg!(target_os = "windows") { "onnxruntime.dll" } else if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
+
+/// Which ONNX Runtime build suits this system, as PyPI names its wheels: (platform, machine).
+pub fn runtime_build() -> (&'static str, &'static str) {
+    let platform = if cfg!(target_os = "windows") { "win" } else if cfg!(target_os = "macos") { "macosx" } else { "manylinux" };
+    let machine = if cfg!(target_arch = "aarch64") { if cfg!(target_os = "macos") { "arm64" } else { "aarch64" } } else if cfg!(target_os = "windows") { "amd64" } else { "x86_64" };
+    (platform, machine)
+}
+
+/// Where ONNX Runtime is kept in the cache (or where `ORT_DYLIB_PATH` says it is).
+pub fn runtime_path(cache: &std::path::Path) -> std::path::PathBuf {
+    std::env::var_os("ORT_DYLIB_PATH").map(std::path::PathBuf::from).unwrap_or_else(|| cache.join("onnxruntime").join(RUNTIME_FILE))
+}
 
 /// Art as it sits on a card: straight-alpha RGBA pixels and where they go.
 pub struct Placed<'a> {

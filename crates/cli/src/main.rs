@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out.png> [--fonts <dir>]\n       cardsmith samples <dir>\n       cardsmith hashes\n       cardsmith bench\n       cardsmith compare <actual.png> <reference.png> [--ignore x,y,w,h]... [--heatmap <out.png>]\n       cardsmith text <suite.json> -o <dir> --fonts <dir>\n       cardsmith card <name> [--set <code>] [--number <n>] [--cache <dir>] [--raw]\n       cardsmith bulk <oracle | default> [--cache <dir>]\n       cardsmith build <template-dir> <name | card.json> -o <out.png | out.cardsmith> [--fonts <dir>] [--art <image>] [--cache <dir>] [--no-symbol] [--fill auto|sd|lama|patchmatch|none] [--seed <n>] [--prompt <text>] [--sd-cli <path>] [--sd-model <path>] [--sd-arg <arg>]... [--text-shadows on|off] [--style <look>]\n       cardsmith symbols [--cache <dir>]\n       cardsmith models [sd] [--cache <dir>]";
+const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out.png> [--fonts <dir>]\n       cardsmith samples <dir>\n       cardsmith hashes\n       cardsmith bench\n       cardsmith compare <actual.png> <reference.png> [--ignore x,y,w,h]... [--heatmap <out.png>]\n       cardsmith text <suite.json> -o <dir> --fonts <dir>\n       cardsmith card <name> [--set <code>] [--number <n>] [--cache <dir>] [--raw]\n       cardsmith bulk <oracle | default> [--cache <dir>]\n       cardsmith build <template-dir> <name | card.json> -o <out.png | out.cardsmith> [--fonts <dir>] [--art <image>] [--cache <dir>] [--no-symbol] [--fill auto|sd|lama|patchmatch|none] [--seed <n>] [--prompt <text>] [--sd-cli <path>] [--sd-model <path>] [--sd-arg <arg>]... [--text-shadows on|off] [--style <look>]\n       cardsmith symbols [--cache <dir>]\n       cardsmith models [sd | upscale [fast | best]] [--cache <dir>]\n       cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]";
 
 fn load(file: &Path) -> Result<(Doc, AssetBytes), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -192,16 +192,29 @@ fn run(args: &[String]) -> Result<(), String> {
             // cardsmith models [sd] [--cache <dir>]: download what a model-based fill tier needs.
             let mut cache = scryfall_cache();
             let mut sd = false;
+            let mut upscale: Option<&str> = None;
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
                 match arg.as_str() {
                     "--cache" => cache = PathBuf::from(rest.next().ok_or(USAGE)?),
                     "sd" => sd = true,
                     "lama" => sd = false,
+                    "upscale" => upscale = Some("fast"),
+                    "fast" | "best" if upscale.is_some() => upscale = Some(arg.as_str()),
                     _ => return Err(USAGE.into()),
                 }
             }
             let mut client = cardsmith_scryfall::Client::new(&cache);
+            if let Some(id) = upscale {
+                use cardsmith_fill::upscale::{model, model_folder};
+                let m = model(id).ok_or(USAGE)?;
+                eprintln!("{} is {} MB and ONNX Runtime about 30 MB. Downloading what is missing into {} ...", m.name, m.zip_bytes / 1_000_000, cache.display());
+                let folder = client.zipped_model(m.url, m.zip_bytes, &model_folder(m), &[m.onnx, m.data]).map_err(|e| e.to_string())?;
+                let (platform, machine) = cardsmith_fill::tiers::runtime_build();
+                let runtime = client.onnx_runtime(RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
+                eprintln!("model:   {}\nruntime: {}", folder.display(), runtime.display());
+                return Ok(());
+            }
             if sd {
                 use cardsmith_fill::sdcpp::{MODEL_BYTES, MODEL_FILE, MODEL_URL};
                 eprintln!("The Stable Diffusion 1.5 inpainting model is {:.1} GB. Downloading it into {} unless it is there ...", MODEL_BYTES as f64 / 1e9, cache.display());
@@ -213,7 +226,7 @@ fn run(args: &[String]) -> Result<(), String> {
             use cardsmith_fill::lama::{MODEL_BYTES, MODEL_FILE, MODEL_URL};
             eprintln!("The LaMa fill model is {} MB and ONNX Runtime about 30 MB. Downloading what is missing into {} ...", MODEL_BYTES / 1_000_000, cache.display());
             let model = client.fetch_file(MODEL_URL, "models", MODEL_FILE, Some(MODEL_BYTES)).map_err(|e| e.to_string())?;
-            let (platform, machine) = (if cfg!(target_os = "windows") { "win" } else if cfg!(target_os = "macos") { "macosx" } else { "manylinux" }, if cfg!(target_arch = "aarch64") { if cfg!(target_os = "macos") { "arm64" } else { "aarch64" } } else if cfg!(target_os = "windows") { "amd64" } else { "x86_64" });
+            let (platform, machine) = cardsmith_fill::tiers::runtime_build();
             let runtime = client.onnx_runtime(RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
             eprintln!("model:   {}\nruntime: {}", model.display(), runtime.display());
             Ok(())
@@ -274,6 +287,35 @@ fn run(args: &[String]) -> Result<(), String> {
                 serde_json::to_value(client.card_data(&info).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?
             };
             println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+            Ok(())
+        }
+        Some("upscale") => {
+            // cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]
+            let (mut input, mut out, mut id, mut cache) = (None, None, "fast".to_string(), scryfall_cache());
+            let mut rest = args[1..].iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "-o" => out = rest.next(),
+                    "--model" => id = rest.next().ok_or(USAGE)?.clone(),
+                    "--cache" => cache = PathBuf::from(rest.next().ok_or(USAGE)?),
+                    _ => input = Some(arg),
+                }
+            }
+            let (input, out) = (input.ok_or(USAGE)?, out.ok_or(USAGE)?);
+            let m = cardsmith_fill::upscale::model(&id).ok_or(USAGE)?;
+            let image = cardsmith_core::render::decode_image(&std::fs::read(input).map_err(|e| format!("{input}: {e}"))?).ok_or(format!("{input} is not a picture this can read"))?;
+            let mut upscaler = cardsmith_fill::upscale::upscaler(&cache, m);
+            if let Some(why) = upscaler.unavailable() {
+                return Err(format!("{} cannot run: {why}. Run `cardsmith models upscale {id}` first.", m.name));
+            }
+            let started = std::time::Instant::now();
+            let (w, h, rgba) = upscaler.upscale(image.w as u32, image.h as u32, &image.data, &mut |done, all| {
+                eprint!("\r{done}/{all} tiles");
+                true
+            })?;
+            eprintln!();
+            std::fs::write(out, cardsmith_core::render::encode_png(w, h, &rgba).map_err(|e| e.to_string())?).map_err(|e| format!("{out}: {e}"))?;
+            eprintln!("{input} ({}x{}) -> {out} ({w}x{h}) with {} in {:.1} s", image.w, image.h, m.name, started.elapsed().as_secs_f64());
             Ok(())
         }
         Some("sheet") => {

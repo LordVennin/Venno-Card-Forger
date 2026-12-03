@@ -40,6 +40,35 @@ impl<T: Transport> Client<T> {
         }
     }
 
+    /// Make sure a model published as a zip file is unpacked in the cache, under
+    /// `models/<folder>`, and return that folder. Only the files named (by their
+    /// own names, wherever they are in the zip) are kept; the download is not.
+    pub fn zipped_model(&mut self, url: &str, bytes: u64, folder: &str, files: &[&str]) -> Result<PathBuf, Error> {
+        let dir = self.cache.join("models").join(folder);
+        if files.iter().all(|name| dir.join(name).is_file()) {
+            return Ok(dir);
+        }
+        let archive = self.fetch_file(url, "models", &format!("{folder}.zip"), Some(bytes))?;
+        let bad = |e: String| Error::Other(format!("The download of {folder} could not be unpacked: {e}"));
+        let unpacked = (|| -> Result<(), Error> {
+            let mut zip = zip::ZipArchive::new(std::fs::File::open(&archive).map_err(|e| bad(e.to_string()))?).map_err(|e| bad(e.to_string()))?;
+            std::fs::create_dir_all(&dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
+            for name in files {
+                let inside = (0..zip.len()).filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string())).find(|n| n.rsplit('/').next() == Some(*name));
+                let inside = inside.ok_or_else(|| bad(format!("it has no {name} in it")))?;
+                let mut body = Vec::new();
+                zip.by_name(&inside).map_err(|e| bad(e.to_string()))?.read_to_end(&mut body).map_err(|e| bad(e.to_string()))?;
+                std::fs::write(dir.join(name), body).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
+            }
+            Ok(())
+        })();
+        let _ = std::fs::remove_file(&archive);
+        if unpacked.is_err() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        unpacked.map(|_| dir)
+    }
+
     /// Make sure the ONNX Runtime library is in the cache, and return its
     /// path. `file_name` is what the library is called on this system
     /// ("libonnxruntime.so"); `platform` and `machine` pick the build ("manylinux", "x86_64").

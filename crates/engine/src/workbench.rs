@@ -75,6 +75,8 @@ pub struct BuildRequest {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FillInfo {
+    /// The art's image, to make the fill from.
+    pub art_asset: String,
     pub art_position: (f64, f64),
     pub art_scale: f64,
     pub canvas: (u32, u32),
@@ -329,7 +331,7 @@ impl Workbench {
 
     /// Keep a plan under the number reported with it, for when its fill arrives.
     fn remember(&mut self, key: u64, plan: FillPlan) -> FillInfo {
-        let info = FillInfo { art_position: plan.art_position, art_scale: plan.art_scale, canvas: plan.canvas, keep: plan.keep };
+        let info = FillInfo { art_asset: plan.art_asset.clone(), art_position: plan.art_position, art_scale: plan.art_scale, canvas: plan.canvas, keep: plan.keep };
         self.plans.insert(key, plan);
         // Fills take seconds; plans older than a good many moves of the art are not waited for.
         while self.plans.len() > 64 {

@@ -71,7 +71,7 @@ type Exports = {
 };
 
 /** Where the art sits and what of it to trust, in document pixels, for whoever makes the fill. */
-export type FillInfo = { artPosition: [number, number]; artScale: number; canvas: [number, number]; keep: [number, number, number, number] };
+export type FillInfo = { artAsset: string; artPosition: [number, number]; artScale: number; canvas: [number, number]; keep: [number, number, number, number] };
 /** What building a card reports. `build` names it; a fill made for it is given back with that number. `fillKept`: the art has not moved, so the fill already there was kept. */
 export type BuildReport = { build: number; warnings: string[]; fill: FillInfo | null; fillKept: boolean; /** The collector, set and artist lines the card shows, each to edit whole. */ lines: CreditLine[] };
 /** A credit line on the card, by the role of its layer ("card.collector", "card.legal", "card.artist", "card.set"); the artist's brush is written as ✒. */

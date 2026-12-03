@@ -46,12 +46,20 @@ export const native = {
   setSymbol: (set: string, rarity: string, typeLine: string) => invoke<Extras>("set_symbol", { set, rarity, typeLine }),
   sets: () => invoke<SetEntry[]>("sets"),
   fillTiers: () => invoke<TierState[]>("fill_tiers"),
-  fill: (artPath: string, info: FillInfo, tier: string, seed: number, prompt: string) => invoke<FillResult>("fill", { artPath, info, tier, seed, prompt }),
+  /** Fill around the card's art: `art` is the art's file bytes, as the card holds it. */
+  fill: (art: Uint8Array, info: FillInfo, tier: string, seed: number, prompt: string) => invoke<FillResult>("fill", art, { headers: { "x-args": encodeURIComponent(JSON.stringify({ info, tier, seed, prompt })) } }),
   fillImage: (ticket: number) => bytes("fill_image", { ticket }),
   /** Paint over a rectangle (left, top, right, bottom, in the picture's pixels) of a picture from its surroundings. */
   fillSelection: (picture: Uint8Array, hole: [number, number, number, number], tier: string, seed: number, prompt = "") =>
     invoke<PatchResult>("fill_selection", picture, { headers: { "x-args": encodeURIComponent(JSON.stringify({ hole, tier, seed, prompt })) } }),
 
+  /** Which upscaling models are downloaded. */
+  upscaleModels: () => invoke<Record<string, boolean>>("upscale_models"),
+  /** Upscale a picture four times with "fast" or "best" (downloading the model the first time). */
+  upscale: (picture: Uint8Array, model: string) => invoke<{ ticket: number; width: number; height: number; model: string; ms: number }>("upscale", picture, { headers: { "x-model": model } }),
+  cancelUpscale: () => invoke<void>("cancel_upscale"),
+  onUpscaleProgress: (handler: (progress: { phase: "downloading" | "upscaling"; done: number; total: number }) => void): Promise<UnlistenFn> =>
+    listen<{ phase: "downloading" | "upscaling"; done: number; total: number }>("upscale-progress", (event) => handler(event.payload)),
   /** Spot healing: fill a brushed shape of a picture (`mask`, one byte a pixel, `size` across from `at` in the picture's pixels) from around it. */
   healSpot: (picture: Uint8Array, mask: Uint8Array, at: [number, number], size: [number, number], tier: string, seed: number) => {
     const body = new Uint8Array(4 + picture.length + mask.length);

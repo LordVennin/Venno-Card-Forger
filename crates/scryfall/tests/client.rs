@@ -307,6 +307,35 @@ fn the_fill_model_and_onnx_runtime_are_downloaded_once_and_checked() {
 }
 
 #[test]
+fn a_zipped_model_is_downloaded_unpacked_into_its_folder_and_not_fetched_again() {
+    use std::io::Write;
+    let dir = temp("zipped-model");
+    let net = Fake::default();
+    let mut zipped = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, body) in [("m-onnx-float/metadata.json", "{}"), ("m-onnx-float/m_onnx/m.onnx", "the graph"), ("m-onnx-float/m_onnx/m.data", "the weights")] {
+        zipped.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zipped.write_all(body.as_bytes()).unwrap();
+    }
+    let bytes = zipped.finish().unwrap().into_inner();
+    let size = bytes.len() as u64;
+    net.pages.borrow_mut().insert("https://example.test/m.zip".into(), bytes);
+    let mut client = Client::with_transport(net.clone(), &dir);
+    // A download of the wrong size is refused and leaves nothing.
+    assert!(client.zipped_model("https://example.test/m.zip", size + 1, "upscale-fast", &["m.onnx", "m.data"]).is_err());
+    assert!(!dir.join("models/upscale-fast").exists());
+    let folder = client.zipped_model("https://example.test/m.zip", size, "upscale-fast", &["m.onnx", "m.data"]).unwrap();
+    assert_eq!((std::fs::read_to_string(folder.join("m.onnx")).unwrap(), std::fs::read_to_string(folder.join("m.data")).unwrap()), ("the graph".into(), "the weights".into()));
+    // Only the files asked for, and the download itself is not kept.
+    assert!(!folder.join("metadata.json").exists() && !dir.join("models/upscale-fast.zip").exists());
+    // Once unpacked, it is not fetched again, even offline.
+    *net.offline.borrow_mut() = true;
+    assert_eq!(client.zipped_model("https://example.test/m.zip", size, "upscale-fast", &["m.onnx", "m.data"]).unwrap(), folder);
+    // A download without the files asked for says so.
+    *net.offline.borrow_mut() = false;
+    assert!(Client::with_transport(net.clone(), temp("zipped-model-2")).zipped_model("https://example.test/m.zip", size, "upscale-best", &["other.onnx"]).is_err());
+}
+
+#[test]
 fn card_names_are_completed_from_three_letters_and_printings_listed_newest_first() {
     let dir = temp("complete");
     let fake = Fake::default();
