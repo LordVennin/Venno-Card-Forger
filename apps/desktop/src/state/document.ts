@@ -1,0 +1,310 @@
+/**
+ * The document: reading it back from the core, choosing a layer, and the edits made from the
+ * layers panel, the toolbar and the canvas (each goes through the core, so undo covers it).
+ */
+import type { Layer } from "@cardsmith/doc";
+import type { Edit } from "../lib/core";
+import { hasNative, native } from "../lib/native";
+import { artMoved, loadImages } from "./card-panel.svelte";
+import { base, ed, find, live, newId } from "./editor.svelte";
+import { fit, prepareSoon } from "./view";
+
+/** Re-read the document and history from the core. */
+export async function refresh() {
+  if (!ed.core) return;
+  const now = await ed.core.snapshot(ed.active ?? null);
+  ed.doc = now.doc;
+  ed.history = now.state;
+  ed.fonts = now.fonts;
+  if (ed.active && !find(ed.active)) ed.active = undefined;
+  ed.box = ed.active ? now.box : null;
+  prepareSoon();
+}
+
+export function select(id: string | undefined) {
+  ed.active = id;
+  ed.box = null;
+  if (id && ed.core) {
+    void ed.core.layerBox(id).then(
+      (found) => {
+        if (ed.active !== id) return;
+        ed.box = found;
+        if (live.drag && live.drag.id === id && !live.drag.box) live.drag.box = found;
+      },
+      () => {},
+    );
+  }
+}
+
+/** Tell the card panel the art moved, so the fill around it can follow (the panel is only there with the native side). */
+export function artWasMoved(id: string) {
+  if (hasNative && find(id)?.layer.role === "card.art") artMoved();
+}
+
+/** Run something that changes the document, then show the result. */
+export async function run(label: string, action: () => unknown) {
+  const started = performance.now();
+  try {
+    await action();
+  } catch (err) {
+    ed.status = `${label} refused: ${err instanceof Error ? err.message : err}`;
+    return;
+  }
+  ed.status = `${label}: ${(performance.now() - started).toFixed(0)} ms`;
+  await refresh();
+  // A layer just shown may need a picture that has not been loaded yet.
+  if (hasNative) void loadImages();
+}
+
+/** Load the chosen font files into the core. Text that was waiting for them is drawn. */
+export async function loadFonts(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  const loaded: string[] = [];
+  const refused: string[] = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try {
+      loaded.push(...(await ed.core!.addFont(bytes)));
+    } catch {
+      refused.push(file.name);
+    }
+  }
+  await refresh();
+  ed.status = `Loaded ${loaded.length} font${loaded.length === 1 ? "" : "s"}` + (refused.length ? `; not usable: ${refused.join(", ")}` : "");
+}
+
+/** Write the card, drawn at full size, to a PNG file of the user's choosing. */
+export async function exportPng() {
+  const { core, doc } = ed;
+  if (!core || !doc || ed.busy) return;
+  const name = String((doc.card as { name?: string } | undefined)?.name ?? "card").replace(/[\\/:*?"<>|]/g, "") || "card";
+  ed.busy = true;
+  try {
+    const started = performance.now();
+    const path = await native.savePng(`${name}.png`, () => {
+      ed.status = "Drawing the card at full size…";
+      return core.exportPng();
+    });
+    ed.status = path ? `Exported ${doc.width}×${doc.height} to ${path} in ${((performance.now() - started) / 1000).toFixed(1)} s` : "Export cancelled";
+  } catch (err) {
+    ed.status = `The card could not be exported: ${err instanceof Error ? err.message : err}`;
+  } finally {
+    ed.busy = false;
+  }
+}
+
+/** The card panel changed the document: show what was redrawn. */
+export function cardChanged() {
+  return refresh();
+}
+
+/** The card panel opened a template. */
+export async function cardOpened() {
+  ed.active = undefined;
+  await refresh();
+  fit();
+}
+
+// ---- layers --------------------------------------------------------------------------
+
+export const toggle = (layer: Layer) =>
+  run(layer.visible ? "Hide" : "Show", () => ed.core!.execute({ type: "setLayerProps", id: layer.id, props: { visible: !layer.visible } }, `${layer.visible ? "Hide" : "Show"} ${layer.name}`));
+
+export function newPaintLayer() {
+  run("New paint layer", async () => (ed.active = await ed.core!.addPaintLayer("Paint")));
+}
+
+/** Put a new layer just above the selected one, or on top. */
+function addLayer(layer: Record<string, unknown>, label: string, extra: Edit[] = []) {
+  const above = ed.active ? find(ed.active) : null;
+  const edit: Edit = { type: "addLayer", parent: above?.parent ?? ed.doc!.root.id, layer, ...(above ? { index: above.index + 1 } : {}) };
+  // Selected once it exists and the list has been read again.
+  return run(label, () => ed.core!.execute(extra.length ? { type: "batch", edits: [...extra, edit] } : edit, label)).then(() => select(layer.id as string));
+}
+
+export function newText() {
+  const { core, doc, fonts } = ed;
+  if (!core || !doc) return;
+  if (!fonts.length) {
+    ed.status = "Load fonts first (Fonts… in the card panel or the toolbar): a text layer needs one.";
+    return;
+  }
+  const id = newId("text");
+  const size = Math.round(doc.height / 22);
+  addLayer(
+    { ...base(id, "Text"), kind: "text", box: { x: doc.width * 0.15, y: doc.height * 0.45, w: doc.width * 0.7, h: size * 1.6 }, content: { runs: [{ text: "Text" }] }, style: { font: fonts.find((f) => /beleren|plantin/i.test(f)) ?? fonts[0], size, color: [0, 0, 0, 1], align: "center" }, fit: "none" },
+    "New text layer",
+  ).then(() => editText(id));
+  ed.tool = "move";
+}
+
+export function newShape() {
+  const { doc } = ed;
+  if (!doc) return;
+  const [w, h] = [doc.width * 0.3, doc.height * 0.12];
+  const [x, y] = [(doc.width - w) / 2, (doc.height - h) / 2];
+  addLayer({ ...base(newId("shape"), "Rectangle"), kind: "shape", path: { d: `M${x} ${y}L${x + w} ${y}L${x + w} ${y + h}L${x} ${y + h}Z` }, fill: { type: "solid", color: [0.5, 0.5, 0.5, 1] } }, "New rectangle");
+  ed.tool = "move";
+}
+
+export async function newImage(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  const { core, doc } = ed;
+  if (!file || !core || !doc) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const picture = await createImageBitmap(file);
+    const id = newId("image");
+    // At its own size unless it is bigger than the card, in the middle.
+    const scale = Math.min(1, doc.width / picture.width, doc.height / picture.height);
+    await core.addAsset(id, bytes, false);
+    await addLayer(
+      { ...base(id, file.name.replace(/\.[^.]+$/, "")), kind: "pixel", asset: id, transform: [scale, 0, Math.round((doc.width - picture.width * scale) / 2), 0, scale, Math.round((doc.height - picture.height * scale) / 2)] },
+      "New image layer",
+      [{ type: "setAsset", id, asset: { kind: "image", path: `assets/${id}.png`, width: picture.width, height: picture.height } }],
+    );
+    ed.tool = "move";
+  } catch (err) {
+    ed.status = `That picture could not be added: ${err instanceof Error ? err.message : err}`;
+  }
+}
+
+/** Go back or forward through history to a step: `steps` undos if negative, redos if positive. */
+export function travel(steps: number) {
+  run(steps < 0 ? "Undo" : "Redo", async () => {
+    for (let i = 0; i < Math.abs(steps); i++) await (steps < 0 ? ed.core!.undo() : ed.core!.redo());
+  });
+}
+
+/** Move the selected layer one place up or down among the layers of its group. */
+export function step(by: 1 | -1) {
+  const found = ed.active ? find(ed.active) : null;
+  if (!found) return;
+  const doc = ed.doc!;
+  const siblings = found.parent === doc.root.id ? doc.root.children.length : ((find(found.parent)?.layer as Layer & { kind: "group" }).children.length ?? 0);
+  const index = found.index + by;
+  if (index < 0 || index >= siblings) {
+    ed.status = by > 0 ? "It is already the top layer of its group." : "It is already the bottom layer of its group.";
+    return;
+  }
+  run("Reorder", () => ed.core!.execute({ type: "moveLayer", id: found.layer.id, parent: found.parent, index }, `Move ${found.layer.name} ${by > 0 ? "up" : "down"}`));
+}
+
+/** Put a layer above or below another in that one's group, or into a group at its top. */
+export function moveLayer(id: string, to: string, where: "above" | "below" | "inside") {
+  const [from, target] = [find(id), find(to)];
+  if (!from || !target) return;
+  // A group cannot go inside itself.
+  if (from.layer.kind === "group" && (target.layer.id === id || find(target.layer.id, from.layer as Layer & { kind: "group" }))) {
+    ed.status = "A group cannot be moved into itself.";
+    return;
+  }
+  let parent = target.parent;
+  let index: number;
+  if (where === "inside" && target.layer.kind === "group") {
+    parent = target.layer.id;
+    index = target.layer.children.length - (from.parent === parent ? 1 : 0);
+  } else {
+    // The list shows the top layer first, so "above" in the list is a higher place in the group.
+    // Places are counted after the layer has left its old one.
+    const shift = from.parent === parent && from.index < target.index ? 1 : 0;
+    index = target.index - shift + (where === "above" ? 1 : 0);
+  }
+  run("Reorder", () => ed.core!.execute({ type: "moveLayer", id, parent, index }, `Reorder ${from.layer.name}`));
+  select(id);
+}
+
+export function duplicateSelected() {
+  if (!ed.active) return;
+  const id = ed.active;
+  run("Duplicate", async () => {
+    const copy = await ed.core!.duplicate(id);
+    ed.active = copy;
+  });
+}
+
+export function removeSelected() {
+  const found = ed.active ? find(ed.active) : null;
+  if (!found) return;
+  run("Delete layer", () => ed.core!.execute({ type: "removeLayer", id: found.layer.id }, `Delete ${found.layer.name}`));
+}
+
+/** Change a property of the selected layer. */
+export function setProp(props: Record<string, unknown>, label: string) {
+  if (!ed.active) return;
+  const id = ed.active;
+  run(label, () => ed.core!.execute({ type: "setLayerProps", id, props }, label));
+}
+
+/** Switch one of the selected layer's effects on or off, or change one of its numbers. */
+export function setEffect(index: number, change: Record<string, unknown>) {
+  const selected = ed.selected;
+  if (!selected?.effects) return;
+  const effects = selected.effects.map((effect, i) => (i === index ? { ...effect, ...change } : effect));
+  setProp({ effects }, "Layer effect");
+}
+export const EFFECT_NAMES: Record<string, string> = { colorOverlay: "Color overlay", gradientOverlay: "Gradient overlay", stroke: "Stroke", dropShadow: "Drop shadow", innerShadow: "Inner shadow", outerGlow: "Outer glow", bevel: "Bevel" };
+
+/** Open or close a group's row; with `all`, every group inside it too. */
+export function fold(group: Layer, all = false) {
+  const next = new Set(ed.expanded);
+  const opening = !next.has(group.id);
+  const each = (layer: Layer) => {
+    if (layer.kind !== "group") return;
+    if (opening) next.add(layer.id);
+    else next.delete(layer.id);
+    if (all) layer.children.forEach(each);
+  };
+  each(group);
+  ed.expanded = next;
+}
+
+/** The ids of the groups a layer is inside, outermost first. */
+export function groupsAround(id: string): string[] {
+  const path: string[] = [];
+  const walk = (children: Layer[]): boolean => {
+    for (const layer of children) {
+      if (layer.id === id) return true;
+      if (layer.kind === "group") {
+        path.push(layer.id);
+        if (walk(layer.children)) return true;
+        path.pop();
+      }
+    }
+    return false;
+  };
+  return ed.doc && walk(ed.doc.root.children) ? path : [];
+}
+
+// ---- text on the canvas ---------------------------------------------------------------
+
+const CARD_FIELDS: Record<string, string> = { "card.name": "name", "card.mana": "mana_cost", "card.type": "type_line", "card.rules": "oracle_text", "card.pt": "pt", "card.collector": "line:card.collector", "card.legal": "line:card.legal", "card.artist": "line:card.artist", "card.set": "line:card.set" };
+
+/** Start typing into a text layer: a card's own text in the card panel, any other where it sits. */
+export async function editText(id: string) {
+  const layer = find(id)?.layer;
+  if (!layer || layer.kind !== "text" || !ed.core) return;
+  select(id);
+  const field = layer.role ? CARD_FIELDS[layer.role] : undefined;
+  if (field && ed.doc?.card) {
+    ed.focusField = field;
+    return;
+  }
+  const b = (await ed.core.layerBox(id)) ?? { x: layer.box.x, y: layer.box.y, width: layer.box.w, height: layer.box.h };
+  ed.typing = { id, text: layer.content.runs.map((r) => r.text).join(""), box: { x: Math.min(b.x, layer.box.x), y: Math.min(b.y, layer.box.y), width: Math.max(b.width, layer.box.w), height: Math.max(b.height, layer.box.h) }, size: layer.style.size };
+}
+
+export function commitText(keep: boolean) {
+  const done = ed.typing;
+  ed.typing = null;
+  const layer = done && find(done.id)?.layer;
+  if (!keep || !done || !layer || layer.kind !== "text") return;
+  if (done.text === layer.content.runs.map((r) => r.text).join("")) return;
+  // The new words take the look of the first run; each line is a paragraph.
+  const { text: _, ...look } = layer.content.runs[0] ?? { text: "" };
+  run("Edit text", () => ed.core!.execute({ type: "setLayerProps", id: done.id, props: { content: { runs: [{ ...look, text: done.text }] } } }, `Edit ${layer.name}`));
+}

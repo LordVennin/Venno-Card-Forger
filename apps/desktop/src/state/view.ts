@@ -1,0 +1,164 @@
+/**
+ * The canvas and the view: starting the core, taking the frames it hands over, drawing them at
+ * the view's zoom and place, and keeping the core told what is on screen.
+ */
+import type { Rect } from "../lib/core";
+import { startCore, type FramePart } from "../lib/remote";
+import { dpr, ed, live } from "./editor.svelte";
+
+/** Start the core. Any answer means it is up; nothing is open until a template or a card is. */
+export function startEditor() {
+  const started = startCore(takeFrame, onDisplay);
+  started
+    .sampleNames()
+    .then(() => {
+      ed.core = started;
+    })
+    .catch((err) => (ed.status = `The core failed to load: ${err.message ?? err}`));
+}
+
+// The core hands over its frame (the real one, or a smaller copy when zoomed out) and says
+// which part changed. That part is copied into a canvas of the frame's own size, kept off
+// screen, and the canvas on screen draws that one scaled and moved. Panning and zooming
+// are then a redraw of the canvas: the core does nothing.
+// One canvas for each size of frame the core has handed over (the real one and its smaller
+// copies): going back to one, the core sends only what changed in it since.
+const backings = new Map<number, HTMLCanvasElement>();
+let backing: HTMLCanvasElement | undefined;
+let per = 1;
+let painting_due = 0;
+
+/** Take in a part of the picture the core changed, and show it. */
+function takeFrame(part: FramePart) {
+  let canvasFor = backings.get(part.per);
+  if (!canvasFor) backings.set(part.per, (canvasFor = document.createElement("canvas")));
+  if (canvasFor.width !== part.width || canvasFor.height !== part.height) {
+    canvasFor.width = part.width;
+    canvasFor.height = part.height;
+  }
+  canvasFor.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(part.pixels), part.at.width, part.at.height), part.at.x, part.at.y);
+  painting_due ||= requestAnimationFrame(paint);
+}
+
+/**
+ * The core says which of its frames is on display after every call. It can change with
+ * nothing to send: zooming back out to a copy this window already has. The frame shown
+ * here has to follow, or the screen keeps drawing the zoomed-in frame, which is only
+ * filled in where it has been looked at.
+ */
+function onDisplay(shown: number) {
+  const canvasFor = backings.get(shown);
+  if (!canvasFor || (backing === canvasFor && per === shown)) return;
+  backing = canvasFor;
+  per = shown;
+  painting_due ||= requestAnimationFrame(paint);
+}
+
+/** Draw the frame onto the screen at the view's zoom and place. */
+function paint() {
+  painting_due = 0;
+  const { canvas, view } = ed;
+  if (!canvas || !backing || !backing.width) return;
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // One pixel of the frame is `per` document pixels, and a document pixel is `view.scale` screen pixels.
+  const zoom = view.scale * per;
+  // Smoothed when the frame is shrunk or only a little enlarged; crisp pixels when zoomed well in.
+  ctx.imageSmoothingEnabled = zoom < 3;
+  ctx.imageSmoothingQuality = "high";
+  ctx.setTransform(zoom, 0, 0, zoom, -view.x * view.scale, -view.y * view.scale);
+  ctx.drawImage(backing, 0, 0);
+}
+
+/** Tell the core what is on screen (so it knows what to draw, and at what size) and show it. */
+export function applyView() {
+  const { core, canvas, stage } = ed;
+  if (!core || !canvas || !stage) return;
+  const width = Math.max(1, Math.round(stage.clientWidth * dpr()));
+  const height = Math.max(1, Math.round(stage.clientHeight * dpr()));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  // Not waited for: what it changes arrives as a frame, and the picture already here is redrawn at once.
+  void core.setView({ ...ed.view, width, height });
+  painting_due ||= requestAnimationFrame(paint);
+  warmSoon();
+  prepareSoon();
+}
+
+/** After a drag that ended zoomed in: bring the real pixels in a slice a frame, so letting go does not stall. */
+export async function refine() {
+  if (!ed.core) return;
+  const done = await ed.core.refine(160_000);
+  if (!done) requestAnimationFrame(refine);
+}
+
+// With the brush or eraser in hand and a layer selected, what a stroke on it will need is made
+// ready a little at a time while nothing else is going on, so the first touch of each area does not pause.
+let preparing = 0;
+export function prepareSoon() {
+  const turn = ++preparing;
+  if (ed.tool !== "paint" || !ed.active || !ed.core) return;
+  const id = ed.active;
+  setTimeout(async () => {
+    while (turn === preparing && !live.painting && !live.drag && !ed.busy && ed.core && ed.tool === "paint" && ed.active === id) {
+      if (await ed.core.prepareStroke(id, 2).catch(() => true)) break;
+    }
+  }, 250);
+}
+
+// When nothing has happened for a moment, the smaller copy a drag would use is made ready.
+let warming: ReturnType<typeof setTimeout> | undefined;
+function warmSoon() {
+  clearTimeout(warming);
+  warming = setTimeout(() => !ed.busy && !live.drag && !live.painting && void ed.core?.warm(), 700);
+}
+
+// Panning and zooming arrive faster than the screen redraws: the view is set once a frame.
+let view_due = 0;
+export function viewChanged() {
+  view_due ||= requestAnimationFrame(() => {
+    view_due = 0;
+    applyView();
+  });
+}
+
+export function fit() {
+  const { doc, stage } = ed;
+  if (!doc || !stage) return;
+  const [w, h] = [stage.clientWidth * dpr(), stage.clientHeight * dpr()];
+  const scale = Math.min(w / doc.width, h / doc.height) * 0.94;
+  ed.view = { scale, x: -(w / scale - doc.width) / 2, y: -(h / scale - doc.height) / 2 };
+  applyView();
+}
+
+/** Zoom by a factor about the middle of the canvas (the zoom buttons and keys). */
+export function zoomBy(factor: number) {
+  const { stage, view } = ed;
+  if (!stage || !ed.core) return;
+  const [cx, cy] = [(stage.clientWidth * dpr()) / 2, (stage.clientHeight * dpr()) / 2];
+  const [x, y] = [view.x + cx / view.scale, view.y + cy / view.scale];
+  const scale = Math.min(16, Math.max(0.02, view.scale * factor));
+  ed.view = { scale, x: x - cx / scale, y: y - cy / scale };
+  viewChanged();
+}
+
+/** One document pixel to one pixel of the screen, about the middle of the canvas. */
+export const actualSize = () => zoomBy(1 / ed.view.scale);
+
+/** A pointer or wheel event on the canvas, in document pixels. */
+export const toDoc = (e: PointerEvent | WheelEvent | MouseEvent) => ({ x: ed.view.x + (e.offsetX * dpr()) / ed.view.scale, y: ed.view.y + (e.offsetY * dpr()) / ed.view.scale });
+
+/** A pointer event on something over the canvas, with its place measured from the stage like the canvas's own. */
+export function stagePoint(e: PointerEvent): PointerEvent {
+  const r = ed.stage!.getBoundingClientRect();
+  return { offsetX: e.clientX - r.left, offsetY: e.clientY - r.top, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey } as PointerEvent;
+}
+
+/** A document box as a place on screen, in CSS pixels. */
+export const onScreen = (b: Rect) => ({ left: ((b.x - ed.view.x) * ed.view.scale) / dpr(), top: ((b.y - ed.view.y) * ed.view.scale) / dpr(), width: (b.width * ed.view.scale) / dpr(), height: (b.height * ed.view.scale) / dpr() });
+
+/** A document point as a place on screen, in CSS pixels, for drawing paths over the canvas. */
+export const pointOnScreen = (p: { x: number; y: number }) => `${((p.x - ed.view.x) * ed.view.scale) / dpr()},${((p.y - ed.view.y) * ed.view.scale) / dpr()}`;

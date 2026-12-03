@@ -30,21 +30,25 @@ how they are laid out and reached.
 
 Everything in `apps/desktop/src`:
 
-| File | Lines | What it is |
-|---|---|---|
-| `App.svelte` | ~2,000 | Nearly everything: the toolbar, every tool's options and pointer handling, the canvas and its overlays (move handles, selection, brush cursor, heal path), on-canvas text editing, the layers list (folding groups, dragging rows, right-click menu), the selected layer's properties, history, keyboard shortcuts |
-| `CardPanel.svelte` | ~940 | The left panel: file, templates (import, download, settings), template choice, card search and form, credit lines, art, fill |
-| `ColorPicker.svelte` | ~210 | The app's colour picker |
-| `TemplateDownloads.svelte` | ~170 | The template download dialog |
-| `lib/*.ts` | | Bridges to the core and the native side, and helpers. Use them; don't change what they export without asking (see below) |
+| Where | What it is |
+|---|---|
+| `App.svelte` | Lays out the pieces, and listens for keys on the window |
+| `state/` | Shared state and what is done with it: `editor.svelte.ts` (`ed`), `document.ts`, `view.ts`, `input.ts`, `keys.ts`, `selecting.ts`, `pictures.ts`, `demo.ts`; the card panel's `card.svelte.ts` (`card`) and `card-panel.svelte.ts` |
+| `toolbar/` | The top bar (`Toolbar`, with `MenuBar`: File, Edit, Select, Templates, View), the tool column (`ToolRail`), the options bar (`OptionsBar`) with one component for each tool's options, and the selection's actions (`SelectionActions`) |
+| `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state, the zoom control |
+| `layers/` | The layers panel: blend and opacity, the list (folding groups, dragging rows), New ▾ / Duplicate / Delete, the Properties / History / Timings tabs under it, the folder tab that hides it (and L), the right-click menu |
+| `card/` | The card panel: the Template, Card, Set & credits and Art & fill sections, which fold; the Settings dialog and the template download dialog |
+| `ui/` | The shared look: `theme.css` (every colour and size by name, the bevel, the accent the colour theme sets), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Tabs`, `Section`, `Icon`, `ColorPicker` |
+| `StatusBar.svelte` | The status bar |
+| `lib/*.ts` | Bridges to the core and the native side, and helpers. Use them; don't change what they export without asking (see below) |
 
 The TypeScript bridges (`lib/core.ts`, `lib/remote.ts`, `lib/native.ts`) mirror the
 WebAssembly core and the Tauri commands. You may add small interface-only helpers to
 `lib/`, but don't change a bridge method's signature, since the other side matches it.
 
-## First task: split the two big files, changing nothing
+## First task: split the two big files, changing nothing (done 2026-12-03)
 
-`App.svelte` is too big to work in safely. Before any redesign, split it (and
+`App.svelte` was too big to work in safely. Before any redesign, split it (and
 `CardPanel.svelte`) into components, with **no change** to how anything looks or
 behaves. Suggested pieces, but use your judgement:
 
@@ -129,13 +133,16 @@ Each of these was asked for and decided with the owner (see the Decisions log):
     double-click and the demo's `focus` use them.
   - `li[data-layer]` and `data-kind` on layer rows, and `.twisty` on group rows.
   - `.outline .handle` for the move handles (the `dragCheck` demo uses the fourth).
-  - `.upscale button`.
-  - Toolbar buttons are found by their titles in some checks, e.g.
-    `header button[title^=Smudge]` and `header button[title^=Mixer]`. If the toolbar
-    moves, update the selectors in this brief and in `CLAUDE.md` with it.
-  - The demo hook in `CardPanel.svelte` (`demo()`) and the `demo…` props it calls in
-    `App.svelte`. It is how anyone checks the window without a display. Keep every key
-    working: `template`, `card`, `art`, `tier`, `symbols`, `export`, `save`,
+  - `.upscale button` (in the Properties tab under the layers; open it first if another tab is open: `[role=tab]` with the text Properties).
+  - Tool buttons are in the tool column and are found by their titles in some checks,
+    e.g. `.rail button[title^=Smudge]` and `.rail button[title^=Mixer]` (they show icons,
+    not words). The select tool's ways are `.modes button` (Rectangle, Lasso, Magic wand);
+    the selection's actions are in `.options` (Fill… and Feather… open pop-ups, and the
+    group folds into `Selection ▾` when the row is full). If these move, update the
+    selectors in this brief and in `CLAUDE.md` with them.
+  - The demo hook (`demo()` in `state/card-panel.svelte.ts`) and the editor's side of it
+    in `state/demo.ts`. It is how anyone checks the window without a display. Keep every key
+    working: `template`, `card`, `art`, `tier`, `export`, `save`,
     `fillSelection`, `reorder`, `open`, `rename`, `import`, `download`, `settings`,
     `dragCheck`, `focus`, `click`, `heal`, `select`. They are described in `CLAUDE.md`.
 
@@ -154,7 +161,7 @@ at the local fixtures and drive it with `VITE_CARDSMITH_DEMO`, for example:
 ```
 R=$PWD CARDSMITH_TEMPLATES=$R/fixtures/local/imported CARDSMITH_FONTS=$R/fixtures/local/fonts \
   CARDSMITH_CACHE=$R/fixtures/local/cache \
-  VITE_CARDSMITH_DEMO='{"template":"normal","card":"Llanowar Elves","tier":"none","click":["header button[title^=Mixer]"]}' \
+  VITE_CARDSMITH_DEMO='{"template":"normal","card":"Llanowar Elves","tier":"none","click":[".rail button[title^=Mixer]"]}' \
   tools/app-check.sh out/app-check 3 40
 ```
 

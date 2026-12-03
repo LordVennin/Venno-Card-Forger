@@ -1,0 +1,136 @@
+/**
+ * For the app's own check (the demo hook in `card.ts`, driven by VITE_CARDSMITH_DEMO): the
+ * editor's side of it, done with made-up pointer events where a person would use the mouse.
+ */
+import type { Layer } from "@cardsmith/doc";
+import { tick } from "svelte";
+import { select } from "./document";
+import { panels } from "./panels.svelte";
+import { ed, live } from "./editor.svelte";
+import { dragging } from "./input";
+import { fillSelected, heal } from "./pictures";
+import { copySelection, eraseSelection, featherSelection, invertSelection, wandAt } from "./selecting";
+
+/** The card's art layer, wherever it is in the tree. */
+function art(): Layer | undefined {
+  const walk = (list: Layer[]): Layer | undefined => {
+    for (const l of list) {
+      if (l.role === "card.art") return l;
+      if (l.kind === "group") {
+        const inner = walk(l.children);
+        if (inner) return inner;
+      }
+    }
+  };
+  return walk(ed.doc!.root.children);
+}
+
+/** Select the art, mark out this rectangle and fill it. */
+export async function demoFill([x, y, width, height]: [number, number, number, number]) {
+  select(ed.layers.find((l) => l.layer.role === "card.art")?.layer.id);
+  ed.sel = { x, y, w: width, h: height, mask: new Uint8Array(width * height).fill(255) };
+  ed.fillTier = "patchmatch";
+  await fillSelected();
+}
+
+/** The magic wand on the art at a point (fractions of the art), then the selection's actions in turn. */
+export async function demoSelect(point: [number, number], actions: string[]) {
+  const layer = art();
+  if (!layer || layer.kind !== "art" || !layer.asset) return;
+  select(layer.id);
+  ed.tool = "select";
+  ed.selectMode = "wand";
+  const [a, , tx, , , ty] = layer.transform;
+  const asset = ed.doc!.assets[layer.asset]!;
+  await wandAt({ x: tx + point[0] * (asset.width ?? 1) * a, y: ty + point[1] * (asset.height ?? 1) * a }, "replace");
+  for (const action of actions) {
+    if (action === "feather") featherSelection();
+    else if (action === "invert") invertSelection();
+    else if (action === "copy") await copySelection();
+    else if (action === "erase-outside") eraseSelection(true);
+    else if (action === "hide-art") await ed.core!.execute({ type: "setLayerProps", id: layer.id, props: { visible: false } }, "Hide the art");
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+/** The art selected, a path brushed over it with the healing brush, as a hand would. */
+export async function demoHeal(path: [number, number][], brush: number) {
+  const layer = ed.layers.find((l) => l.layer.role === "card.art")?.layer ?? art();
+  if (!layer || layer.kind !== "art" || !layer.asset) return;
+  select(layer.id);
+  ed.tool = "heal";
+  ed.size = brush;
+  const [a, , tx, , , ty] = layer.transform;
+  const asset = ed.doc!.assets[layer.asset]!;
+  await heal(path.map(([u, v]) => ({ x: tx + u * (asset.width ?? 1) * a, y: ty + v * (asset.height ?? 1) * a })));
+}
+
+/** Select the art, move it by dragging on the canvas, then make it smaller by its bottom-right handle; time both as the window sees them. */
+export async function demoDrag(): Promise<string> {
+  const layer = art()!;
+  // After the build and its fill, with the art's outline known.
+  for (let i = 0; i < 600 && ed.busy; i++) await new Promise((r) => setTimeout(r, 100));
+  select(layer.id);
+  for (let i = 0; i < 100 && !ed.box; i++) await new Promise((r) => setTimeout(r, 100));
+  const frames = (n: number) =>
+    new Promise((r) => {
+      let k = 0;
+      const tick = () => (++k >= n ? r(null) : requestAnimationFrame(tick));
+      requestAnimationFrame(tick);
+    });
+  const report = async (what: string, target: () => Element, from: { x: number; y: number }, to: { x: number; y: number }) => {
+    live.dragTimes = [];
+    const at = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 7, pointerType: "mouse" });
+    const started = performance.now();
+    target().dispatchEvent(new PointerEvent("pointerdown", at(from.x, from.y)));
+    for (let i = 1; i <= 30; i++) {
+      target().dispatchEvent(new PointerEvent("pointermove", at(from.x + ((to.x - from.x) * i) / 30, from.y + ((to.y - from.y) * i) / 30)));
+      await frames(1);
+    }
+    const moving = performance.now() - started;
+    target().dispatchEvent(new PointerEvent("pointerup", at(to.x, to.y)));
+    const ending = performance.now();
+    while (dragging()) await frames(1);
+    await frames(30); // so "settled" includes this wait of about half a second
+    const sorted = [...live.dragTimes].sort((a, b) => a - b);
+    return `${what}: 30 moves over ${moving.toFixed(0)} ms, ${live.dragTimes.length} core steps, median ${sorted[Math.floor(sorted.length / 2)]?.toFixed(0)} ms, worst ${sorted[sorted.length - 1]?.toFixed(0)} ms; release to settled ${(performance.now() - ending).toFixed(0)} ms`;
+  };
+  const canvas = ed.canvas!;
+  const c = canvas.getBoundingClientRect();
+  const middle = { x: c.left + c.width / 2, y: c.top + c.height * 0.35 };
+  const moved = await report("move", () => canvas, middle, { x: middle.x + 40, y: middle.y + 30 });
+  await new Promise((r) => setTimeout(r, 500));
+  const handle = () => document.querySelectorAll(".outline .handle")[3]!;
+  const h = handle().getBoundingClientRect();
+  const corner = { x: h.left + h.width / 2, y: h.top + h.height / 2 };
+  const scaled = await report("resize", handle, corner, { x: corner.x - 120, y: corner.y - 90 });
+  return `${moved} | ${scaled}`;
+}
+
+/** Drag the fourth row up onto the top half of the first, then the first row down below the third. */
+export async function demoReorder(): Promise<string> {
+  // The rows are dragged in the layers panel, so it is opened if it was hidden.
+  if (!panels.layersOpen) {
+    panels.toggleLayers();
+    await tick();
+  }
+  const rows = () => [...document.querySelectorAll<HTMLElement>("aside ul li[data-layer]")];
+  const names = () =>
+    rows()
+      .slice(0, 5)
+      .map((r) => r.querySelector(".name")!.textContent!.trim().split(/\s+/)[0])
+      .join(", ");
+  const dragRow = async (from: number, to: number, fraction: number) => {
+    const [a, b] = [rows()[from]!.getBoundingClientRect(), rows()[to]!.getBoundingClientRect()];
+    const at = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 1 });
+    rows()[from]!.dispatchEvent(new PointerEvent("pointerdown", at(a.left + 60, a.top + a.height / 2)));
+    for (let i = 1; i <= 5; i++) window.dispatchEvent(new PointerEvent("pointermove", at(a.left + 60, a.top + ((b.top + b.height * fraction - a.top) * i) / 5)));
+    window.dispatchEvent(new PointerEvent("pointerup", at(b.left + 60, b.top + b.height * fraction)));
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  const before = names();
+  await dragRow(3, 0, 0.25);
+  const up = names();
+  await dragRow(0, 2, 0.75);
+  return `rows: ${before} | 4th dragged up to the top: ${up} | then the top one dragged down: ${names()}`;
+}

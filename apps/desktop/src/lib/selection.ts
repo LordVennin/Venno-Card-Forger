@@ -6,7 +6,7 @@
  */
 import type { Selection } from "./core";
 
-/** How a new selection joins the one there is: Shift adds, Alt takes away. */
+/** How a new selection joins the one there is: Shift adds, Ctrl (or Alt) takes away. */
 export type Combine = "replace" | "add" | "subtract";
 
 /** How much of a document pixel is selected. */

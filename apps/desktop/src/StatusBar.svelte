@@ -1,0 +1,40 @@
+<script lang="ts">
+  import { ed } from "./state/editor.svelte";
+
+  // The keys and clicks that matter for the tool in hand, then those that work with any tool.
+  const HINTS = {
+    move: "Click picks a layer · drag moves it · Ctrl-drag takes what is under the pointer · arrows nudge · double-click text to edit",
+    select: "Shift adds · Ctrl takes away · Ctrl+D lets go · Delete erases inside",
+    brush: "[ and ] change the size · paints on a layer of its own",
+    mixer: "Ctrl+click loads the brush from the card · [ and ] change the size",
+    smudge: "[ and ] change the size · smudges on a layer of its own",
+    eraser: "[ and ] change the size · Restore brings back what was erased",
+    magic: "Click a color on the selected layer to erase it",
+    heal: "Brush over a mark on the selected picture · [ and ] change the size",
+    pick: "Click the card to take its color",
+  } as const;
+</script>
+
+<!-- What just happened, warnings from the core, and hints for the tool in hand. (Timings are in their tab under the layers.) -->
+<footer>
+  <span>{ed.status}</span>
+  {#each ed.history.warnings as warning}<span class="warning">{warning}</span>{/each}
+  <span class="hint">{HINTS[ed.hand]} · wheel zooms · Space-drag pans · Ctrl+Z undoes</span>
+</footer>
+
+<style>
+  footer {
+    grid-area: footer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--text-dim);
+    background: var(--grad-bar);
+    border-top: 1px solid var(--edge);
+    box-shadow: inset 0 1px 0 var(--hi);
+    font-variant-numeric: tabular-nums;
+  }
+  .hint { margin-left: auto; color: var(--text-faint); }
+</style>

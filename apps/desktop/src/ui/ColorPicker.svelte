@@ -57,6 +57,7 @@
     onpick,
     disabled = false,
     title = "Color",
+    beside = false,
   }: {
     /** "#rrggbb". */
     value: string;
@@ -68,6 +69,8 @@
     onpick?: () => void;
     disabled?: boolean;
     title?: string;
+    /** Open beside the swatch (to its right) rather than below it: for a swatch at the bottom of a column. */
+    beside?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -91,8 +94,10 @@
   function toggle() {
     if (open) return close();
     const r = swatch!.getBoundingClientRect();
-    // Below the swatch, kept inside the window.
-    at = { left: Math.max(8, Math.min(r.left, window.innerWidth - 248)), top: Math.min(r.bottom + 6, window.innerHeight - 330) };
+    // Below the swatch (or beside it), kept inside the window.
+    at = beside
+      ? { left: Math.min(r.right + 8, window.innerWidth - 248), top: Math.max(8, Math.min(r.bottom - 300, window.innerHeight - 330)) }
+      : { left: Math.max(8, Math.min(r.left, window.innerWidth - 248)), top: Math.min(r.bottom + 6, window.innerHeight - 330) };
     hsv = parseHex(value) ? toHsv(value.toLowerCase()) : hsv;
     open = true;
   }
@@ -152,7 +157,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={(e) => open && e.key === "Escape" && (e.stopPropagation(), close())} />
+<svelte:window onpointerdown={outside} onkeydowncapture={(e) => open && e.key === "Escape" && (e.preventDefault(), close())} />
 
 <button class="swatch" bind:this={swatch} style:background={disabled ? "transparent" : value} {disabled} {title} aria-label={title} onclick={toggle}></button>
 
@@ -195,18 +200,18 @@
 {/if}
 
 <style>
-  .swatch { width: 34px; height: 24px; padding: 0; border: 1px solid #6b6f78; border-radius: 4px; cursor: pointer; vertical-align: middle; }
-  .swatch:disabled { cursor: default; background-image: linear-gradient(135deg, transparent 45%, #6b6f78 45%, #6b6f78 55%, transparent 55%) !important; }
-  .popover { position: fixed; z-index: 60; width: 232px; padding: 10px; background: #2b2d31; border: 1px solid #50545c; border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 8px; color: #dbdee1; }
-  .sv { position: relative; height: 150px; border-radius: 4px; cursor: crosshair; touch-action: none; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
+  .swatch, .swatch:hover:not(:disabled) { width: 34px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: pointer; vertical-align: middle; background-image: none; }
+  .swatch:disabled { cursor: default; background-image: linear-gradient(135deg, transparent 45%, var(--border-strong) 45%, var(--border-strong) 55%, transparent 55%) !important; }
+  .popover { position: fixed; z-index: 60; width: 232px; padding: 10px; background: var(--bg-bar); border: 1px solid var(--edge); border-radius: var(--radius-lg); box-shadow: var(--bevel-out), var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; color: var(--text-strong); }
+  .sv { position: relative; height: 150px; border-radius: var(--radius); cursor: crosshair; touch-action: none; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
   .marker { position: absolute; width: 12px; height: 12px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
   .hue { position: relative; height: 14px; border-radius: 7px; cursor: ew-resize; touch-action: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
   .bar { position: absolute; top: -2px; width: 6px; height: 18px; margin-left: -3px; border: 2px solid #fff; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
   .row { display: flex; gap: 8px; align-items: center; }
-  .now { width: 28px; height: 28px; border-radius: 4px; border: 1px solid #6b6f78; flex: none; }
-  label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #9a9ca3; }
+  .now { width: 28px; height: 28px; border-radius: var(--radius); border: 1px solid var(--border-strong); flex: none; }
+  label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-dim); }
   .hex { width: 76px; font-family: monospace; }
   .pick { margin-left: auto; }
   .recent { display: flex; flex-wrap: wrap; gap: 4px; }
-  .chip { width: 18px; height: 18px; padding: 0; border: 1px solid #6b6f78; border-radius: 3px; cursor: pointer; }
+  .chip, .chip:hover:not(:disabled) { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); cursor: pointer; background-image: none; }
 </style>

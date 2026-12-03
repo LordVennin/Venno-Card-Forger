@@ -1,0 +1,76 @@
+/*
+ * The app's colours, sizes and font, by name. Every component takes its look from these. The
+ * look is dark graphite with bevelled edges (light from the top left) and one accent colour,
+ * which the colour theme sets (Settings › Colour theme; `<html data-theme="…">`).
+ */
+:root {
+  /* Surfaces, darkest to lightest */
+  --bg-app: #15161a; /* the window, and sunken wells (the layer list, the symbol palette) */
+  --bg-panel: #1c1e23; /* the side panels */
+  --bg-bar: #23262c; /* bars, section heads, menus and dialogs */
+  --bg-control: #30343c; /* a control's face, where a flat colour is wanted */
+  --bg-field: #111216; /* text boxes and dropdowns, sunk into the panel */
+
+  /* Lines */
+  --border: #0b0c0f; /* the hard edge around controls */
+  --border-strong: #4a4f59; /* around colour swatches */
+  --border-soft: #2b2f36; /* between rows of a list */
+  --edge: #08090b; /* between the window's areas */
+
+  /* The bevel: light catches the top and left edges, shade the bottom and right */
+  --hi: rgba(255, 255, 255, 0.07);
+  --lo: rgba(0, 0, 0, 0.5);
+  --bevel-out: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
+  --bevel-in: inset 1px 1px 0 var(--lo), inset -1px -1px 0 var(--hi);
+  --grad-control: linear-gradient(#383d46, #2b2f36);
+  --grad-control-hover: linear-gradient(#434953, #33373f);
+  --grad-pressed: linear-gradient(#16181c, #1f2227);
+  --grad-bar: linear-gradient(#272a31, #202328);
+  --grad-head: linear-gradient(#2a2d34, #23262c);
+
+  /* Text */
+  --text: #e3e4e8;
+  --text-strong: #f2f3f5;
+  --text-soft: #c9ccd3;
+  --text-label: #aeb2bb;
+  --text-dim: #8e929c;
+  --text-kbd: #7e828c;
+  --text-off: #6a6e77;
+  --text-faint: #5d626c;
+
+  /* The accent (Brass, the default theme) */
+  --accent: #d6a24a;
+  --accent-hi: #f1c46d;
+  --accent-ink: #1c1408; /* text on the accent */
+  --accent-soft: rgba(214, 162, 74, 0.16);
+  --grad-accent: linear-gradient(var(--accent-hi), var(--accent));
+
+  /* Meaning */
+  --selected: var(--accent-soft); /* the selected row, the item under the pointer in a menu */
+  --link: var(--accent-hi); /* quiet buttons that read as links */
+  --guide: #5b9dff; /* outlines and drop marks over the canvas and the list */
+  --warning: #f0b232;
+  --good: #7ee0a1;
+  --good-soft: #8fd19e;
+  --good-line: #3c6b47;
+  --good-bg: #1f2e24;
+  --bad-bg: #33231f;
+  --danger: #7a2e2e;
+
+  /* The checkerboard around the card, which shows where it is transparent */
+  --checker-light: #1d1f23;
+  --checker-dark: #17191c;
+
+  /* Shape and type */
+  --radius: 5px;
+  --radius-lg: 7px;
+  --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
+  --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+
+/* The colour themes: each changes only the accent, so every theme keeps the same contrast. */
+:root[data-theme="sapphire"] { --accent: #4f86e0; --accent-hi: #7aa8f5; --accent-ink: #08142a; --accent-soft: rgba(79, 134, 224, 0.18); }
+:root[data-theme="emerald"] { --accent: #3fae74; --accent-hi: #66d39a; --accent-ink: #06190e; --accent-soft: rgba(63, 174, 116, 0.17); }
+:root[data-theme="ruby"] { --accent: #d2544a; --accent-hi: #ef7d72; --accent-ink: #250806; --accent-soft: rgba(210, 84, 74, 0.18); }
+:root[data-theme="amethyst"] { --accent: #9a6ad6; --accent-hi: #b993f0; --accent-ink: #160a26; --accent-soft: rgba(154, 106, 214, 0.18); }
+:root[data-theme="silver"] { --accent: #a9b0bc; --accent-hi: #d3d8e0; --accent-ink: #111318; --accent-soft: rgba(169, 176, 188, 0.16); }
