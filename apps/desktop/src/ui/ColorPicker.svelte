@@ -57,6 +57,7 @@
     onpick,
     disabled = false,
     title = "Color",
+    beside = false,
   }: {
     /** "#rrggbb". */
     value: string;
@@ -68,6 +69,8 @@
     onpick?: () => void;
     disabled?: boolean;
     title?: string;
+    /** Open beside the swatch (to its right) rather than below it: for a swatch at the bottom of a column. */
+    beside?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -91,8 +94,10 @@
   function toggle() {
     if (open) return close();
     const r = swatch!.getBoundingClientRect();
-    // Below the swatch, kept inside the window.
-    at = { left: Math.max(8, Math.min(r.left, window.innerWidth - 248)), top: Math.min(r.bottom + 6, window.innerHeight - 330) };
+    // Below the swatch (or beside it), kept inside the window.
+    at = beside
+      ? { left: Math.min(r.right + 8, window.innerWidth - 248), top: Math.max(8, Math.min(r.bottom - 300, window.innerHeight - 330)) }
+      : { left: Math.max(8, Math.min(r.left, window.innerWidth - 248)), top: Math.min(r.bottom + 6, window.innerHeight - 330) };
     hsv = parseHex(value) ? toHsv(value.toLowerCase()) : hsv;
     open = true;
   }
@@ -152,7 +157,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={(e) => open && e.key === "Escape" && (e.stopPropagation(), close())} />
+<svelte:window onpointerdown={outside} onkeydowncapture={(e) => open && e.key === "Escape" && (e.preventDefault(), close())} />
 
 <button class="swatch" bind:this={swatch} style:background={disabled ? "transparent" : value} {disabled} {title} aria-label={title} onclick={toggle}></button>
 

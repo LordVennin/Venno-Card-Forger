@@ -170,7 +170,7 @@ blocks put in before the new layout so each new piece is built once.
    few layout helpers (`ui/base.css`); `Slider`, `Dialog`, `Menu` and `MenuItem` in `ui/`. Every
    component takes its look from them; the per-file copies are gone. Section and Tabs are made in
    the steps that first use them, so they are shaped by real use.
-2. **Tool rail and options bar.** Move the tools to the rail and give each tool's options their own
+2. **Tool rail and options bar.** Done 2026-12-03. Move the tools to the rail and give each tool's options their own
    bar. Hide options the tool doesn't use. Move the selection group to the right, with Fill… and
    Feather… popovers. The bar has a fixed height and doesn't wrap. Update the check selectors
    (see section 5).
@@ -199,7 +199,7 @@ Everything under "What must keep working" in `docs/UI_BRIEF.md`. In particular:
 
 - `data-field` on the card inputs; `li[data-layer]`, `data-kind` and `.twisty` on layer rows;
   `.outline .handle`; `.upscale button`; the demo hook and all its keys.
-- **Changed selectors:** the tools leave `<header>`, so `header button[title^=Mixer]` becomes
+- **Changed selectors:** the tools left `<header>` (step 2), so `header button[title^=Mixer]` became
   `.rail button[title^=Mixer]`. The `demoReorder` row query `aside ul li[data-layer]` becomes
   `.dock li[data-layer]`. Update `UI_BRIEF.md`, `CLAUDE.md` and the demo code in the same commit.
 - When the layers panel is hidden, the demo keys that need it (`reorder`, `dragCheck`) open it

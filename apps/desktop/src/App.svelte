@@ -8,6 +8,8 @@
   import { ed } from "./state/editor.svelte";
   import { key } from "./state/keys";
   import { startEditor } from "./state/view";
+  import OptionsBar from "./toolbar/OptionsBar.svelte";
+  import ToolRail from "./toolbar/ToolRail.svelte";
   import Toolbar from "./toolbar/Toolbar.svelte";
 
   // The window: the toolbar, the card panel (with the native side), the canvas, the layers panel
@@ -21,7 +23,9 @@
 
 <main class:with-card={hasNative}>
   <Toolbar />
+  <OptionsBar />
   {#if hasNative && ed.core}<CardPanel />{/if}
+  <ToolRail />
   <Canvas />
   <LayersPanel />
   {#if ed.menu && ed.menuLayer}<LayerMenu />{/if}
@@ -31,11 +35,11 @@
 <style>
   main {
     display: grid;
-    grid-template: "header header" auto "stage aside" 1fr "footer footer" auto / 1fr 270px;
+    grid-template: "header header header" auto "options options options" auto "rail stage aside" 1fr "footer footer footer" auto / 46px 1fr 270px;
     height: 100vh;
   }
   main.with-card {
-    grid-template: "header header header" auto "card stage aside" 1fr "footer footer footer" auto / 300px 1fr 270px;
+    grid-template: "header header header header" auto "options options options options" auto "card rail stage aside" 1fr "footer footer footer footer" auto / 300px 46px 1fr 270px;
   }
   :global(img) { -webkit-user-drag: none; }
 </style>

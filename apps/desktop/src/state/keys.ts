@@ -7,6 +7,8 @@ import { copySelection, deselect, eraseSelection, invertSelection } from "./sele
 import { fit } from "./view";
 
 export function key(e: KeyboardEvent) {
+  // Already answered by a pop-up or a dialog (Escape closing it).
+  if (e.defaultPrevented) return;
   if (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") return;
   if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
   const mod = e.ctrlKey || e.metaKey;

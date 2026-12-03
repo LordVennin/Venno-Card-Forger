@@ -5,10 +5,17 @@
 import type { Brush } from "../lib/core";
 import type * as Sel from "../lib/selection";
 import { artWasMoved, commitText, editText, refresh, run, select } from "./document";
-import { capture, dpr, ed, find, live, type Drag, type Tool } from "./editor.svelte";
+import { capture, dpr, ed, find, live, type Drag, type Hand, type Tool } from "./editor.svelte";
 import { heal, healable } from "./pictures";
 import { deselect, finishShape, wandAt } from "./selecting";
 import { refine, stagePoint, toDoc, viewChanged } from "./view";
+
+/** Take a tool in hand, as the tool column names them. */
+export function chooseTool(hand: Hand) {
+  if (hand === "brush" || hand === "mixer" || hand === "smudge") paintMode(hand);
+  else if (hand === "eraser") paintMode("erase");
+  else ed.tool = hand;
+}
 
 /** Choose the paint tool's mode: brush, eraser, smudge or mixer brush. */
 export function paintMode(mode: "brush" | "erase" | "smudge" | "mixer") {

@@ -13,6 +13,8 @@ import type { RemoteCore } from "../lib/remote";
 import * as Sel from "../lib/selection";
 
 export type Tool = "move" | "paint" | "pick" | "select" | "magic" | "heal";
+/** The tool in hand as the tool column shows it: the paint tool is one of four. */
+export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "eraser" | "magic" | "heal" | "pick";
 
 /** A layer being moved, scaled or turned on the canvas. */
 export type Drag = {
@@ -122,6 +124,9 @@ class Editor {
   readonly selected = $derived(this.active && this.doc ? (find(this.active)?.layer ?? null) : null);
   readonly menuLayer = $derived(this.menu && this.doc ? (find(this.menu.id)?.layer ?? null) : null);
   readonly cursorSize = $derived((this.size * this.view.scale) / dpr());
+  readonly hand: Hand = $derived(
+    this.tool !== "paint" ? this.tool : this.erase ? "eraser" : this.mixing ? "mixer" : this.smudging ? "smudge" : "brush",
+  );
 
   /** Top layer first, like every layer panel, with children under their group when it is open. */
   readonly layers = $derived.by(() => {

@@ -12,7 +12,7 @@
   }: { label: string; width?: string; closable?: boolean; onclose: () => void; children: Snippet } = $props();
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && closable && onclose()} />
+<svelte:window onkeydowncapture={(e) => e.key === "Escape" && closable && (e.preventDefault(), onclose())} />
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && closable && onclose()}>
   <div class="dialog" role="dialog" aria-label={label} style:width>

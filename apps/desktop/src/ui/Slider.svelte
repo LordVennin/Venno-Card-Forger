@@ -26,5 +26,5 @@
 <label {title}>{label} <input type="range" {min} {max} {step} bind:value onchange={(e) => onchange?.(Number(e.currentTarget.value))} /> <output>{format(value)}</output></label>
 
 <style>
-  input { width: 70px; }
+  input { width: var(--slider-width, 70px); }
 </style>
