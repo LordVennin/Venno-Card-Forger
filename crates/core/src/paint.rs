@@ -1,4 +1,4 @@
-//! The brush engine: round brush, eraser and smudge on a decoded image.
+//! The brush engine: round brush, eraser, smudge and mixer brush on a decoded image.
 //!
 //! A stroke is a series of overlapping dabs. Opacity applies to the stroke as
 //! a whole, as in Photoshop: each pixel remembers the strongest dab that has
@@ -6,9 +6,12 @@
 //! pixel as it was before the stroke began. Going over the same spot twice in
 //! one stroke therefore does not build up.
 //!
-//! Smudging is the exception: each dab lays down the color the stroke is
-//! carrying and then picks up what shows under it, so the stroke drags color
-//! along, and it works on the pixels as the previous dab left them.
+//! Smudging and the mixer brush are the exception: each dab lays down the
+//! color the stroke is carrying and then picks up what shows under it, so the
+//! stroke drags color along, and they work on the pixels as the previous dab
+//! left them. The mixer brush also carries paint of its own (a color, or a
+//! patch of the picture loaded into it), mixed with what it picks up, which
+//! runs out along the stroke.
 
 use crate::raster::{Image, Raster, Region};
 use serde::Deserialize;
@@ -39,11 +42,28 @@ pub struct Brush {
     pub smudge: bool,
     /// 0..1, when smudging: how much of the color it carries each dab lays down and keeps.
     pub strength: f32,
+    /// Mixer brush: paint with the color (or the patch loaded into the stroke, [`Stroke::with_load`])
+    /// mixed with the colors already there. `opacity` is its flow, how strongly each dab lays down.
+    pub mixer: bool,
+    /// 0..1, mixer brush: how much of the color it picks up it keeps carrying (higher: longer streaks).
+    pub wet: f32,
+    /// 0..1, mixer brush: how much paint it holds (higher: the stroke runs dry later; 1 never does).
+    pub load: f32,
+    /// 0..1, mixer brush: how much of what it lays down is the color picked up, not its own paint.
+    pub mix: f32,
+}
+
+/// Paint loaded into a mixer brush: a square patch of straight RGBA, laid down centered on
+/// each dab (scaled to the brush), as Photoshop's mixer brush loads a patch of the picture.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Load {
+    pub side: i32,
+    pub rgba: Vec<u8>,
 }
 
 impl Default for Brush {
     fn default() -> Self {
-        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5 }
+        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5, mixer: false, wet: 0.5, load: 0.5, mix: 0.5 }
     }
 }
 
@@ -59,8 +79,11 @@ pub struct Stroke {
     last: Option<(f32, f32)>,
     /// Distance travelled since the last dab.
     carry: f32,
-    /// When smudging: the color carried from dab to dab.
+    /// When smudging or mixing: the color carried from dab to dab.
     smear: Option<Smear>,
+    /// Mixer brush: the patch of paint loaded, if one was, and how much paint is left (1 to 0).
+    reservoir: Option<Load>,
+    paint_left: f32,
 }
 
 /// The color a smudge carries: a square of premultiplied RGBA (0..1) centered on the last dab.
@@ -91,7 +114,7 @@ fn union(a: Option<Region>, b: Region) -> Region {
 impl Stroke {
     pub fn new(image: &Image, brush: Brush) -> Stroke {
         let _ = image;
-        Stroke { brush, patches: BTreeMap::new(), dirty: None, last: None, carry: 0.0, smear: None }
+        Stroke { brush, patches: BTreeMap::new(), dirty: None, last: None, carry: 0.0, smear: None, reservoir: None, paint_left: 1.0 }
     }
 
     /// Everything the stroke has changed so far, in image pixels.
@@ -116,9 +139,15 @@ impl Stroke {
         self.line_to_over(image, x, y, pressure, None)
     }
 
-    /// Whether this stroke smudges, and so needs to see what is beneath its layer ([`Stroke::reach`]).
+    /// Mixer brush: paint with this patch instead of the brush's color.
+    pub fn with_load(mut self, load: Option<Load>) -> Stroke {
+        self.reservoir = load.filter(|l| l.side > 0 && l.rgba.len() == (l.side * l.side * 4) as usize);
+        self
+    }
+
+    /// Whether this stroke smudges or mixes, and so needs to see what is beneath its layer ([`Stroke::reach`]).
     pub fn smudges(&self) -> bool {
-        self.brush.smudge
+        self.brush.smudge || self.brush.mixer
     }
 
     /// The part of the image (and beyond it) a smudge to (x, y) will look at: what lies beneath
@@ -173,16 +202,26 @@ impl Stroke {
         }
     }
 
-    /// One smudge dab: lay down the carried color through the brush's shape at `strength`,
-    /// then pick up what now shows under the square the color is carried in.
-    fn smudge_dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
+    /// One smudge or mixer dab: lay down paint through the brush's shape, then pick up what
+    /// now shows under the square the color is carried in. A smudge lays down what it carries,
+    /// at `strength`, and keeps `strength` of it. A mixer brush lays down its own paint mixed
+    /// with what it carries (`mix`, more of what it carries as its paint runs out), at its flow
+    /// (`opacity`), and keeps `wet` of what it carries.
+    fn wet_dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
         let whole = Region::new(0, 0, image.w, image.h);
         let area = Region::new((cx - radius - 1.0).floor() as i32, (cy - radius - 1.0).floor() as i32, (radius * 2.0 + 3.0).ceil() as i32, (radius * 2.0 + 3.0).ceil() as i32).intersect(&whole);
         let reach = (self.brush.size / 2.0).ceil() as i32 + 2;
         let side = 2 * reach + 1;
         let (ox, oy) = (cx.floor() as i32 - reach, cy.floor() as i32 - reach);
-        let strength = self.brush.strength.clamp(0.0, 1.0);
-        let (inner, fade) = (radius * self.brush.hardness.clamp(0.0, 1.0), radius * (1.0 - self.brush.hardness.clamp(0.0, 1.0)));
+        let b = &self.brush;
+        // `wet`: how much of the canvas color mixed in is carried from where the brush has been, not the pixel's own.
+        let (flow, keep, mix, wet) = if b.mixer {
+            (b.opacity.clamp(0.0, 1.0), b.wet.clamp(0.0, 1.0), 1.0 - (1.0 - b.mix.clamp(0.0, 1.0)) * self.paint_left, b.wet.clamp(0.0, 1.0))
+        } else {
+            (b.strength.clamp(0.0, 1.0), b.strength.clamp(0.0, 1.0), 1.0, 1.0)
+        };
+        let (inner, fade) = (radius * b.hardness.clamp(0.0, 1.0), radius * (1.0 - b.hardness.clamp(0.0, 1.0)));
+        let own = premultiplied(&[b.color[0], b.color[1], b.color[2], 255]);
         // What shows at a pixel: the layer over what lies beneath it, premultiplied.
         let shows = |image: &Image, x: i32, y: i32| -> [f32; 4] {
             let layer = if x >= 0 && y >= 0 && x < image.w && y < image.h { premultiplied(&image.data[((y * image.w + x) * 4) as usize..][..4]) } else { [0.0; 4] };
@@ -195,43 +234,63 @@ impl Stroke {
             let color = (0..side * side).map(|i| shows(image, ox + i % side, oy + i / side)).collect();
             self.smear = Some(Smear { reach, color });
         }
+        if let Some(area) = &area {
+            self.keep_before(image, area);
+        }
+        // The brush's own paint at a place in the square: the loaded patch, scaled to the brush, or its color.
+        let reservoir = self.reservoir.as_ref();
+        let paint = |qx: i32, qy: i32| -> [f32; 4] {
+            match reservoir {
+                Some(load) => {
+                    let (lx, ly) = ((qx * load.side / side).min(load.side - 1), (qy * load.side / side).min(load.side - 1));
+                    premultiplied(&load.rgba[((ly * load.side + lx) * 4) as usize..][..4])
+                }
+                None => own,
+            }
+        };
         if let Some(area) = area {
-            self.keep_before(image, &area);
             let smear = self.smear.as_ref().expect("made above");
             for y in area.y..area.y + area.h {
                 let dy = y as f32 + 0.5 - cy;
                 for x in area.x..area.x + area.w {
                     let dx = x as f32 + 0.5 - cx;
-                    let k = coverage((dx * dx + dy * dy).sqrt(), radius, inner, fade) * strength;
+                    let k = coverage((dx * dx + dy * dy).sqrt(), radius, inner, fade) * flow;
                     let (qx, qy) = (x - ox, y - oy);
                     if k <= 0.0 || qx < 0 || qy < 0 || qx >= side || qy >= side {
                         continue;
                     }
-                    let carried = smear.color[(qy * side + qx) as usize];
                     let i = ((y * image.w + x) * 4) as usize;
                     let mut px = premultiplied(&image.data[i..i + 4]);
+                    // The canvas color mixed in: carried from where the brush has been, as wet as the brush is.
+                    let carried = smear.color[(qy * side + qx) as usize];
+                    let canvas = if wet >= 1.0 { carried } else { mixed(shows(image, x, y), carried, wet) };
+                    let laid = if mix >= 1.0 { canvas } else { mixed(paint(qx, qy), canvas, mix) };
                     for c in 0..4 {
-                        px[c] += (carried[c] - px[c]) * k;
+                        px[c] += (laid[c] - px[c]) * k;
                     }
                     image.data[i..i + 4].copy_from_slice(&straight(px));
                 }
             }
         }
-        // Pick up: the carried color keeps `strength` of itself and takes the rest from what shows now.
+        // Pick up: the carried color keeps its share of itself and takes the rest from what shows now.
         let mut smear = self.smear.take().expect("made above");
         for (i, carried) in smear.color.iter_mut().enumerate() {
             let now = shows(image, ox + i as i32 % side, oy + i as i32 / side);
             for c in 0..4 {
-                carried[c] = carried[c] * strength + now[c] * (1.0 - strength);
+                carried[c] = carried[c] * keep + now[c] * (1.0 - keep);
             }
         }
         self.smear = Some(smear);
+        // The mixer's own paint runs out, the sooner the less it holds.
+        if self.brush.mixer {
+            self.paint_left *= 1.0 - (1.0 - self.brush.load.clamp(0.0, 1.0)) * 0.08;
+        }
         area
     }
 
     fn dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
-        if self.brush.smudge {
-            return self.smudge_dab(image, cx, cy, radius, under);
+        if self.brush.smudge || self.brush.mixer {
+            return self.wet_dab(image, cx, cy, radius, under);
         }
         let area = Region::new((cx - radius - 1.0).floor() as i32, (cy - radius - 1.0).floor() as i32, (radius * 2.0 + 3.0).ceil() as i32, (radius * 2.0 + 3.0).ceil() as i32)
             .intersect(&Region::new(0, 0, image.w, image.h))?;
@@ -296,6 +355,11 @@ fn coverage(d: f32, radius: f32, inner: f32, fade: f32) -> f32 {
     c
 }
 
+/// `a` and `b` (premultiplied) mixed, `t` of the way to `b`.
+fn mixed(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
+}
+
 fn premultiplied(px: &[u8]) -> [f32; 4] {
     let a = px[3] as f32 / 255.0;
     [px[0] as f32 / 255.0 * a, px[1] as f32 / 255.0 * a, px[2] as f32 / 255.0 * a, a]
@@ -346,6 +410,61 @@ mod tests {
 
     fn smudge(size: f32, strength: f32) -> Brush {
         Brush { size, hardness: 1.0, smudge: true, strength, ..Brush::default() }
+    }
+
+    fn mixer(size: f32, wet: f32, load: f32, mix: f32) -> Brush {
+        Brush { size, hardness: 1.0, mixer: true, wet, load, mix, opacity: 1.0, color: [255, 0, 0], ..Brush::default() }
+    }
+
+    #[test]
+    fn the_mixer_brush_paints_its_load_and_runs_dry_along_the_stroke() {
+        // Dry (no wet), all its own paint (no mix), never running out: plain red paint.
+        let mut image = blank(200, 20, [255, 255, 255, 255]);
+        let mut stroke = Stroke::new(&image, mixer(12.0, 0.0, 1.0, 0.0));
+        stroke.line_to(&mut image, 10.0, 10.0, 1.0);
+        stroke.line_to(&mut image, 190.0, 10.0, 1.0);
+        assert_eq!((px(&image, 20, 10), px(&image, 180, 10)), ([255, 0, 0, 255], [255, 0, 0, 255]));
+        // Little paint loaded: strong at the start, faded to the white beneath by the end.
+        let mut image = blank(200, 20, [255, 255, 255, 255]);
+        let mut stroke = Stroke::new(&image, mixer(12.0, 0.0, 0.2, 0.0));
+        stroke.line_to(&mut image, 10.0, 10.0, 1.0);
+        stroke.line_to(&mut image, 190.0, 10.0, 1.0);
+        let (start, end) = (px(&image, 14, 10), px(&image, 186, 10));
+        assert!(start[1] < 60 && end[1] > 200, "{start:?} {end:?}");
+        // A loaded patch is painted as it is, not the brush's color: half blue, half green.
+        let mut patch = vec![0u8; 16 * 16 * 4];
+        for (i, px) in patch.chunks_exact_mut(4).enumerate() {
+            px.copy_from_slice(if i % 16 < 8 { &[0, 0, 255, 255] } else { &[0, 255, 0, 255] });
+        }
+        let mut image = blank(60, 30, [255, 255, 255, 255]);
+        let mut stroke = Stroke::new(&image, mixer(16.0, 0.0, 1.0, 0.0)).with_load(Some(Load { side: 16, rgba: patch }));
+        stroke.line_to(&mut image, 30.0, 15.0, 1.0);
+        assert_eq!((px(&image, 26, 15), px(&image, 34, 15)), ([0, 0, 255, 255], [0, 255, 0, 255]));
+    }
+
+    #[test]
+    fn a_wet_mixer_brush_drags_the_colors_it_crosses_into_its_paint() {
+        // Red on the left, white on the right; white paint, half mixed, stroked from the red into the white.
+        let stroke_with = |wet: f32| {
+            let mut image = blank(80, 20, [255, 255, 255, 255]);
+            for y in 0..20 {
+                for x in 0..40 {
+                    let i = ((y * 80 + x) * 4) as usize;
+                    image.data[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+                }
+            }
+            let mut stroke = Stroke::new(&image, Brush { color: [255, 255, 255], ..mixer(12.0, wet, 1.0, 0.5) });
+            for x in [30.0, 40.0, 50.0, 60.0] {
+                stroke.line_to(&mut image, x, 10.0, 1.0);
+            }
+            image
+        };
+        let (wet, dry) = (stroke_with(0.9), stroke_with(0.0));
+        // Past the border a wet brush carries red into the white; a dry one leaves it white.
+        assert_eq!(px(&dry, 44, 10), [255, 255, 255, 255]);
+        assert!(px(&wet, 44, 10)[1] < 230, "{:?}", px(&wet, 44, 10));
+        // Inside the red, both lighten it with their white paint.
+        assert!(px(&dry, 32, 10)[1] > 60 && px(&wet, 32, 10)[1] > 0);
     }
 
     #[test]

@@ -56,6 +56,21 @@
   /** The paint tool smudges instead of painting, at this strength. */
   let smudging = $state(false);
   let strength = $state(0.5);
+  /** The paint tool is the mixer brush: its settings, and the patch of the card loaded into it (none: it paints its color). */
+  let mixing = $state(false);
+  let wet = $state(0.5);
+  let paintLoad = $state(0.5);
+  let mix = $state(0.5);
+  let mixerPatch = $state<{ side: number; rgba: Uint8Array } | null>(null);
+  /** The next click on the card loads the mixer brush instead of painting. */
+  let loadingMixer = $state(false);
+  /** Choose the paint tool's mode: brush, eraser, smudge or mixer brush. */
+  function paintMode(mode: "brush" | "erase" | "smudge" | "mixer") {
+    tool = "paint";
+    erase = mode === "erase";
+    smudging = mode === "smudge";
+    mixing = mode === "mixer";
+  }
   let size = $state(64);
   let hardness = $state(0.8);
   let opacity = $state(1);
@@ -355,7 +370,7 @@
 
   function brush(): Brush {
     const n = parseInt(color.slice(1), 16);
-    return { size, hardness, opacity, erase, restore: erase && restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255], smudge: smudging && !erase, strength };
+    return { size, hardness, opacity, erase, restore: erase && restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255], smudge: smudging && !erase, strength, mixer: mixing && !erase, wet, load: paintLoad, mix };
   }
 
   // Pointer positions arrive faster than the screen redraws. They are kept here and the core is
@@ -826,6 +841,28 @@
     run(outside ? "Erase outside" : "Erase inside", () => core!.eraseArea(active!, path, outside));
   }
 
+  /** Load the mixer brush with the part of the card under the pointer, the brush's size across. */
+  async function loadMixerAt(e: PointerEvent) {
+    loadingMixer = false;
+    const p = toDoc(e);
+    try {
+      mixerPatch = await core!.loadMixer(p.x, p.y, size);
+      status = "The mixer brush is loaded with that part of the card";
+    } catch (err) {
+      status = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /** Draw a loaded patch into its little canvas in the toolbar. */
+  function drawPatch(node: HTMLCanvasElement, patch: { side: number; rgba: Uint8Array }) {
+    const draw = (p: { side: number; rgba: Uint8Array }) => {
+      node.width = node.height = p.side;
+      node.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.side, p.side), 0, 0);
+    };
+    draw(patch);
+    return { update: draw };
+  }
+
   /** The tool to go back to after picking a color from the color picker's Pick button. */
   let pickReturn: typeof tool | null = null;
   function pickOnce() {
@@ -900,6 +937,11 @@
     window.getSelection()?.removeAllRanges();
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!core || busy) return;
+    // The mixer brush is loaded from the card by Alt+click, as in Photoshop, or by a click after Load.
+    if (tool === "paint" && mixing && !erase && e.button === 0 && (e.altKey || loadingMixer)) {
+      loadMixerAt(e);
+      return;
+    }
     capture(canvas!, e.pointerId);
     if (e.button === 1 || e.button === 2 || e.altKey) {
       panning = { x: e.clientX, y: e.clientY };
@@ -969,7 +1011,7 @@
       // Color goes on a paint layer. With any other layer selected, the brush gets a new one of its own on top;
       // a smudge gets one just above the selected layer, so it smudges that and what is beneath, not the frame over it.
       if (!erase && !layer.startsWith("paint-")) {
-        layer = smudging ? await core!.addPaintLayerAbove("Smudge", layer) : await core!.addPaintLayer("Paint");
+        layer = smudging || mixing ? await core!.addPaintLayerAbove(mixing ? "Mixer" : "Smudge", layer) : await core!.addPaintLayer("Paint");
         active = layer;
         await refresh();
       }
@@ -1082,9 +1124,10 @@
     else if (e.key.toLowerCase() === "t" && !mod) newText();
     else if (e.key === "[") size = Math.max(1, Math.round(size / 1.25));
     else if (e.key === "]") size = Math.min(1000, Math.round(size * 1.25) + 1);
-    else if (e.key.toLowerCase() === "e") (tool = "paint"), (erase = true), (smudging = false);
-    else if (e.key.toLowerCase() === "b") (tool = "paint"), (erase = false), (smudging = false);
-    else if (e.key.toLowerCase() === "r") (tool = "paint"), (erase = false), (smudging = true);
+    else if (e.key.toLowerCase() === "e") paintMode("erase");
+    else if (e.key.toLowerCase() === "b") paintMode("brush");
+    else if (e.key.toLowerCase() === "r") paintMode("smudge");
+    else if (e.key.toLowerCase() === "x") paintMode("mixer");
     else if (e.key === "0") fit();
   }
 
@@ -1127,9 +1170,10 @@
     </label>
     <span class="divider"></span>
     <button class:active={tool === "move"} onclick={() => (tool = "move")} title="Move and scale layers (V)">Move</button>
-    <button class:active={tool === "paint" && !erase && !smudging} onclick={() => ((tool = "paint"), (erase = false), (smudging = false))} title="Brush (B)">Brush</button>
-    <button class:active={tool === "paint" && erase} onclick={() => ((tool = "paint"), (erase = true), (smudging = false))} title="Eraser (E)">Eraser</button>
-    <button class:active={tool === "paint" && smudging && !erase} onclick={() => ((tool = "paint"), (erase = false), (smudging = true))} title="Smudge (R): drag the colors under the brush along, as with a finger in wet paint. Works on a layer of its own just above the selected one, so the picture underneath is never changed.">Smudge</button>
+    <button class:active={tool === "paint" && !erase && !smudging && !mixing} onclick={() => paintMode("brush")} title="Brush (B)">Brush</button>
+    <button class:active={tool === "paint" && erase} onclick={() => paintMode("erase")} title="Eraser (E)">Eraser</button>
+    <button class:active={tool === "paint" && mixing && !erase} onclick={() => paintMode("mixer")} title="Mixer brush (X): Alt+click the card to load the brush with that part of it, then paint with it, mixed with the colors already there. Works on a layer of its own just above the selected one.">Mixer</button>
+    <button class:active={tool === "paint" && smudging && !erase} onclick={() => paintMode("smudge")} title="Smudge (R): drag the colors under the brush along, as with a finger in wet paint. Works on a layer of its own just above the selected one, so the picture underneath is never changed.">Smudge</button>
     {#if tool === "paint" && erase}
       <label title="Bring back what was erased, instead of erasing. Works on any layer that is not a paint layer: those are erased through a mask, so nothing is lost."><input type="checkbox" bind:checked={restore} /> Restore</label>
     {/if}
@@ -1158,7 +1202,17 @@
     {/if}
     <label title="Brush size in document pixels ([ and ])">Size <input type="range" min="1" max="800" bind:value={size} /> <output>{size}</output></label>
     <label>Hardness <input type="range" min="0" max="1" step="0.05" bind:value={hardness} /> <output>{Math.round(hardness * 100)}%</output></label>
-    {#if tool === "paint" && smudging && !erase}
+    {#if tool === "paint" && mixing && !erase}
+      <span class="mixer-load" title={mixerPatch ? "The brush is loaded with this part of the card" : "The brush paints its color; Alt+click the card or Load to load it with part of the card"}>
+        {#if mixerPatch}<canvas class="patch" width={mixerPatch.side} height={mixerPatch.side} use:drawPatch={mixerPatch}></canvas>{:else}<ColorPicker value={color} title="Mixer brush color" oninput={(c) => (color = c)} onpick={pickOnce} />{/if}
+      </span>
+      <button class:active={loadingMixer} onclick={() => ((loadingMixer = !loadingMixer), (status = loadingMixer ? "Click the card to load the brush with that part of it (Alt+click does this any time)" : ""))} title="Load the brush with part of the card: click where (or Alt+click the card)">Load</button>
+      <button disabled={!mixerPatch} onclick={() => (core?.clearMixer(), (mixerPatch = null))} title="Empty the brush: it paints its color again">Clean</button>
+      <label title="How much of the color it picks up it keeps carrying: higher makes longer streaks">Wet <input type="range" min="0" max="1" step="0.01" bind:value={wet} /> <output>{Math.round(wet * 100)}%</output></label>
+      <label title="How much paint the brush holds: lower runs dry sooner">Load <input type="range" min="0" max="1" step="0.01" bind:value={paintLoad} /> <output>{Math.round(paintLoad * 100)}%</output></label>
+      <label title="How much of what it lays down is the color picked up, rather than its own paint">Mix <input type="range" min="0" max="1" step="0.01" bind:value={mix} /> <output>{Math.round(mix * 100)}%</output></label>
+      <label title="How strongly each dab lays paint down">Flow <input type="range" min="0.05" max="1" step="0.05" bind:value={opacity} /> <output>{Math.round(opacity * 100)}%</output></label>
+    {:else if tool === "paint" && smudging && !erase}
       <label title="How far the colors are dragged: higher carries them further along the stroke">Strength <input type="range" min="0.05" max="0.98" step="0.01" bind:value={strength} /> <output>{Math.round(strength * 100)}%</output></label>
     {:else}
       <label>Opacity <input type="range" min="0.05" max="1" step="0.05" bind:value={opacity} /> <output>{Math.round(opacity * 100)}%</output></label>
@@ -1462,6 +1516,8 @@
   }
   header {
     grid-area: header;
+    /* Wraps onto more rows rather than running past the window's edge. */
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -1506,6 +1562,8 @@
   .marquee { position: absolute; border: 1px dashed #fff; outline: 1px dashed #000; pointer-events: none; box-sizing: border-box; }
   header select { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 3px 6px; font: inherit; }
   .handle.turn { left: 50%; top: -22px; border-radius: 50%; cursor: grab; }
+  .mixer-load { display: inline-flex; align-items: center; }
+  .patch { width: 24px; height: 24px; border: 1px solid #6b6f78; border-radius: 4px; image-rendering: auto; }
   .typing { position: absolute; background: rgba(255, 255, 255, 0.92); color: #111; border: 1px solid #5b9dff; padding: 2px 4px; resize: both; font-family: inherit; z-index: 2; }
   .menu { position: fixed; z-index: 10; min-width: 170px; display: flex; flex-direction: column; padding: 4px; background: #2b2d31; border: 1px solid #50545c; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); font-size: 13px; }
   .menu button { display: flex; justify-content: space-between; gap: 16px; background: none; border: none; border-radius: 4px; padding: 5px 8px; text-align: left; }

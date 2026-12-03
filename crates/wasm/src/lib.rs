@@ -580,6 +580,19 @@ pub unsafe extern "C" fn cs_add_paint_layer(name_ptr: *const u8, name_len: usize
     })
 }
 
+/// Load the mixer brush with a patch of the card as it shows, `size` across, centered on a
+/// document point; the patch (straight RGBA, square) is in the output buffer.
+#[no_mangle]
+pub extern "C" fn cs_load_mixer(x: f64, y: f64, size: f64) {
+    with(|s| s.out = s.session.load_mixer(x, y, size).rgba.clone());
+}
+
+/// Empty the mixer brush, so it paints with its color again.
+#[no_mangle]
+pub extern "C" fn cs_clear_mixer() {
+    with(|s| s.session.clear_mixer());
+}
+
 /// Add an empty paint layer just above another layer, in its group; its id is in the output buffer.
 ///
 /// # Safety

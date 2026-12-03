@@ -9,7 +9,7 @@ use crate::commands::{apply, Edit};
 use crate::doc::build::pixel;
 use crate::doc::{AssetKind, AssetRef, Doc, GroupLayer, Layer};
 use crate::effects::effect_extent;
-use crate::paint::{crop, paste, Brush, Stroke};
+use crate::paint::{crop, paste, Brush, Load, Stroke};
 use crate::raster::{Image, Raster, Region};
 use crate::render::{can_split_at, encode_png, hash, Renderer, Split};
 use crate::serialize::{save_cardsmith, AssetBytes};
@@ -205,6 +205,8 @@ pub struct Session {
     stroke: Option<ActiveStroke>,
     /// Present while its layer is the one being painted and nothing beneath it has changed.
     below: Option<Below>,
+    /// The patch of the card loaded into the mixer brush ([`Session::load_mixer`]).
+    mixer_load: Option<Load>,
     /// Image assets whose pixels differ from their encoded bytes.
     painted: BTreeSet<String>,
     /// Assets supplied without redrawing, whose layers are still to be drawn.
@@ -260,6 +262,7 @@ impl Session {
             dirty_view: Region::new(0, 0, 0, 0),
             stroke: None,
             below: None,
+            mixer_load: None,
             painted: BTreeSet::new(),
             stashed: BTreeSet::new(),
             preview: None,
@@ -1747,7 +1750,8 @@ impl Session {
             return Err(err!("This layer shares its image with another layer. Painting on shared images is not supported yet."));
         }
         let image = self.renderer.image_mut(&asset, &self.assets).ok_or_else(|| err!("The layer's image is unavailable"))?;
-        self.stroke = Some(ActiveStroke { stroke: Stroke::new(image, brush), asset: asset.clone(), offset, margin });
+        let load = if brush.mixer { self.mixer_load.clone() } else { None };
+        self.stroke = Some(ActiveStroke { stroke: Stroke::new(image, brush).with_load(load), asset: asset.clone(), offset, margin });
         self.sync_proxy_image(&asset);
         // While the stroke runs, effects on this layer and on the groups around it change with
         // every dab, so they are computed fresh instead of read from the cache.
@@ -1766,6 +1770,21 @@ impl Session {
             self.below = can_split_at(&self.doc, layer_id).map(|ancestors| Below { layer: layer_id.to_string(), ancestors, tiles: Default::default() });
         }
         Ok(())
+    }
+
+    /// Load the mixer brush with a patch of the card as it shows, `size` pixels across,
+    /// centered on a document point (Photoshop's Alt+click). Mixer strokes paint with it
+    /// until another is loaded or it is cleared. Returns it, straight RGBA, `side` across.
+    pub fn load_mixer(&mut self, x: f64, y: f64, size: f64) -> &Load {
+        let side = size.round().clamp(1.0, 2048.0) as i32;
+        let region = Region::new((x - side as f64 / 2.0).round() as i32, (y - side as f64 / 2.0).round() as i32, side, side);
+        let (part, _) = self.renderer.draw_region(&self.doc, &self.assets, region);
+        self.mixer_load.insert(Load { side, rgba: part.data })
+    }
+
+    /// Empty the mixer brush: it paints with its color again.
+    pub fn clear_mixer(&mut self) {
+        self.mixer_load = None;
     }
 
     /// Extend the stroke to a document position. Redraws what changed.

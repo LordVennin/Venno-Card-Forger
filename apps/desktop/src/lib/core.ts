@@ -49,6 +49,8 @@ type Exports = {
   cs_redo(): number;
   cs_add_font(ptr: number, len: number): number;
   cs_add_paint_layer(namePtr: number, nameLen: number): number;
+  cs_load_mixer(x: number, y: number, size: number): void;
+  cs_clear_mixer(): void;
   cs_add_paint_layer_above(namePtr: number, nameLen: number, abovePtr: number, aboveLen: number): number;
   cs_stroke_begin(layerPtr: number, layerLen: number, brushPtr: number, brushLen: number): number;
   cs_stroke_to(x: number, y: number, pressure: number): void;
@@ -126,6 +128,14 @@ export type Brush = {
   smudge?: boolean;
   /** 0..1, when smudging: how much of the carried color each dab lays down and keeps. */
   strength?: number;
+  /** Mixer brush: paint with the loaded patch (or the color) mixed with the colors already there; `opacity` is its flow. */
+  mixer?: boolean;
+  /** 0..1, mixer brush: how much of the color picked up it keeps carrying. */
+  wet?: number;
+  /** 0..1, mixer brush: how much paint it holds before the stroke runs dry. */
+  load?: number;
+  /** 0..1, mixer brush: how much of what it lays down is the color picked up rather than its own paint. */
+  mix?: number;
 };
 
 /** An edit, as the core's `Edit` enum serializes. */
@@ -389,6 +399,18 @@ export class Core {
   addFont(file: Uint8Array): string[] {
     this.check(this.pass(file, (ptr, len) => this.x.cs_add_font(ptr, len)));
     return JSON.parse(decoder.decode(this.out())) as string[];
+  }
+
+  /** Load the mixer brush with a patch of the card as it shows, `size` across, centered on a document point. Returns the patch. */
+  loadMixer(x: number, y: number, size: number): { side: number; rgba: Uint8Array<ArrayBuffer> } {
+    this.x.cs_load_mixer(x, y, size);
+    const rgba = this.out().slice() as Uint8Array<ArrayBuffer>;
+    return { side: Math.round(Math.sqrt(rgba.length / 4)), rgba };
+  }
+
+  /** Empty the mixer brush: it paints with its color again. */
+  clearMixer(): void {
+    this.x.cs_clear_mixer();
   }
 
   /** Add an empty paint layer just above another layer, in its group, and return its id. */

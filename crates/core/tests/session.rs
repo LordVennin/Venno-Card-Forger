@@ -129,6 +129,31 @@ fn a_paint_layer_can_go_just_above_another_and_a_smudge_there_sees_only_what_is_
 }
 
 #[test]
+fn the_mixer_brush_paints_with_a_patch_loaded_from_the_card_until_it_is_cleared() {
+    let mut s = Session::new(scene_doc(), AssetBytes::new());
+    // Loaded from the middle of the gray card: a gray patch, as the card shows there.
+    let load = s.load_mixer(50.0, 37.0, 10.0).clone();
+    assert_eq!(load.side, 10);
+    assert!(load.rgba.chunks_exact(4).all(|px| px == [128, 128, 128, 255]));
+    // Painted, dry and unmixed, onto the white page: gray where the brush went, though its color is red.
+    let layer = s.add_paint_layer("Mix").unwrap();
+    let brush = Brush { size: 10.0, hardness: 1.0, mixer: true, wet: 0.0, load: 1.0, mix: 0.0, color: [255, 0, 0], ..Brush::default() };
+    s.stroke_begin(&layer, brush.clone()).unwrap();
+    s.stroke_through(&[(100.0, 8.0, 1.0), (110.0, 8.0, 1.0)]);
+    s.stroke_end("Mixer brush");
+    assert_eq!(frame_px(&mut s, 105, 8), [128, 128, 128, 255]);
+    assert_frame_is_exact(&mut s);
+    // Cleared, it paints its color.
+    s.clear_mixer();
+    s.stroke_begin(&layer, brush).unwrap();
+    s.stroke_through(&[(100.0, 72.0, 1.0), (110.0, 72.0, 1.0)]);
+    s.stroke_end("Mixer brush");
+    assert_eq!(frame_px(&mut s, 105, 72), [255, 0, 0, 255]);
+    assert!(s.undo() && s.undo());
+    assert_eq!(frame_px(&mut s, 105, 8), [255, 255, 255, 255]);
+}
+
+#[test]
 fn strokes_undo_and_redo_exactly() {
     let mut s = Session::new(scene_doc(), AssetBytes::new());
     let layer = s.add_paint_layer("Paint").unwrap();
