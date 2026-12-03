@@ -36,9 +36,9 @@ Everything in `apps/desktop/src`:
 | `state/` | Shared state and what is done with it: `editor.svelte.ts` (`ed`), `document.ts`, `view.ts`, `input.ts`, `keys.ts`, `selecting.ts`, `pictures.ts`, `demo.ts`; the card panel's `card.svelte.ts` (`card`) and `card-panel.svelte.ts` |
 | `toolbar/` | The top bar (`Toolbar`), the tool column (`ToolRail`), the options bar (`OptionsBar`) with one component for each tool's options, and the selection's actions (`SelectionActions`) |
 | `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state |
-| `layers/` | The layers panel: the list (folding groups, dragging rows), the selected layer's properties, history, the right-click menu |
+| `layers/` | The layers panel: blend and opacity, the list (folding groups, dragging rows), New ▾ / Duplicate / Delete, the Properties / History / Timings tabs under it, the folder tab that hides it (and L), the right-click menu |
 | `card/` | The card panel's sections, the Settings dialog and the template download dialog |
-| `ui/` | The shared look: `theme.css` (every colour and size by name), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Icon`, `ColorPicker` |
+| `ui/` | The shared look: `theme.css` (every colour and size by name), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Tabs`, `Icon`, `ColorPicker` |
 | `StatusBar.svelte` | The status bar |
 | `lib/*.ts` | Bridges to the core and the native side, and helpers. Use them; don't change what they export without asking (see below) |
 
@@ -129,7 +129,7 @@ Each of these was asked for and decided with the owner (see the Decisions log):
     double-click and the demo's `focus` use them.
   - `li[data-layer]` and `data-kind` on layer rows, and `.twisty` on group rows.
   - `.outline .handle` for the move handles (the `dragCheck` demo uses the fourth).
-  - `.upscale button`.
+  - `.upscale button` (in the Properties tab under the layers; open it first if another tab is open: `[role=tab]` with the text Properties).
   - Tool buttons are in the tool column and are found by their titles in some checks,
     e.g. `.rail button[title^=Smudge]` and `.rail button[title^=Mixer]` (they show icons,
     not words). The select tool's ways are `.modes button` (Rectangle, Lasso, Magic wand);

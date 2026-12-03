@@ -6,6 +6,7 @@
   import { hasNative } from "./lib/native";
   import StatusBar from "./StatusBar.svelte";
   import { ed } from "./state/editor.svelte";
+  import { panels } from "./state/panels.svelte";
   import { key } from "./state/keys";
   import { startEditor } from "./state/view";
   import OptionsBar from "./toolbar/OptionsBar.svelte";
@@ -21,7 +22,7 @@
 <!-- The webview would drag the canvas or a picture out as an image file, as a browser does; nothing here wants that (lists reorder with pointer events). -->
 <svelte:window onkeydown={key} ondragstart={(e) => e.preventDefault()} />
 
-<main class:with-card={hasNative}>
+<main class:with-card={hasNative} style:--dock={panels.layersOpen ? "270px" : "0px"}>
   <Toolbar />
   <OptionsBar />
   {#if hasNative && ed.core}<CardPanel />{/if}
@@ -35,11 +36,11 @@
 <style>
   main {
     display: grid;
-    grid-template: "header header header" auto "options options options" auto "rail stage aside" 1fr "footer footer footer" auto / 46px 1fr 270px;
+    grid-template: "header header header" auto "options options options" auto "rail stage aside" 1fr "footer footer footer" auto / 46px 1fr var(--dock);
     height: 100vh;
   }
   main.with-card {
-    grid-template: "header header header header" auto "options options options options" auto "card rail stage aside" 1fr "footer footer footer footer" auto / 300px 46px 1fr 270px;
+    grid-template: "header header header header" auto "options options options options" auto "card rail stage aside" 1fr "footer footer footer footer" auto / 300px 46px 1fr var(--dock);
   }
   :global(img) { -webkit-user-drag: none; }
 </style>

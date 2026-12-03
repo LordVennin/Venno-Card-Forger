@@ -145,7 +145,7 @@
   li.drop-above { box-shadow: 0 -2px 0 var(--guide); }
   li.drop-below { box-shadow: 0 2px 0 var(--guide); }
   li.drop-inside { outline: 2px solid var(--guide); outline-offset: -2px; }
-  ul { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; }
+  ul { list-style: none; margin: 0; padding: 0; font-size: 13px; }
   li { display: flex; align-items: center; gap: 4px; padding-block: 1px; border-radius: var(--radius); touch-action: none; user-select: none; -webkit-user-select: none; }
   li.selected { background: var(--selected); }
   li.hidden .name { color: var(--text-off); }

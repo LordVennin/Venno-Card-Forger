@@ -4,6 +4,7 @@ import { duplicateSelected, newText, removeSelected, run, step } from "./documen
 import { ed } from "./editor.svelte";
 import { cancelDrag, nudge, paintMode } from "./input";
 import { copySelection, deselect, eraseSelection, invertSelection } from "./selecting";
+import { panels } from "./panels.svelte";
 import { fit } from "./view";
 
 export function key(e: KeyboardEvent) {
@@ -60,4 +61,5 @@ export function key(e: KeyboardEvent) {
   else if (e.key.toLowerCase() === "x") paintMode("mixer");
   else if (e.key.toLowerCase() === "j" && hasNative) ed.tool = "heal";
   else if (e.key === "0") fit();
+  else if (e.key.toLowerCase() === "l" && !mod) panels.toggleLayers();
 }

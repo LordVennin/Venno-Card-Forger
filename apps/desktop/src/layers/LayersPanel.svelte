@@ -1,39 +1,61 @@
 <script lang="ts">
-  import { newImage, newPaintLayer, newShape, newText } from "../state/document";
+  import Slider from "../ui/Slider.svelte";
+  import { duplicateSelected, removeSelected, setProp } from "../state/document";
   import { ed } from "../state/editor.svelte";
-  import History from "./History.svelte";
-  import LayerProps from "./LayerProps.svelte";
+  import { panels } from "../state/panels.svelte";
+  import FolderTab from "./FolderTab.svelte";
   import LayersList from "./LayersList.svelte";
+  import LowerTabs from "./LowerTabs.svelte";
+  import NewLayer from "./NewLayer.svelte";
 
-  // The right-hand panel: new layers, the selected layer's properties, the layers and the history.
-  let imageInput = $state<HTMLInputElement>();
-  let listPanel = $state<HTMLElement>();
+  // The layers panel: the selected layer's blend mode and opacity over the list, the list, the
+  // buttons for new layers, copies and deleting, and the tabs under them (its properties, the
+  // history, the timings). Its folder tab, or L, hides it.
+  const BLENDS = ["normal", "multiply", "screen", "overlay", "softLight", "linearLight", "luminosity"];
+  let list = $state<HTMLElement>();
 </script>
 
-<aside bind:this={listPanel} class:reordering={ed.dragged !== null}>
-  <h2 class="heading">Layers</h2>
-  <div class="new">
-    <button class="small" onclick={newText} disabled={ed.busy} title="New text layer (T)">+ Text</button>
-    <button class="small" onclick={newShape} disabled={ed.busy} title="New rectangle">+ Shape</button>
-    <button class="small" onclick={() => imageInput?.click()} disabled={ed.busy} title="New layer from a picture file">+ Image</button>
-    <button class="small" onclick={newPaintLayer} disabled={ed.busy} title="New empty layer to paint on">+ Paint</button>
-    <input bind:this={imageInput} type="file" accept=".png,.jpg,.jpeg,.webp" hidden onchange={newImage} />
-  </div>
-  {#if ed.selected}<LayerProps layer={ed.selected} />{/if}
-  <LayersList scroller={listPanel} />
-  <History />
+<aside class:reordering={ed.dragged !== null} class:closed={!panels.layersOpen} aria-label="Layers">
+  <FolderTab />
+  {#if panels.layersOpen}
+    <div class="top">
+      <h2 class="heading">Layers</h2>
+      <div class="look">
+        <select value={ed.selected?.blend ?? "normal"} disabled={!ed.selected} title="Blend mode: how the selected layer mixes with what is under it" onchange={(e) => setProp({ blend: e.currentTarget.value }, "Blend mode")}>
+          {#each BLENDS as mode}<option value={mode}>{mode}</option>{/each}
+        </select>
+        <Slider label="Opacity" title="The selected layer's opacity" min={0} max={1} step={0.01} disabled={!ed.selected} value={ed.selected?.opacity ?? 1} format={(v) => `${Math.round(v * 100)}%`} onchange={(v) => setProp({ opacity: v }, "Opacity")} />
+      </div>
+    </div>
+    <div class="list" bind:this={list}><LayersList scroller={list} /></div>
+    <div class="actions">
+      <NewLayer />
+      <span class="spacer"></span>
+      <button class="small" onclick={duplicateSelected} disabled={ed.busy || !ed.active} title="Make a copy of the selected layer just above it (Ctrl+J)">Duplicate</button>
+      <button class="small" onclick={removeSelected} disabled={ed.busy || !ed.active} title="Delete the selected layer (Del)">Delete</button>
+    </div>
+    <LowerTabs />
+  {/if}
 </aside>
 
 <style>
-  /* While a row is dragged, the pointer shows it over the whole panel. */
-  aside.reordering, aside.reordering :global(*) { cursor: grabbing !important; }
-  .new { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
   aside {
     grid-area: aside;
-    overflow: auto;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
     background: var(--bg-panel);
     border-left: 1px solid var(--edge);
-    padding: 8px 10px;
   }
+  aside.closed { border-left: none; }
+  /* While a row is dragged, the pointer shows it over the whole panel. */
+  aside.reordering, aside.reordering :global(*) { cursor: grabbing !important; }
+  .top { padding: 8px 10px 6px; flex: none; }
   h2 { margin: 4px 0 8px; }
+  .look { display: flex; align-items: center; gap: 8px; --label-gap: 4px; --slider-width: 64px; font-size: 12px; }
+  .look select { flex: 1; }
+  .list { flex: 1; min-height: 60px; overflow: auto; margin: 0 6px; padding: 2px 4px; background: var(--bg-app); border-radius: var(--radius); }
+  .actions { display: flex; align-items: center; gap: 4px; padding: 6px 10px; flex: none; }
 </style>

@@ -1,25 +1,18 @@
 <script lang="ts">
   import type { Layer } from "@cardsmith/doc";
   import ColorPicker from "../ui/ColorPicker.svelte";
-  import Slider from "../ui/Slider.svelte";
   import { hasNative, native } from "../lib/native";
-  import { duplicateSelected, editText, EFFECT_NAMES, removeSelected, setEffect, setProp, step } from "../state/document";
+  import { editText, EFFECT_NAMES, setEffect, setProp } from "../state/document";
   import { ed, hex, rgb } from "../state/editor.svelte";
   import { upscaleSelected } from "../state/pictures";
 
-  // The selected layer's properties: opacity and blend, its text or color, its name, its picture's
-  // size (with upscaling), clipping, locking, masks and effects, and moving, copying and deleting it.
+  // The selected layer's properties (its blend mode and opacity are above the list): its name, its
+  // text or color, its picture's size (with upscaling), clipping, locking, masks and effects.
   let { layer: selected }: { layer: Layer } = $props();
 </script>
 
 <div class="props">
-  <Slider label="Opacity" min={0} max={1} step={0.01} value={selected.opacity} format={(v) => `${Math.round(v * 100)}%`} onchange={(v) => setProp({ opacity: v }, "Opacity")} />
-  <label
-    >Blend
-    <select value={selected.blend} onchange={(e) => setProp({ blend: e.currentTarget.value }, "Blend mode")}>
-      {#each ["normal", "multiply", "screen", "overlay", "softLight", "linearLight", "luminosity"] as mode}<option value={mode}>{mode}</option>{/each}
-    </select>
-  </label>
+  <label>Name <input class="text" value={selected.name} onchange={(e) => setProp({ name: e.currentTarget.value || selected.name }, "Rename")} /></label>
   {#if selected.kind === "text"}
     {@const text = selected}
     <label
@@ -41,7 +34,6 @@
     {@const shape = selected}
     <label>Color <ColorPicker value={hex(shape.fill.type === "solid" ? shape.fill.color : [0, 0, 0, 1])} title="Shape color" onchange={(c) => setProp({ fill: { type: "solid", color: rgb(c) } }, "Shape color")} /></label>
   {/if}
-  <label>Name <input class="text" value={selected.name} onchange={(e) => setProp({ name: e.currentTarget.value || selected.name }, "Rename")} /></label>
   {#if hasNative && (selected.kind === "pixel" || selected.kind === "art" || selected.kind === "fill") && selected.asset}
     {@const picture = ed.doc?.assets[selected.asset]}
     {@const shown = Math.hypot(selected.transform[0], selected.transform[3])}
@@ -91,12 +83,6 @@
       </div>
     {/each}
   {/if}
-  <div class="new">
-    <button class="small" onclick={() => step(1)} title="One place up in its group (Ctrl+])">Up</button>
-    <button class="small" onclick={() => step(-1)} title="One place down in its group (Ctrl+[)">Down</button>
-    <button class="small" onclick={duplicateSelected} title="Make a copy of this layer just above it (Ctrl+J)">Duplicate</button>
-    <button class="small" onclick={removeSelected} title="Delete this layer (Del)">Delete</button>
-  </div>
 </div>
 
 <style>
@@ -104,19 +90,13 @@
   .upscale .note { flex-basis: 100%; }
   .checks { display: flex; flex-wrap: wrap; gap: 2px 10px; }
   .fx { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-left: 8px; }
-  .new { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
   .props {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 6px;
-    margin-bottom: 8px;
-    background: var(--bg-app);
-    border-radius: var(--radius);
+    gap: 6px;
     font-size: 12px;
-    /* Tighter labels, and smaller boxes that stand out from the box they are in. */
+    /* Tighter labels and smaller boxes. */
     --label-gap: 4px;
-    --field-bg: var(--bg-bar);
     --field-pad: 2px 4px;
   }
   .props select, .props input:not([type="checkbox"]) { flex: 1; }

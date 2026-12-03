@@ -9,6 +9,7 @@
     step = 1,
     format = (v: number) => String(v),
     title,
+    disabled = false,
     onchange,
   }: {
     label: string;
@@ -19,11 +20,12 @@
     /** How the readout shows the value, e.g. as a percentage. */
     format?: (value: number) => string;
     title?: string;
+    disabled?: boolean;
     onchange?: (value: number) => void;
   } = $props();
 </script>
 
-<label {title}>{label} <input type="range" {min} {max} {step} bind:value onchange={(e) => onchange?.(Number(e.currentTarget.value))} /> <output>{format(value)}</output></label>
+<label {title}>{label} <input type="range" {min} {max} {step} {disabled} bind:value onchange={(e) => onchange?.(Number(e.currentTarget.value))} /> <output>{format(value)}</output></label>
 
 <style>
   input { width: var(--slider-width, 70px); }

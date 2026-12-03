@@ -100,6 +100,8 @@ class Editor {
 
   /** Frame-time readout for the acceptance test: time in the core and time to reach the screen, per pointer move. */
   timings = $state.raw<{ core: number[]; blit: number[] }>({ core: [], blit: [] });
+  /** How long each step of the last drag (a move, scale or turn) took with the core. */
+  dragTimings = $state.raw<number[]>([]);
   lastStroke = $state("");
 
   /** A heal being brushed: the pointer's path in document pixels, shown over the card until it is let go. */

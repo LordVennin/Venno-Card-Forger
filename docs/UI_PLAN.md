@@ -174,7 +174,7 @@ blocks put in before the new layout so each new piece is built once.
    bar. Hide options the tool doesn't use. Move the selection group to the right, with Fill… and
    Feather… popovers. The bar has a fixed height and doesn't wrap. Update the check selectors
    (see section 5).
-3. **Layers panel with its folder tab.** Add the folder tab and the L key, and remember whether the
+3. **Layers panel with its folder tab.** Done 2026-12-03. Add the folder tab and the L key, and remember whether the
    panel is open. Blend and opacity go above the list. New ▾, Duplicate and Delete go below it; the
    Up and Down buttons go. Under those, the shrinkable Properties, History and Timings tabs, with
    the timings moved out of the status bar.

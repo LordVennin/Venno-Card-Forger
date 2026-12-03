@@ -3,7 +3,9 @@
  * editor's side of it, done with made-up pointer events where a person would use the mouse.
  */
 import type { Layer } from "@cardsmith/doc";
+import { tick } from "svelte";
 import { select } from "./document";
+import { panels } from "./panels.svelte";
 import { ed, live } from "./editor.svelte";
 import { dragging } from "./input";
 import { fillSelected, heal } from "./pictures";
@@ -107,6 +109,11 @@ export async function demoDrag(): Promise<string> {
 
 /** Drag the fourth row up onto the top half of the first, then the first row down below the third. */
 export async function demoReorder(): Promise<string> {
+  // The rows are dragged in the layers panel, so it is opened if it was hidden.
+  if (!panels.layersOpen) {
+    panels.toggleLayers();
+    await tick();
+  }
   const rows = () => [...document.querySelectorAll<HTMLElement>("aside ul li[data-layer]")];
   const names = () =>
     rows()

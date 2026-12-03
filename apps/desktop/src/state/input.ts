@@ -134,6 +134,7 @@ function beginDrag(e: PointerEvent, id: string, corner?: { x: number; y: number 
   const doc = ed.doc!;
   const drag: Drag = { id, name: found.layer.name, from: toDoc(e), box: b, moved: false, snapX: [0, doc.width / 2, doc.width], snapY: [0, doc.height / 2, doc.height] };
   live.drag = drag;
+  live.dragTimes = [];
   snapLines(drag);
   if (turning && b) drag.pivot = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   else if (corner && b) drag.anchor = { x: b.x + b.width - (corner.x - b.x), y: b.y + b.height - (corner.y - b.y) };
@@ -190,6 +191,7 @@ async function endDrag(e?: PointerEvent) {
   const done = live.drag;
   live.drag = null;
   if (done.moved) {
+    ed.dragTimings = [...live.dragTimes];
     await core.dragEnd(true, `${done.pivot ? "Turn" : done.anchor ? "Scale" : "Move"} ${done.name}`);
     await refresh();
     void refine();
