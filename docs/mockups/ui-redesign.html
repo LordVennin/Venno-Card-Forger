@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <!--
   A static mock-up of the proposed desktop layout (docs/UI_PLAN.md). No logic: it is
-  only for looking at. Open it in a browser; add #collapsed to the address to see the
-  right dock hidden and the Select tool in hand with a selection.
+  only for looking at. Open it in a browser. Add #collapsed to the address to see the
+  layers panel hidden behind its tab and the Select tool in hand with a selection, or
+  #settings for the Settings dialog with the colour themes (Sapphire chosen).
 -->
 <html lang="en">
 <head>
@@ -33,6 +34,12 @@
     --bevel-out: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
     --bevel-in: inset 1px 1px 0 var(--lo), inset -1px -1px 0 var(--hi);
   }
+  /* Colour themes: each changes only the accent. Chosen in Settings. */
+  :root[data-theme="sapphire"] { --accent: #4f86e0; --accent-hi: #7aa8f5; --accent-ink: #08142a; --accent-soft: rgba(79,134,224,.16); }
+  :root[data-theme="emerald"]  { --accent: #3fae74; --accent-hi: #66d39a; --accent-ink: #06190e; --accent-soft: rgba(63,174,116,.16); }
+  :root[data-theme="ruby"]     { --accent: #d2544a; --accent-hi: #ef7d72; --accent-ink: #250806; --accent-soft: rgba(210,84,74,.16); }
+  :root[data-theme="amethyst"] { --accent: #9a6ad6; --accent-hi: #b993f0; --accent-ink: #160a26; --accent-soft: rgba(154,106,214,.16); }
+  :root[data-theme="silver"]   { --accent: #a9b0bc; --accent-hi: #d3d8e0; --accent-ink: #111318; --accent-soft: rgba(169,176,188,.16); }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: var(--bg-0); color: var(--text); font: 13px/1.35 Inter, "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
@@ -74,16 +81,17 @@
 
   /* ---------- the frame of the window ---------- */
   .app { display: grid; height: 100vh; grid-template:
-      "top top top top top" 38px
-      "opts opts opts opts opts" 36px
-      "card rail stage dock tabs" 1fr
-      "status status status status status" 24px / 300px 46px 1fr 286px 28px; }
-  .app.collapsed { grid-template-columns: 300px 46px 1fr 0 28px; }
+      "top top top top" 38px
+      "opts opts opts opts" 36px
+      "card rail stage dock" 1fr
+      "status status status status" 24px / 300px 46px 1fr 286px; }
+  .app { position: relative; }
+  .app.collapsed { grid-template-columns: 300px 46px 1fr 0; }
   .app.collapsed .dock { display: none; }
 
   .top { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: linear-gradient(#2a2d34, #1f2227); border-bottom: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: .02em; margin-right: 8px; }
-  .brand .mark { width: 20px; height: 20px; border-radius: 4px; background: linear-gradient(135deg, var(--accent-hi), #9c6b22); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 0 0 1px var(--edge); display: grid; place-items: center; color: var(--accent-ink); }
+  .brand .mark { width: 20px; height: 20px; border-radius: 4px; background: linear-gradient(135deg, var(--accent-hi), var(--accent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 0 0 1px var(--edge); display: grid; place-items: center; color: var(--accent-ink); }
   .menu { color: var(--dim); padding: 0 9px; height: 26px; display: inline-flex; align-items: center; border-radius: var(--radius); }
   .menu:hover, .menu.open { background: var(--bg-3); color: var(--text); box-shadow: var(--bevel-out); }
   .doc-title { flex: 1; text-align: center; color: var(--dim); font-size: 12.5px; }
@@ -95,7 +103,7 @@
   .tool-name { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; padding-right: 6px; }
   .tool-name svg { color: var(--accent-hi); }
   .opts .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-  .selection-bar { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 6px; background: rgba(214,162,74,.08); border: 1px solid rgba(214,162,74,.35); box-shadow: var(--bevel-out); }
+  .selection-bar { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 6px; background: var(--accent-soft); border: 1px solid var(--accent); box-shadow: var(--bevel-out); }
   .selection-bar .lbl { color: var(--accent-hi); font-weight: 600; margin-right: 2px; }
 
   /* tool rail */
@@ -151,13 +159,46 @@
 
   /* right dock: a tab strip on the edge that hides it */
   .dock { grid-area: dock; display: flex; flex-direction: column; min-height: 0; background: var(--bg-1); border-left: 1px solid var(--edge); box-shadow: var(--bevel-out); }
-  .tabs { grid-area: tabs; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; background: linear-gradient(90deg, #1f2227, #191b20); border-left: 1px solid var(--edge); box-shadow: inset 1px 0 0 var(--hi); }
-  .vtab { writing-mode: vertical-rl; display: flex; align-items: center; gap: 6px; padding: 10px 0; width: 22px; border-radius: 0 5px 5px 0; margin-left: -1px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); border: 1px solid transparent; }
-  .vtab svg { transform: rotate(90deg); width: 14px; height: 14px; }
-  .vtab.on { color: var(--accent-hi); background: var(--bg-1); border-color: var(--edge); border-left-color: var(--bg-1); box-shadow: inset -1px 1px 0 var(--hi); }
-  .app.collapsed .vtab.on { background: none; border-color: transparent; box-shadow: none; color: var(--faint); }
-  .hide-dock { margin-top: auto; margin-bottom: 8px; }
+  /* The folder tab: stuck to the dock's left edge, it hides and shows the dock (L). */
+  .folder-tab { position: absolute; right: 286px; top: 118px; z-index: 5; width: 26px; padding: 14px 0; writing-mode: vertical-rl; transform: rotate(180deg);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    font-size: 11px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-hi);
+    background: linear-gradient(270deg, var(--bg-1), #23262c); border: 1px solid var(--edge); border-left: none; border-radius: 0 9px 9px 0;
+    box-shadow: inset -1px 1px 0 var(--hi), inset 0 -1px 0 var(--lo), 4px 0 10px -4px rgba(0,0,0,.5); cursor: pointer; }
+  .folder-tab::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--bg-1); }
+  .folder-tab kbd { writing-mode: horizontal-tb; transform: rotate(180deg); padding: 1px 4px; border-radius: 3px; background: var(--well); border: 1px solid var(--edge); }
+  .app.collapsed .folder-tab { right: 0; color: var(--dim); }
+  .app.collapsed .folder-tab::before { display: none; }
 
+  /* Under the layers: Properties, History, Timings, in tabs that can be shrunk */
+  .lower { display: flex; flex-direction: column; flex: none; height: 232px; border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
+  .lower.shrunk { height: auto; }
+  .lower.shrunk .lower-body { display: none; }
+  .grip { height: 7px; cursor: ns-resize; display: grid; place-items: center; background: var(--bg-2); border-bottom: 1px solid var(--edge); }
+  .grip::after { content: ""; width: 34px; height: 3px; border-top: 1px solid var(--faint); border-bottom: 1px solid var(--faint); opacity: .6; }
+  .ptabs { display: flex; align-items: flex-end; gap: 2px; padding: 5px 8px 0; background: var(--bg-2); border-bottom: 1px solid var(--edge); }
+  .ptab { padding: 5px 11px 6px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 11.5px; font-weight: 600; color: var(--faint); margin-bottom: -1px; }
+  .ptab.on { color: var(--text); background: var(--bg-1); border-color: var(--edge); box-shadow: inset 0 1px 0 var(--hi), inset 0 2px 0 var(--accent); }
+  .ptabs .shrink { margin-left: auto; margin-bottom: 4px; height: 20px; padding: 0 7px; font-size: 11px; }
+  .lower-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .timing { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .timing .h { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .timing .v { text-align: right; color: var(--text); }
+  .bar { height: 5px; border-radius: 3px; background: var(--well); border: 1px solid var(--edge); overflow: hidden; grid-column: 1 / -1; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-hi)); }
+
+  /* Settings dialog */
+  .backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(5,6,8,.55); display: grid; place-items: center; }
+  .dialog { width: 520px; border-radius: 8px; background: var(--bg-1); border: 1px solid var(--edge); box-shadow: var(--bevel-out), 0 20px 50px rgba(0,0,0,.6); overflow: hidden; }
+  .dialog .sec-head { height: 36px; font-size: 12px; }
+  .dialog .body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .dialog h4 { margin: 4px 0 0; font-size: 12px; color: var(--dim); font-weight: 600; }
+  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .theme { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 10px; border-radius: 6px; background: linear-gradient(#2c3037, #24272d); border: 1px solid var(--edge); box-shadow: var(--bevel-out); font-size: 12.5px; }
+  .theme.on { background: var(--well); box-shadow: var(--bevel-in), 0 0 0 1px var(--accent); }
+  .theme .dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--edge); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .where { display: block; padding: 6px 8px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--edge); box-shadow: var(--bevel-in); font: 12px ui-monospace, monospace; color: var(--dim); }
+  .dialog .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; background: var(--bg-2); border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
   .blend { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--edge); box-shadow: 0 1px 0 var(--hi); }
   .layers { flex: 1; min-height: 0; overflow: hidden; margin: 8px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--edge); box-shadow: var(--bevel-in); }
   .lrow { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 6px; border-bottom: 1px solid rgba(0,0,0,.35); box-shadow: 0 1px 0 rgba(255,255,255,.025); color: var(--text); }
@@ -169,11 +210,11 @@
   .lrow .kind svg { width: 13px; height: 13px; }
   .lrow .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lrow small { color: var(--faint); font-size: 11px; }
-  .lrow.sel { background: linear-gradient(90deg, rgba(214,162,74,.22), rgba(214,162,74,.08)); box-shadow: inset 3px 0 0 var(--accent); }
+  .lrow.sel { background: linear-gradient(90deg, rgba(214,162,74,.22), var(--accent-soft)); box-shadow: inset 3px 0 0 var(--accent); }
   .lfoot { display: flex; gap: 3px; padding: 0 8px 8px; }
   .props { border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
   .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; background: var(--bg-3); border: 1px solid var(--edge); color: var(--dim); }
-  .chip.warn { color: var(--accent-hi); border-color: rgba(214,162,74,.4); }
+  .chip.warn { color: var(--accent-hi); border-color: var(--accent); }
 
   .status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 12px; font-size: 11.5px; color: var(--dim); background: linear-gradient(#202328, #1a1c20); border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
   .status .hint { margin-left: auto; color: var(--faint); }
@@ -224,11 +265,11 @@
     <div class="brand"><span class="mark"><svg class="i" style="width:14px;height:14px"><use href="#anvil"/></svg></span>Cardsmith</div>
     <span class="menu">File</span><span class="menu">Edit</span><span class="menu">Select</span><span class="menu">Templates</span><span class="menu">View</span>
     <div class="doc-title"><b>Llanowar Elves</b> &nbsp;·&nbsp; Normal &nbsp;·&nbsp; <span style="color:var(--faint)">unsaved</span></div>
-    <button class="btn icon ghost" title="Undo (Ctrl+Z)"><svg class="i"><use href="#undo"/></svg></button>
-    <button class="btn icon ghost" title="Redo (Ctrl+Shift+Z)"><svg class="i"><use href="#redo"/></svg></button>
+    <button class="btn ghost" title="Undo (Ctrl+Z)">Undo</button>
+    <button class="btn ghost" title="Redo (Ctrl+Shift+Z)">Redo</button>
     <span class="sep"></span>
     <button class="btn">Export PNG…</button>
-    <button class="btn icon ghost" title="Settings"><svg class="i"><use href="#gear"/></svg></button>
+    <button class="btn ghost" title="Settings">Settings</button>
   </header>
 
   <!-- options bar: only the tool in hand -->
@@ -261,14 +302,14 @@
     <section class="section">
       <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Template<span class="aside">37 in library</span></div>
       <div class="sec-body">
-        <div class="row"><select class="field grow"><option>Normal</option></select><button class="btn icon" title="Import, download, library folder"><svg class="i"><use href="#folder"/></svg></button></div>
+        <div class="row"><select class="field grow"><option>Normal</option></select><button class="btn" title="Import, download, library folder">Library…</button></div>
         <div class="frm"><span class="lbl">Look</span><select class="field"><option>Normal</option></select><span class="lbl">Shadows</span><select class="field"><option>As the template has them</option></select></div>
       </div>
     </section>
     <section class="section">
       <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Card</div>
       <div class="sec-body">
-        <div class="row"><input class="field grow" value="Llanowar Elves" /><button class="btn icon"><svg class="i"><use href="#search"/></svg></button></div>
+        <div class="row"><input class="field grow" value="Llanowar Elves" /><button class="btn">Find</button></div>
         <div class="prints">
           <span class="thumb on" style="background:linear-gradient(#7b9a5d,#33502a)"></span><span class="thumb" style="background:linear-gradient(#8aa46b,#45602f)"></span><span class="thumb" style="background:linear-gradient(#6a8a4f,#2c4422)"></span><span class="thumb" style="background:linear-gradient(#97ad78,#4d6a36)"></span><span class="thumb" style="background:linear-gradient(#5f7d47,#24391c)"></span>
         </div>
@@ -290,7 +331,7 @@
       <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Art &amp; fill</div>
       <div class="sec-body">
         <div class="row"><button class="btn">Choose art…</button><span class="note grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Llanowar Elves (Chris Rahn).jpg</span></div>
-        <div class="frm"><span class="lbl">Fill</span><div class="row"><select class="field grow"><option>Automatic</option></select><button class="btn icon" title="Another variation">↻</button></div></div>
+        <div class="frm"><span class="lbl">Fill</span><div class="row"><select class="field grow"><option>Automatic</option></select><button class="btn" title="Make the fill again, differently">Again</button></div></div>
       </div>
     </section>
   </aside>
@@ -340,42 +381,75 @@
       <span class="kv"><span class="lbl">Opacity</span><input class="field num" value="100%" /></span>
     </div>
     <div class="layers">
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#text"/></svg></span><span class="nm">Card Name</span><small>text</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Text and Icons</span><small>12</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">PT Box</span><small>6</small></div>
-      <div class="lrow hid"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Legendary Crown</span><small>6</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Pinlines &amp; Textbox</span><small>9</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Name &amp; Title Boxes</span><small>9</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Background</span><small>9</small></div>
-      <div class="lrow sel"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#image"/></svg></span><span class="nm">Layer 1</span><small>art</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#paint"/></svg></span><span class="nm">Fill</span><small>fill</small></div>
-      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#square"/></svg></span><span class="nm">Border</span><small>shape</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="nm">Card Name</span><small>text</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="nm">Text and Icons</span><small>12</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="nm">PT Box</span><small>6</small></div>
+      <div class="lrow hid"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="nm">Legendary Crown</span><small>6</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="nm">Pinlines &amp; Textbox</span><small>9</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="nm">Name &amp; Title Boxes</span><small>9</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="nm">Background</span><small>9</small></div>
+      <div class="lrow sel"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="nm">Layer 1</span><small>art</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="nm">Fill</span><small>fill</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="nm">Border</span><small>shape</small></div>
     </div>
     <div class="lfoot">
-      <button class="btn icon" title="New text layer"><svg class="i"><use href="#text"/></svg></button>
-      <button class="btn icon" title="New shape"><svg class="i"><use href="#square"/></svg></button>
-      <button class="btn icon" title="New layer from a picture"><svg class="i"><use href="#image"/></svg></button>
-      <button class="btn icon" title="New paint layer"><svg class="i"><use href="#paint"/></svg></button>
+      <button class="btn">New ▾</button>
       <span class="grow"></span>
-      <button class="btn icon" title="Layer effects"><svg class="i"><use href="#fx"/></svg></button>
-      <button class="btn icon" title="Duplicate (Ctrl+J)"><svg class="i"><use href="#copy"/></svg></button>
-      <button class="btn icon" title="Delete (Del)"><svg class="i"><use href="#trash"/></svg></button>
+      <button class="btn ghost" title="Duplicate (Ctrl+J)">Duplicate</button>
+      <button class="btn ghost" title="Delete (Del)">Delete</button>
     </div>
-    <section class="section props">
-      <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Layer 1<span class="aside">art</span></div>
-      <div class="sec-body">
+    <section class="lower" id="lower">
+      <div class="grip" title="Drag to make this taller or shorter"></div>
+      <div class="ptabs">
+        <span class="ptab on" id="pt-props">Properties</span><span class="ptab">History</span><span class="ptab" id="pt-time">Timings</span>
+        <button class="btn ghost shrink" title="Shrink to the tabs">▾</button>
+      </div>
+      <div class="lower-body" id="lb-props">
+        <div class="row" style="justify-content:space-between"><b>Layer 1</b><span class="note">art</span></div>
         <div class="row"><span class="chip">1024 × 760 px</span><span class="chip warn">shown at 2.6×</span></div>
         <div class="row"><select class="field" style="width:80px"><option>Fast</option></select><button class="btn primary grow">Upscale ×4</button></div>
         <div class="row lbl" style="gap:14px"><label><input type="checkbox" /> Clip</label><label><input type="checkbox" /> Lock</label><label><input type="checkbox" checked /> Mask</label></div>
       </div>
+      <div class="lower-body" id="lb-time" hidden>
+        <div class="timing">
+          <span class="h">Last stroke, 142 moves</span><span class="h">median</span><span class="h">worst</span>
+          <span>Core</span><span class="v">3.1 ms</span><span class="v">9.8 ms</span>
+          <span class="bar"><i style="width:31%"></i></span>
+          <span>To screen</span><span class="v">0.6 ms</span><span class="v">2.2 ms</span>
+          <span class="bar"><i style="width:8%"></i></span>
+          <span>Drag step</span><span class="v">12 ms</span><span class="v">22 ms</span>
+          <span class="bar"><i style="width:55%"></i></span>
+        </div>
+        <span class="note">Brush 64 px on Layer 1, zoom 62%</span>
+      </div>
     </section>
   </aside>
 
-  <!-- the edge strip: tabs that open and hide the dock -->
-  <div class="tabs">
-    <span class="vtab on" id="tab-layers"><svg class="i"><use href="#layers"/></svg>Layers</span>
-    <span class="vtab"><svg class="i"><use href="#clock"/></svg>History</span>
-    <button class="btn icon ghost hide-dock" id="hide" title="Hide the panels (Tab)"><svg class="i"><use href="#right"/></svg></button>
+  <!-- the folder tab that hides and shows the layers panel -->
+  <div class="folder-tab" id="ftab" title="Hide the layers (L)">Layers <kbd>L</kbd></div>
+
+  <div class="backdrop" id="settings" hidden>
+    <div class="dialog">
+      <div class="sec-head">Settings</div>
+      <div class="body">
+        <h4>Colour theme</h4>
+        <div class="themes">
+          <span class="theme"><span class="dot" style="background:#d6a24a"></span>Brass</span>
+          <span class="theme on"><span class="dot" style="background:#4f86e0"></span>Sapphire</span>
+          <span class="theme"><span class="dot" style="background:#3fae74"></span>Emerald</span>
+          <span class="theme"><span class="dot" style="background:#d2544a"></span>Ruby</span>
+          <span class="theme"><span class="dot" style="background:#9a6ad6"></span>Amethyst</span>
+          <span class="theme"><span class="dot" style="background:#a9b0bc"></span>Silver</span>
+        </div>
+        <h4>Template library</h4>
+        <code class="where">~/.local/share/app.cardsmith.desktop/templates</code>
+        <div class="row"><button class="btn">Show folder</button><button class="btn">Use another folder…</button></div>
+        <h4>Fonts</h4>
+        <code class="where">~/fonts/cards</code>
+        <div class="row"><button class="btn">Choose folder…</button></div>
+      </div>
+      <div class="foot"><button class="btn primary">Done</button></div>
+    </div>
   </div>
 
   <footer class="status">
@@ -384,19 +458,27 @@
   </footer>
 </div>
 <script>
-  // #collapsed: the dock hidden, the Select tool in hand with a selection.
+  // #collapsed: the layers hidden behind their tab, the Select tool in hand with a selection.
+  // #settings: the Settings dialog, Sapphire chosen, the Timings tab open under the layers.
+  const $ = (id) => document.getElementById(id);
   if (location.hash === "#collapsed") {
-    const app = document.getElementById("app");
-    app.classList.add("collapsed");
-    document.getElementById("opts-brush").hidden = true;
-    document.getElementById("opts-select").hidden = false;
-    document.getElementById("t-brush").classList.remove("on");
-    document.getElementById("t-select").classList.add("on");
-    document.getElementById("move-outline").hidden = true;
-    document.getElementById("sel-outline").hidden = false;
-    document.getElementById("hide").innerHTML = '<svg class="i"><use href="#left"/></svg>';
-    document.getElementById("hint").textContent = "Shift adds · Alt takes away · Ctrl+D deselects · Del erases inside";
-    document.getElementById("hide").title = "Show the panels (Tab)";
+    $("app").classList.add("collapsed");
+    $("opts-brush").hidden = true;
+    $("opts-select").hidden = false;
+    $("t-brush").classList.remove("on");
+    $("t-select").classList.add("on");
+    $("move-outline").hidden = true;
+    $("sel-outline").hidden = false;
+    $("ftab").title = "Show the layers (L)";
+    $("hint").textContent = "Shift adds · Alt takes away · Ctrl+D deselects · Del erases inside";
+  }
+  if (location.hash === "#settings") {
+    document.documentElement.dataset.theme = "sapphire";
+    $("settings").hidden = false;
+    $("pt-props").classList.remove("on");
+    $("pt-time").classList.add("on");
+    $("lb-props").hidden = true;
+    $("lb-time").hidden = false;
   }
 </script>
 </body>
