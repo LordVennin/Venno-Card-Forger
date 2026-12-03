@@ -190,6 +190,25 @@ fn subtract(a: Region, b: &Region) -> Vec<Region> {
     parts
 }
 
+/// A selection: how much of each document pixel in `region` is selected, 0..255, row by row.
+/// Pixels outside `region` are not selected.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Selection {
+    pub region: Region,
+    pub mask: Vec<u8>,
+}
+
+impl Selection {
+    /// How much of a document pixel is selected.
+    pub fn at(&self, x: i32, y: i32) -> u8 {
+        let r = self.region;
+        if x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h {
+            return 0;
+        }
+        self.mask.get(r.index(x, y)).copied().unwrap_or(0)
+    }
+}
+
 pub struct Session {
     doc: Doc,
     assets: AssetBytes,
@@ -1401,6 +1420,30 @@ impl Session {
         let wanted = if outside { self.layer_box(layer_id).unwrap_or(whole) } else { around };
         let Some(wanted) = wanted.intersect(&whole) else { return Err(err!("The selection is off the card")) };
         let cover = self.renderer.path_cover(&self.doc, &self.assets, d, wanted).ok_or_else(|| err!("The selection is empty"))?;
+        self.erase_cover(layer_id, wanted, &cover, outside, label)
+    }
+
+    /// Erase a layer where a selection is (or with `outside`, everywhere it is not), as much as each
+    /// pixel is selected, through the layer's mask, as one step of history.
+    pub fn erase_selection(&mut self, layer_id: &str, selection: &Selection, outside: bool, label: &str) -> Result<()> {
+        self.cancel_preview();
+        if self.stroke.is_some() {
+            return Err(err!("Finish the brush stroke first"));
+        }
+        let whole = self.whole();
+        let wanted = if outside { self.layer_box(layer_id).unwrap_or(whole) } else { selection.region };
+        let Some(wanted) = wanted.intersect(&whole) else { return Err(err!("The selection is off the card")) };
+        let mut cover = vec![0u8; wanted.area()];
+        for y in wanted.y..wanted.y + wanted.h {
+            for x in wanted.x..wanted.x + wanted.w {
+                cover[wanted.index(x, y)] = selection.at(x, y);
+            }
+        }
+        self.erase_cover(layer_id, wanted, &cover, outside, label)
+    }
+
+    /// Erase a layer through its mask by `cover` (how much of each pixel of `wanted`), or by what it leaves with `outside`.
+    fn erase_cover(&mut self, layer_id: &str, wanted: Region, cover: &[u8], outside: bool, label: &str) -> Result<()> {
         let (asset, offset, margin) = self.paint_mask(layer_id)?;
         let Some((area, before)) = self.mask_before(&asset, offset, wanted) else { return Ok(()) };
         let image = self.renderer.image_mut(&asset, &self.assets).ok_or_else(|| err!("The layer's mask is unavailable"))?;
@@ -1418,6 +1461,131 @@ impl Session {
         }
         self.mask_changed(asset, offset, margin, area, &before, label);
         Ok(())
+    }
+
+    /// The magic wand: select what of a layer is the color at a document point, to within
+    /// `tolerance` (0..255): the part touching the point if `contiguous`, or every part. The edge
+    /// is soft, as the magic eraser's is. The selection covers only what was found.
+    pub fn select_color(&mut self, layer_id: &str, x: f64, y: f64, tolerance: f32, contiguous: bool) -> Result<Selection> {
+        let whole = self.whole();
+        let (px, py) = (x.floor() as i32, y.floor() as i32);
+        let Some(area) = self.layer_box(layer_id).and_then(|b| b.intersect(&whole)) else {
+            return Err(err!("There is nothing of this layer at that point"));
+        };
+        if px < area.x || py < area.y || px >= area.x + area.w || py >= area.y + area.h {
+            return Err(err!("There is nothing of this layer at that point"));
+        }
+        let pixels = self.renderer.layer_pixels(&self.doc, &self.assets, layer_id, area);
+        let (w, h) = (area.w as usize, area.h as usize);
+        let data = &pixels.data;
+        let seed = (py - area.y) as usize * w + (px - area.x) as usize;
+        let wanted = [data[seed * 4] as i32, data[seed * 4 + 1] as i32, data[seed * 4 + 2] as i32, data[seed * 4 + 3] as i32];
+        if wanted[3] < 8 {
+            return Err(err!("There is nothing of this layer at that point"));
+        }
+        let distance = |i: usize| -> i32 {
+            let p = &data[i * 4..i * 4 + 4];
+            if p[3] < 8 {
+                return i32::MAX;
+            }
+            (p[0] as i32 - wanted[0]).abs().max((p[1] as i32 - wanted[1]).abs()).max((p[2] as i32 - wanted[2]).abs()).max((p[3] as i32 - wanted[3]).abs())
+        };
+        let tolerance = tolerance.clamp(0.0, 255.0) as i32;
+        // Just past what is found, a pixel nearly the color is partly selected: a soft edge.
+        let soft = |d: i32| -> u8 { if tolerance > 0 && d > tolerance && d <= tolerance * 2 { (255 * (tolerance * 2 - d) / tolerance) as u8 } else { 0 } };
+        let mut mask = vec![0u8; w * h];
+        if contiguous {
+            let mut queue = vec![seed];
+            mask[seed] = 255;
+            while let Some(i) = queue.pop() {
+                let (ix, iy) = (i % w, i / w);
+                let mut visit = |j: usize, queue: &mut Vec<usize>| {
+                    if mask[j] == 255 {
+                        return;
+                    }
+                    let d = distance(j);
+                    if d <= tolerance {
+                        mask[j] = 255;
+                        queue.push(j);
+                    } else {
+                        mask[j] = mask[j].max(soft(d));
+                    }
+                };
+                if ix > 0 { visit(i - 1, &mut queue); }
+                if ix + 1 < w { visit(i + 1, &mut queue); }
+                if iy > 0 { visit(i - w, &mut queue); }
+                if iy + 1 < h { visit(i + w, &mut queue); }
+            }
+        } else {
+            for (i, m) in mask.iter_mut().enumerate() {
+                if distance(i) <= tolerance {
+                    *m = 255;
+                }
+            }
+            for i in 0..w * h {
+                if mask[i] == 255 {
+                    continue;
+                }
+                let (ix, iy) = (i % w, i / w);
+                if (ix > 0 && mask[i - 1] == 255) || (ix + 1 < w && mask[i + 1] == 255) || (iy > 0 && mask[i - w] == 255) || (iy + 1 < h && mask[i + w] == 255) {
+                    mask[i] = soft(distance(i));
+                }
+            }
+        }
+        // Only the part that holds something.
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        for (i, m) in mask.iter().enumerate() {
+            if *m > 0 {
+                let (ix, iy) = (i % w, i / w);
+                (x0, y0, x1, y1) = (x0.min(ix), y0.min(iy), x1.max(ix + 1), y1.max(iy + 1));
+            }
+        }
+        let region = Region::new(area.x + x0 as i32, area.y + y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32);
+        let mut cut = Vec::with_capacity(region.area());
+        for iy in y0..y1 {
+            cut.extend_from_slice(&mask[iy * w + x0..iy * w + x1]);
+        }
+        Ok(Selection { region, mask: cut })
+    }
+
+    /// Copy what of a layer is selected onto a new paint layer just above it, as it shows on the
+    /// card (the selection's soft edge too), as one step. Returns the new layer's id. The layer
+    /// itself is not changed: erase it outside the selection to cut a figure out instead.
+    pub fn copy_selection(&mut self, layer_id: &str, selection: &Selection, name: &str) -> Result<String> {
+        self.cancel_preview();
+        if self.stroke.is_some() {
+            return Err(err!("Finish the brush stroke first"));
+        }
+        let whole = self.whole();
+        let area = self.layer_box(layer_id).and_then(|b| b.intersect(&selection.region)).and_then(|a| a.intersect(&whole)).ok_or_else(|| err!("Nothing of this layer is selected"))?;
+        let mut pixels = self.renderer.layer_pixels(&self.doc, &self.assets, layer_id, area);
+        let mut any = false;
+        for y in area.y..area.y + area.h {
+            for x in area.x..area.x + area.w {
+                let i = area.index(x, y) * 4 + 3;
+                pixels.data[i] = (pixels.data[i] as u32 * selection.at(x, y) as u32 / 255) as u8;
+                any |= pixels.data[i] > 0;
+            }
+        }
+        if !any {
+            return Err(err!("Nothing of this layer is selected"));
+        }
+        let path = crate::tree::locate(&self.doc, layer_id).ok_or_else(|| err!("No layer with id \"{layer_id}\""))?;
+        let (&at, parents) = path.split_last().expect("a located layer has a path");
+        let parent = if parents.is_empty() { self.doc.root.base.id.clone() } else { crate::tree::layer_at(&self.doc, parents).id().to_string() };
+        let mut n = 1;
+        while self.doc.assets.contains_key(&format!("paint-{n}")) || crate::tree::find(&self.doc, &format!("paint-{n}")).is_some() {
+            n += 1;
+        }
+        let id = format!("paint-{n}");
+        // A paint layer of its own, the size of what was copied, so it can be painted and erased like any other.
+        self.renderer.set_image(&id, Image { w: area.w, h: area.h, data: pixels.data });
+        self.painted.insert(id.clone());
+        let mut layer = pixel(&id, &id, [1.0, 0.0, area.x as f64, 0.0, 1.0, area.y as f64]);
+        layer.base_mut().name = name.to_string();
+        let asset = AssetRef { kind: AssetKind::Image, path: format!("assets/{id}.png"), width: Some(area.w as u32), height: Some(area.h as u32) };
+        self.execute(Edit::Batch { edits: vec![Edit::SetAsset { id: id.clone(), asset: Some(asset) }, Edit::AddLayer { parent, layer, index: Some(at + 1) }] }, &format!("Copy to {name}"))?;
+        Ok(id)
     }
 
     /// [`Session::magic_erase`] for an image layer that is shown enlarged and

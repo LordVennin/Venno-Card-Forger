@@ -217,3 +217,46 @@ fn on_an_enlarged_picture_the_magic_eraser_works_in_the_pictures_own_pixels_with
     assert_eq!((px(&mut s, 110, 40), px(&mut s, 190, 120)), ([255, 0, 0, 255], [0, 0, 255, 255]));
     assert_exact(&mut s);
 }
+
+#[test]
+fn the_magic_wand_selects_a_color_and_the_selection_erases_or_copies_what_it_covers() {
+    use cardsmith_core::session::Selection;
+    let (doc, assets) = scene();
+    let mut s = Session::new(doc, assets);
+    // The picture is at (100, 30): its blue square is (120..140, 50..70).
+    let blue = s.select_color("art", 130.0, 60.0, 10.0, true).unwrap();
+    assert_eq!(blue.region, cardsmith_core::raster::Region::new(120, 50, 20, 20));
+    assert!(blue.mask.iter().all(|m| *m == 255));
+    // Not contiguous: every red pixel, around the square, is one selection.
+    let red = s.select_color("art", 101.0, 31.0, 10.0, false).unwrap();
+    assert_eq!((red.region.w, red.region.h, red.at(130, 60), red.at(101, 31)), (60, 60, 0, 255));
+    // Nothing of the layer there.
+    assert!(s.select_color("art", 10.0, 100.0, 10.0, true).is_err());
+
+    // Copied: a new paint layer just above the picture, holding only the blue square.
+    let copy = s.copy_selection("art", &blue, "Blue").unwrap();
+    let order: Vec<&str> = s.doc().root.children.iter().map(|l| l.id()).collect();
+    assert_eq!(order, ["bg", "shape", "art", copy.as_str()]);
+    assert_eq!(s.labels().last().copied(), Some("Copy to Blue"));
+    // Hiding the picture leaves the copy showing just the square.
+    s.execute(cardsmith_core::commands::Edit::SetLayerProps { id: "art".into(), props: json!({ "visible": false }).as_object().unwrap().clone() }, "Hide").unwrap();
+    assert_eq!((px(&mut s, 130, 60), px(&mut s, 105, 35)), ([0, 0, 255, 255], [255, 255, 255, 255]));
+    assert_exact(&mut s);
+    assert!(s.undo() && s.undo());
+
+    // Erased outside the square: only the square of the picture is left, through its mask.
+    s.erase_selection("art", &blue, true, "Erase outside").unwrap();
+    assert_eq!((px(&mut s, 130, 60), px(&mut s, 105, 35)), ([0, 0, 255, 255], [255, 255, 255, 255]));
+    assert_exact(&mut s);
+    assert!(s.undo());
+    // Erased inside a half-selected rectangle: half of it shows through.
+    let half = Selection { region: cardsmith_core::raster::Region::new(100, 30, 10, 10), mask: vec![128; 100] };
+    s.erase_selection("art", &half, false, "Erase inside").unwrap();
+    let [r, g, b, _] = px(&mut s, 105, 35);
+    assert!(r == 255 && (120..136).contains(&g) && g == b, "{:?}", [r, g, b]);
+    assert_eq!(px(&mut s, 115, 45), [255, 0, 0, 255]);
+    assert_exact(&mut s);
+    // Copying where nothing of the layer is selected says so.
+    let empty = Selection { region: cardsmith_core::raster::Region::new(0, 0, 5, 5), mask: vec![255; 25] };
+    assert!(s.copy_selection("art", &empty, "Nothing").is_err());
+}

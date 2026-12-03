@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Doc, Layer } from "@cardsmith/doc";
-  import type { Brush, CoreState, Edit, Rect } from "./lib/core";
+  import type { Brush, CoreState, Edit, Rect, Selection } from "./lib/core";
+  import * as Sel from "./lib/selection";
   import { startCore, type FramePart, type RemoteCore } from "./lib/remote";
   import { hasNative, native } from "./lib/native";
   import { untrack } from "svelte";
@@ -36,7 +37,18 @@
   let selection = $state.raw<Rect | null>(null);
   let selecting: { x: number; y: number } | null = null;
   // Drawn freehand instead: the points of the outline, in document pixels. The rectangle is then its bounds.
-  let lasso = $state(false);
+  /**
+   * The selection: how much of each document pixel is selected (the rectangle or lasso above is only
+   * the shape being drawn). How it was drawn, and how the next one joins it (Shift adds, Alt takes away).
+   */
+  let sel = $state.raw<Selection | null>(null);
+  let selectMode = $state<"rect" | "lasso" | "wand">("rect");
+  let selectHow: Sel.Combine = "replace";
+  let wandTolerance = $state(32);
+  let wandContiguous = $state(true);
+  let featherBy = $state(8);
+  /** The selection's box, for placing its overlay. */
+  const selBox = $derived(sel ? Sel.bounds(sel) : null);
   let outline = $state.raw<{ x: number; y: number }[] | null>(null);
   let fillTier = $state("auto");
   let fillSeed = 1;
@@ -802,9 +814,13 @@
    * Paint over the selected rectangle of the selected layer's picture, made up from what is
    * around it. The patch goes on a layer of its own just above, so the picture itself is untouched.
    */
+  /**
+   * Paint over what is selected of the selected picture, made up from what is around it (the
+   * spot-healing engine, so any shape and a soft edge work). The result is a layer of its own.
+   */
   async function fillSelected() {
     const found = active ? find(active) : null;
-    if (!core || !selection || !found) return;
+    if (!core || !sel || !found) return;
     const layer = found.layer;
     if (layer.kind !== "pixel" && layer.kind !== "art" && layer.kind !== "fill") {
       status = "Select an image layer (a picture, the art or a fill) to fill part of.";
@@ -815,16 +831,16 @@
       status = "A turned or stretched layer cannot be filled this way yet.";
       return;
     }
-    // The rectangle in the picture's own pixels.
-    const hole: [number, number, number, number] = [(selection.x - tx) / a, (selection.y - ty) / a, (selection.x + selection.width - tx) / a, (selection.y + selection.height - ty) / a];
+    const shape = Sel.inPicture(sel, a, tx, ty);
     busy = true;
     status = "Filling the selection…";
     try {
-      const made = await native.fillSelection(await core.assetBytes(layer.asset), hole, fillTier, fillSeed++);
+      const seed = fillSeed++;
+      const made = await native.healSpot(await core.assetBytes(layer.asset), shape.mask, shape.at, shape.size, fillTier, seed);
       const id = newId("fill");
       await core.addAsset(id, await native.fillImage(made.ticket), false);
       const s = a * made.scale;
-      const fill = { ...base(id, "Fill"), kind: "fill", source: made.provider, params: { seed: fillSeed - 1, selection: hole }, asset: id, transform: [s, 0, tx + made.x * a, 0, s, ty + made.y * a] };
+      const fill = { ...base(id, "Fill"), kind: "fill", source: made.provider, params: { seed, selection: [...shape.at, ...shape.size] }, asset: id, transform: [s, 0, tx + made.x * a, 0, s, ty + made.y * a] };
       const edits: Edit[] = [{ type: "setAsset", id, asset: { kind: "image", path: `assets/${id}.png`, width: made.width, height: made.height } }, { type: "addLayer", parent: found.parent, layer: fill, index: found.index + 1 }];
       await core.execute({ type: "batch", edits }, "Fill the selection");
       await refresh();
@@ -956,22 +972,104 @@
     }
   }
 
-  /** The selection as a closed path in document pixels: the lasso's outline, or the rectangle. */
-  function selectionPath(): string | null {
-    if (!selection) return null;
-    if (outline && outline.length > 2) return "M" + outline.map((p) => `${p.x} ${p.y}`).join("L") + "Z";
+  /** The rectangle or lasso just drawn, as a selection (its edge smooth), joined to the one there is. */
+  function finishShape() {
+    if (!selection || !doc) return;
     const { x, y, width, height } = selection;
-    return `M${x} ${y}L${x + width} ${y}L${x + width} ${y + height}L${x} ${y + height}Z`;
+    const [x0, y0, w, h] = [Math.floor(x), Math.floor(y), Math.ceil(x + width) - Math.floor(x), Math.ceil(y + height) - Math.floor(y)];
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [w, h];
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    if (outline && outline.length > 2) outline.forEach((p, i) => (i ? ctx.lineTo(p.x - x0, p.y - y0) : ctx.moveTo(p.x - x0, p.y - y0)));
+    else ctx.rect(x - x0, y - y0, width, height);
+    ctx.closePath();
+    ctx.fill();
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4 + 3]!;
+    sel = Sel.combine(sel, { x: x0, y: y0, w, h, mask }, selectHow);
+    selection = null;
+    outline = null;
+  }
+
+  /** The magic wand: what of the selected layer is the color clicked, joined to the selection there is. */
+  async function wandAt(p: { x: number; y: number }, how: Sel.Combine) {
+    if (!core || !active) {
+      status = "Select the layer to pick a color from first.";
+      return;
+    }
+    try {
+      const found = await core.selectColor(active, p.x, p.y, wandTolerance, wandContiguous);
+      sel = Sel.combine(sel, found, how);
+      status = sel ? `Selected ${sel.w} × ${sel.h} px` : "Nothing is selected";
+    } catch (err) {
+      status = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  function deselect() {
+    sel = null;
+    selection = null;
+    outline = null;
+  }
+
+  function invertSelection() {
+    if (!doc) return;
+    sel = Sel.invert(sel, doc.width, doc.height);
+  }
+
+  function featherSelection() {
+    if (!sel || !doc || featherBy <= 0) return;
+    sel = Sel.feather(sel, featherBy, doc.width, doc.height);
   }
 
   /** Erase the selected layer inside the selection, or everything of it outside: how a figure is cut out. */
   function eraseSelection(outside: boolean) {
-    const path = selectionPath();
-    if (!path || !active) {
+    if (!sel || !active) {
       status = "Select a layer and mark out an area first.";
       return;
     }
-    run(outside ? "Erase outside" : "Erase inside", () => core!.eraseArea(active!, path, outside));
+    const chosen = sel;
+    run(outside ? "Erase outside" : "Erase inside", () => core!.eraseSelection(active!, chosen, outside));
+  }
+
+  /** Copy what of the selected layer is selected onto a layer of its own just above it (Photoshop's Layer via Copy). */
+  async function copySelection() {
+    const found = active ? find(active) : null;
+    if (!sel || !found || !core) {
+      status = "Select a layer and mark out an area first.";
+      return;
+    }
+    const chosen = sel;
+    let made = "";
+    await run("Copy to a new layer", async () => void (made = await core!.copySelection(found.layer.id, chosen, `${found.layer.name} (cut out)`)));
+    if (made) select(made);
+  }
+
+  // The selection drawn over the card: tinted inside, its edge marked.
+  function drawSelection(node: HTMLCanvasElement, s: Selection) {
+    const draw = (s: Selection) => {
+      [node.width, node.height] = [s.w, s.h];
+      const image = new ImageData(s.w, s.h);
+      const m = s.mask;
+      for (let y = 0; y < s.h; y++) {
+        for (let x = 0; x < s.w; x++) {
+          const i = y * s.w + x;
+          const v = m[i]!;
+          if (!v) continue;
+          const on = v >= 128;
+          const edge = on && (x === 0 || y === 0 || x === s.w - 1 || y === s.h - 1 || m[i - 1]! < 128 || m[i + 1]! < 128 || m[i - s.w]! < 128 || m[i + s.w]! < 128);
+          const o = i * 4;
+          if (edge) image.data.set([255, 255, 255, 255], o);
+          else image.data.set([70, 140, 255, Math.round(v * 0.3)], o);
+        }
+      }
+      node.getContext("2d")!.putImageData(image, 0, 0);
+    };
+    draw(s);
+    return { update: draw };
   }
 
   /** Load the mixer brush with the part of the card under the pointer, the brush's size across. */
@@ -1076,7 +1174,8 @@
       return;
     }
     capture(canvas!, e.pointerId);
-    if (e.button === 1 || e.button === 2 || e.altKey) {
+    // Alt+drag pans, except where Alt means something else (taking away from a selection).
+    if (e.button === 1 || e.button === 2 || (e.altKey && tool !== "select")) {
       panning = { x: e.clientX, y: e.clientY };
       return;
     }
@@ -1090,9 +1189,15 @@
       return;
     }
     if (tool === "select") {
+      const how: Sel.Combine = e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
+      if (selectMode === "wand") {
+        void wandAt(toDoc(e), how);
+        return;
+      }
       selecting = toDoc(e);
+      selectHow = how;
       selection = null;
-      outline = lasso ? [selecting] : null;
+      outline = selectMode === "lasso" ? [selecting] : null;
       return;
     }
     if (tool === "move") {
@@ -1207,6 +1312,11 @@
       return;
     }
     panning = null;
+    if (selecting) {
+      if (selection) finishShape();
+      // A click without a drag lets go of the selection.
+      else if (selectHow === "replace") deselect();
+    }
     selecting = null;
     down = false;
     // A stroke that is still being begun is let finish beginning, so its points have somewhere to go.
@@ -1248,12 +1358,20 @@
       step(e.key === "]" ? 1 : -1);
     } else if (mod && e.key.toLowerCase() === "j") {
       e.preventDefault();
-      duplicateSelected();
+      // With a selection, Photoshop's Layer via Copy; without, the whole layer.
+      if (sel) void copySelection();
+      else duplicateSelected();
     } else if (e.key === "Escape" && drag) {
       drag = null;
       dragPoint = null;
       void core!.dragEnd(false).then(() => refresh()).then(() => refine());
-    } else if ((e.key === "Delete" || e.key === "Backspace") && active && tool === "select" && selection) {
+    } else if (mod && e.key.toLowerCase() === "d" && sel) {
+      e.preventDefault();
+      deselect();
+    } else if (mod && e.shiftKey && e.key.toLowerCase() === "i") {
+      e.preventDefault();
+      invertSelection();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && active && sel) {
       e.preventDefault();
       eraseSelection(false);
     } else if ((e.key === "Delete" || e.key === "Backspace") && active && tool === "move") {
@@ -1267,7 +1385,7 @@
     else if (e.key.toLowerCase() === "i") tool = "pick";
     else if (e.key.toLowerCase() === "m") tool = "select";
     else if (e.key.toLowerCase() === "w") tool = "magic";
-    else if (e.key === "Escape" && selection) (selection = null), (outline = null);
+    else if (e.key === "Escape" && (sel || selection)) deselect();
     else if (e.key.toLowerCase() === "t" && !mod) newText();
     else if (e.key === "[") size = Math.max(1, Math.round(size / 1.25));
     else if (e.key === "]") size = Math.min(1000, Math.round(size * 1.25) + 1);
@@ -1376,15 +1494,28 @@
     {/if}
     <button class:active={tool === "pick"} onclick={() => (tool = "pick")} title="Take the brush color from the picture (I)">Eyedropper</button>
     {#if hasNative}<button class:active={tool === "heal"} onclick={() => (tool = "heal")} title="Spot healing (J): brush over a mark, a signature or a speck on the selected picture, and it is made again from what is around it, on a layer of its own">Heal</button>{/if}
-    <button class:active={tool === "select"} onclick={() => (tool = "select")} title="Mark out a rectangle (M)">Select</button>
+    <button class:active={tool === "select"} onclick={() => (tool = "select")} title="Select part of the card (M): a rectangle, freehand, or by color. Shift adds to the selection, Alt takes away.">Select</button>
     {#if tool === "select"}
-      <label title="Draw the selection freehand instead of as a rectangle"><input type="checkbox" bind:checked={lasso} /> Lasso</label>
+      <select bind:value={selectMode} title="How to select">
+        <option value="rect">Rectangle</option>
+        <option value="lasso">Lasso</option>
+        <option value="wand">Magic wand</option>
+      </select>
+      {#if selectMode === "wand"}
+        <label title="How different a color may be and still be selected">Tolerance <input type="range" min="0" max="128" bind:value={wandTolerance} /> <output>{wandTolerance}</output></label>
+        <label title="Only the part touching the click; off: that color everywhere on the layer"><input type="checkbox" bind:checked={wandContiguous} /> Contiguous</label>
+      {/if}
     {/if}
-    {#if selection}
+    {#if sel}
+      <span class="divider"></span>
       <button onclick={() => eraseSelection(false)} disabled={busy || !active} title="Erase the selected layer inside the selection (Delete). Nothing is lost: the eraser's Restore brings it back.">Erase inside</button>
-      <button onclick={() => eraseSelection(true)} disabled={busy || !active} title="Erase everything of the selected layer outside the selection: draw around a figure, then this cuts it out.">Erase outside</button>
+      <button onclick={() => eraseSelection(true)} disabled={busy || !active} title="Erase everything of the selected layer outside the selection: select a figure, then this cuts it out.">Erase outside</button>
+      <button onclick={copySelection} disabled={busy || !active} title="Copy what of the selected layer is selected onto a layer of its own just above it (Ctrl+J)">Copy to layer</button>
+      <button onclick={invertSelection} title="Select everything else instead (Ctrl+Shift+I)">Invert</button>
+      <label title="Soften the selection's edge by this many pixels"><button onclick={featherSelection}>Feather</button><input class="number" type="number" min="1" max="200" bind:value={featherBy} />px</label>
+      <button onclick={deselect} title="Let go of the selection (Ctrl+D, Esc)">Deselect</button>
     {/if}
-    {#if hasNative && tool === "heal" && !selection}
+    {#if hasNative && tool === "heal" && !sel}
       <select bind:value={fillTier} title="How to heal">
         <option value="auto">Automatic</option>
         <option value="sd">Stable Diffusion</option>
@@ -1392,7 +1523,7 @@
         <option value="patchmatch">PatchMatch</option>
       </select>
     {/if}
-    {#if hasNative && selection}
+    {#if hasNative && sel}
       <button onclick={fillSelected} disabled={busy || !active} title="Paint over the selection on the selected image layer, made up from what is around it. The result is its own layer.">Fill selection</button>
       <select bind:value={fillTier} title="How to make the fill">
         <option value="auto">Automatic</option>
@@ -1430,9 +1561,27 @@
   {#if hasNative && core}
     <CardPanel bind:this={panel} {core} bind:busy bind:focusField say={(text) => (status = text)} changed={cardChanged} opened={cardOpened} demoFill={async ([x, y, width, height]) => {
       select(layers.find((l) => l.layer.role === "card.art")?.layer.id);
-      selection = { x, y, width, height };
+      sel = { x, y, w: width, h: height, mask: new Uint8Array(width * height).fill(255) };
       fillTier = "patchmatch";
       await fillSelected();
+    }} demoSelect={async (point, actions) => {
+      // The magic wand on the art at a point (fractions of the art), then the selection's actions in turn.
+      const art = (function walk(list: Layer[]): Layer | undefined { for (const l of list) { if (l.role === "card.art") return l; if (l.kind === "group") { const inner = walk(l.children); if (inner) return inner; } } })(doc!.root.children);
+      if (!art || art.kind !== "art" || !art.asset) return;
+      select(art.id);
+      tool = "select";
+      selectMode = "wand";
+      const [a, , tx, , , ty] = art.transform;
+      const asset = doc!.assets[art.asset]!;
+      await wandAt({ x: tx + point[0] * (asset.width ?? 1) * a, y: ty + point[1] * (asset.height ?? 1) * a }, "replace");
+      for (const action of actions) {
+        if (action === "feather") featherSelection();
+        else if (action === "invert") invertSelection();
+        else if (action === "copy") await copySelection();
+        else if (action === "erase-outside") eraseSelection(true);
+        else if (action === "hide-art") await core!.execute({ type: "setLayerProps", id: art.id, props: { visible: false } }, "Hide the art");
+        await new Promise((r) => setTimeout(r, 300));
+      }
     }} demoHeal={async (path, brush) => {
       // The art selected, a path brushed over it with the healing brush, as a hand would.
       const art = layers.find((l) => l.layer.role === "card.art")?.layer ?? (function walk(list: Layer[]): Layer | undefined { for (const l of list) { if (l.role === "card.art") return l; if (l.kind === "group") { const inner = walk(l.children); if (inner) return inner; } } })(doc!.root.children);
@@ -1543,6 +1692,10 @@
           onpointerup={() => void flush().then(() => endDrag())}
         ></div>
       </div>
+    {/if}
+    {#if sel && selBox}
+      {@const at = onScreen(selBox)}
+      <canvas class="selection" style:left="{at.left}px" style:top="{at.top}px" style:width="{at.width}px" style:height="{at.height}px" use:drawSelection={sel}></canvas>
     {/if}
     {#if selection && outline && outline.length > 2}
       <svg class="lasso"><polygon points={outline.map((p) => `${((p.x - view.x) * view.scale) / dpr()},${((p.y - view.y) * view.scale) / dpr()}`).join(" ")} /></svg>
@@ -1799,6 +1952,7 @@
   .handle { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #1f5fd0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
   .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .lasso polygon { fill: rgba(91, 157, 255, 0.12); stroke: #fff; stroke-width: 1; stroke-dasharray: 4 3; paint-order: stroke; filter: drop-shadow(0 0 1px #000); }
+  .selection { position: absolute; pointer-events: none; image-rendering: pixelated; z-index: 1; }
   .marquee { position: absolute; border: 1px dashed #fff; outline: 1px dashed #000; pointer-events: none; box-sizing: border-box; }
   header select { background: #3a3d43; color: inherit; border: 1px solid #50545c; border-radius: 4px; padding: 3px 6px; font: inherit; }
   .handle.turn { left: 50%; top: -22px; border-radius: 50%; cursor: grab; }

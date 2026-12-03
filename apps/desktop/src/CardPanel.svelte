@@ -21,6 +21,7 @@
     demoReorder,
     demoDrag,
     demoHeal,
+    demoSelect,
   }: {
     core: RemoteCore;
     busy?: boolean;
@@ -40,6 +41,8 @@
     demoDrag?: () => Promise<string>;
     /** For the app's own check: heal along this path (in the art's own pixels, as fractions of its size) with the spot healing brush. */
     demoHeal?: (path: [number, number][], size: number) => Promise<void>;
+    /** For the app's own check: the magic wand on the art at a point (fractions of the art), then these actions. */
+    demoSelect?: (point: [number, number], actions: string[]) => Promise<void>;
   } = $props();
 
   let settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
@@ -115,7 +118,7 @@
   async function demo() {
     const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
     if (!text) return;
-    const want = JSON.parse(text) as { heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+    const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
     tier = want.tier ?? tier;
     if (want.settings) {
       showSettings = true;
@@ -170,6 +173,7 @@
     }
     if (want.fillSelection) await demoFill?.(want.fillSelection);
     if (want.heal) await demoHeal?.(want.heal.path, want.heal.size);
+    if (want.select) await demoSelect?.(want.select.at, want.select.then);
     if (want.save) await native.writeFile(want.save, await core.saveAvailable());
     if (want.export) {
       await native.writeFile(want.export, await core.exportPng());

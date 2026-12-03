@@ -21,7 +21,7 @@ use cardsmith_core::paint::Brush;
 use cardsmith_core::raster::Region;
 use cardsmith_core::samples;
 use cardsmith_core::serialize::{load_cardsmith_available, parse_doc, AssetBytes};
-use cardsmith_core::session::{Session, View};
+use cardsmith_core::session::{Selection, Session, View};
 use cardsmith_engine::workbench::{BuildRequest, Workbench};
 use cardsmith_engine::Template;
 use std::cell::RefCell;
@@ -419,6 +419,57 @@ pub unsafe extern "C" fn cs_erase_area(ptr: *const u8, len: usize, path_ptr: *co
     let id = text(ptr, len);
     let path = text(path_ptr, path_len);
     attempt(|s| s.session.erase_area(id?, path?, outside == 1, if outside == 1 { "Erase outside the selection" } else { "Erase the selection" }).map_err(|e| e.to_string()))
+}
+
+/// The magic wand: select what of a layer is the color at a document point. The output buffer
+/// holds the selection's left, top, width and height (four little-endian i32) and then its mask.
+///
+/// # Safety
+/// `(ptr, len)` must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_select_color(ptr: *const u8, len: usize, x: f64, y: f64, tolerance: f32, contiguous: u32) -> u32 {
+    let id = text(ptr, len);
+    attempt(|s| {
+        let found = s.session.select_color(id?, x, y, tolerance, contiguous == 1).map_err(|e| e.to_string())?;
+        let r = found.region;
+        s.out = [r.x, r.y, r.w, r.h].iter().flat_map(|v| v.to_le_bytes()).chain(found.mask).collect();
+        Ok(())
+    })
+}
+
+/// A selection handed over by the host: its place and size, and its mask (one byte a pixel).
+unsafe fn selection(x: i32, y: i32, w: i32, h: i32, mask_ptr: *const u8, mask_len: usize) -> Result<Selection, String> {
+    let mask = bytes(mask_ptr, mask_len).to_vec();
+    if w <= 0 || h <= 0 || mask.len() != (w as usize) * (h as usize) {
+        return Err("The selection is empty".into());
+    }
+    Ok(Selection { region: Region::new(x, y, w, h), mask })
+}
+
+/// Erase a layer where a selection is, or with `outside` 1 everywhere it is not. One undoable step.
+///
+/// # Safety
+/// All `(ptr, len)` pairs must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_erase_selection(ptr: *const u8, len: usize, x: i32, y: i32, w: i32, h: i32, mask_ptr: *const u8, mask_len: usize, outside: u32) -> u32 {
+    let id = text(ptr, len);
+    let selection = selection(x, y, w, h, mask_ptr, mask_len);
+    attempt(|s| s.session.erase_selection(id?, &selection?, outside == 1, if outside == 1 { "Erase outside the selection" } else { "Erase the selection" }).map_err(|e| e.to_string()))
+}
+
+/// Copy what of a layer is selected onto a new paint layer just above it. Its id is in the output buffer.
+///
+/// # Safety
+/// All `(ptr, len)` pairs must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_copy_selection(ptr: *const u8, len: usize, x: i32, y: i32, w: i32, h: i32, mask_ptr: *const u8, mask_len: usize, name_ptr: *const u8, name_len: usize) -> u32 {
+    let id = text(ptr, len);
+    let name = text(name_ptr, name_len);
+    let selection = selection(x, y, w, h, mask_ptr, mask_len);
+    attempt(|s| {
+        s.out = s.session.copy_selection(id?, &selection?, name?).map_err(|e| e.to_string())?.into_bytes();
+        Ok(())
+    })
 }
 
 /// Copy a layer (and everything in it) just above itself. The copy's id is in the output buffer.

@@ -49,6 +49,9 @@ type Exports = {
   cs_redo(): number;
   cs_add_font(ptr: number, len: number): number;
   cs_add_paint_layer(namePtr: number, nameLen: number): number;
+  cs_select_color(ptr: number, len: number, x: number, y: number, tolerance: number, contiguous: number): number;
+  cs_erase_selection(ptr: number, len: number, x: number, y: number, w: number, h: number, maskPtr: number, maskLen: number, outside: number): number;
+  cs_copy_selection(ptr: number, len: number, x: number, y: number, w: number, h: number, maskPtr: number, maskLen: number, namePtr: number, nameLen: number): number;
   cs_load_mixer(x: number, y: number, size: number): void;
   cs_clear_mixer(): void;
   cs_add_paint_layer_above(namePtr: number, nameLen: number, abovePtr: number, aboveLen: number): number;
@@ -107,6 +110,8 @@ export type CoreState = { canUndo: boolean; canRedo: boolean; labels: string[]; 
 /** `scale` screen pixels per document pixel, with document point (x, y) at the view's top-left. */
 export type View = { scale: number; x: number; y: number; width: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
+/** A selection: how much of each document pixel from (x, y), `w` × `h`, is selected (0..255, row by row). */
+export type Selection = { x: number; y: number; w: number; h: number; mask: Uint8Array };
 
 export type Brush = {
   /** Diameter in document pixels. */
@@ -370,6 +375,27 @@ export class Core {
    */
   eraseArea(id: string, path: string, outside: boolean): void {
     this.check(this.passText(id, (ptr, len) => this.passText(path, (pathPtr, pathLen) => this.x.cs_erase_area(ptr, len, pathPtr, pathLen, outside ? 1 : 0))));
+  }
+
+  /** The magic wand: what of a layer is the color at a document point, to within `tolerance` (0..255), as a selection. */
+  selectColor(id: string, x: number, y: number, tolerance: number, contiguous: boolean): Selection {
+    this.check(this.passText(id, (ptr, len) => this.x.cs_select_color(ptr, len, x, y, tolerance, contiguous ? 1 : 0)));
+    const out = this.out();
+    const [sx, sy, w, h] = [0, 4, 8, 12].map((i) => new DataView(out.buffer, out.byteOffset + i, 4).getInt32(0, true)) as [number, number, number, number];
+    return { x: sx, y: sy, w, h, mask: out.slice(16) };
+  }
+
+  /** Erase a layer where a selection is (as much as each pixel is selected), or with `outside` everywhere it is not. One undoable step. */
+  eraseSelection(id: string, selection: Selection, outside: boolean): void {
+    const { x, y, w, h, mask } = selection;
+    this.check(this.passText(id, (ptr, len) => this.pass(mask, (maskPtr, maskLen) => this.x.cs_erase_selection(ptr, len, x, y, w, h, maskPtr, maskLen, outside ? 1 : 0))));
+  }
+
+  /** Copy what of a layer is selected onto a new paint layer just above it. Returns its id. */
+  copySelection(id: string, selection: Selection, name: string): string {
+    const { x, y, w, h, mask } = selection;
+    this.check(this.passText(id, (ptr, len) => this.pass(mask, (maskPtr, maskLen) => this.passText(name, (namePtr, nameLen) => this.x.cs_copy_selection(ptr, len, x, y, w, h, maskPtr, maskLen, namePtr, nameLen)))));
+    return decoder.decode(this.out());
   }
 
   /** Copy a layer (and everything in it) just above itself, as one undoable step. Returns the copy's id. */
