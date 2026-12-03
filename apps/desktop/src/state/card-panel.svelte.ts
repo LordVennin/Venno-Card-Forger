@@ -42,7 +42,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
   card.tier = want.tier ?? card.tier;
   if (want.settings) {
     card.showSettings = true;
@@ -79,7 +79,6 @@ async function demo() {
   }
   card.search = want.card;
   await find();
-  if (want.symbols) card.palette = { field: "oracle_text", filter: "" };
   if (want.reorder) say(await demoReorder());
   // Click these, one after another, as a person would (CSS selectors; the first match of each).
   for (const selector of want.click ?? []) {
@@ -413,39 +412,6 @@ export function setsSymbolAgain() {
   card.ownSymbol = false;
   symbolFor = "";
   setChanged();
-}
-
-// ---- the symbol palette --------------------------------------------------------------
-
-let paletteTarget: HTMLInputElement | HTMLTextAreaElement | null = null;
-
-/** After typing in a field that takes symbols: an unfinished "{…" before the cursor opens the palette. */
-export function symbolsTyped(field: "mana_cost" | "oracle_text", el: HTMLInputElement | HTMLTextAreaElement) {
-  const before = el.value.slice(0, el.selectionStart ?? el.value.length);
-  const open = /\{([^{}\s]*)$/.exec(before);
-  paletteTarget = el;
-  const palette = card.palette;
-  card.palette = open ? { field, filter: open[1]!.toUpperCase() } : palette?.field === field && !palette.filter ? palette : null;
-}
-
-export function togglePalette(field: "mana_cost" | "oracle_text", el: HTMLInputElement | HTMLTextAreaElement | null) {
-  paletteTarget = el;
-  card.palette = card.palette?.field === field ? null : { field, filter: "" };
-}
-
-/** Put a symbol in at the cursor, in place of an unfinished "{…" if one was being typed. */
-export function insertSymbol(symbol: string) {
-  const el = paletteTarget;
-  const palette = card.palette;
-  if (!el || !palette) return;
-  const at = el.selectionStart ?? el.value.length;
-  const before = el.value.slice(0, at).replace(/\{[^{}\s]*$/, "");
-  const text = before + symbol + el.value.slice(el.selectionEnd ?? at);
-  edit(palette.field, text);
-  card.palette = { field: palette.field, filter: "" };
-  el.value = text;
-  el.focus();
-  el.setSelectionRange(before.length + symbol.length, before.length + symbol.length);
 }
 
 // ---- art and building ------------------------------------------------------------------

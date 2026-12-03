@@ -138,7 +138,7 @@ Each of these was asked for and decided with the owner (see the Decisions log):
     selectors in this brief and in `CLAUDE.md` with them.
   - The demo hook (`demo()` in `state/card-panel.svelte.ts`) and the editor's side of it
     in `state/demo.ts`. It is how anyone checks the window without a display. Keep every key
-    working: `template`, `card`, `art`, `tier`, `symbols`, `export`, `save`,
+    working: `template`, `card`, `art`, `tier`, `export`, `save`,
     `fillSelection`, `reorder`, `open`, `rename`, `import`, `download`, `settings`,
     `dragCheck`, `focus`, `click`, `heal`, `select`. They are described in `CLAUDE.md`.
 

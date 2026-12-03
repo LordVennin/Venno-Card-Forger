@@ -6,7 +6,6 @@
 import type { CreditLine } from "../lib/core";
 import type { Extras, Printing, SetEntry, SettingsView, TemplateEntry, TierState } from "../lib/native";
 import type { ImportStatus } from "../lib/importing";
-import { SYMBOL_GROUPS } from "../lib/symbols";
 
 class CardState {
   settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
@@ -54,9 +53,6 @@ class CardState {
   setName = $state("");
   ownSymbol = $state(false);
 
-  // The symbol palette: open under the field it types into, narrowed by what follows a "{".
-  palette = $state<{ field: "mana_cost" | "oracle_text"; filter: string } | null>(null);
-
   /** What was typed in the power and toughness box, kept as typed (so "2" does not become "2/"), until another card or face is shown. */
   ptTyped = $state<string | null>(null);
 
@@ -77,10 +73,6 @@ class CardState {
   });
 
   readonly currentSet = $derived(this.sets.find((s) => s.code === String(this.raw?.set ?? "").toLowerCase()));
-
-  readonly offered = $derived(
-    SYMBOL_GROUPS.map((g) => ({ name: g.name, symbols: g.symbols.filter((s) => !this.palette?.filter || s.slice(1).startsWith(this.palette.filter)) })).filter((g) => g.symbols.length),
-  );
 }
 
 export const card = new CardState();
