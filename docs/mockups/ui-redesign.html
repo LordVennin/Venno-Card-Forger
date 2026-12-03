@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<!--
+  A static mock-up of the proposed desktop layout (docs/UI_PLAN.md). No logic: it is
+  only for looking at. Open it in a browser; add #collapsed to the address to see the
+  right dock hidden and the Select tool in hand with a selection.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Cardsmith: layout mock-up</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* Surfaces, darkest to lightest */
+    --bg-0: #121317;   /* around the card */
+    --bg-1: #1b1d22;   /* panels */
+    --bg-2: #23262c;   /* raised: section heads, fields' frame */
+    --bg-3: #2d3139;   /* buttons */
+    --bg-4: #383d46;   /* hover */
+    --well: #14161a;   /* sunken: inputs, lists */
+    --edge: #08090b;   /* hard outer edge */
+    --hi: rgba(255, 255, 255, 0.075); /* bevel light (top-left) */
+    --lo: rgba(0, 0, 0, 0.55);        /* bevel shade (bottom-right) */
+    --text: #e3e4e8;
+    --dim: #9da1ab;
+    --faint: #686d78;
+    --accent: #d6a24a;     /* brass */
+    --accent-hi: #f1c46d;
+    --accent-ink: #1c1408;
+    --accent-soft: rgba(214, 162, 74, 0.16);
+    --danger: #d65a4a;
+    --radius: 5px;
+    --bevel-out: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
+    --bevel-in: inset 1px 1px 0 var(--lo), inset -1px -1px 0 var(--hi);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg-0); color: var(--text); font: 13px/1.35 Inter, "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* ---------- the bevelled building blocks ---------- */
+  .panel { background: var(--bg-1); box-shadow: var(--bevel-out); border: 1px solid var(--edge); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 26px; padding: 0 10px; border-radius: var(--radius);
+    color: var(--text); font: inherit; font-size: 12.5px; white-space: nowrap;
+    background: linear-gradient(#353a43, #2a2e35); border: 1px solid var(--edge);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.09), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.03);
+  }
+  .btn:hover { background: linear-gradient(#3e444e, #31353d); }
+  .btn.primary { background: linear-gradient(var(--accent-hi), var(--accent)); color: var(--accent-ink); font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.25); }
+  .btn.icon { width: 26px; padding: 0; }
+  .btn.ghost { background: none; border-color: transparent; box-shadow: none; color: var(--dim); }
+  .btn.ghost:hover { background: var(--bg-3); color: var(--text); }
+  .btn[aria-pressed="true"] { background: linear-gradient(#1a1c21, #23262c); box-shadow: var(--bevel-in); color: var(--accent-hi); }
+  .seg { display: inline-flex; border: 1px solid var(--edge); border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 0 rgba(255,255,255,.03); }
+  .seg .btn { border: none; border-radius: 0; border-right: 1px solid var(--edge); height: 24px; }
+  .seg .btn:last-child { border-right: none; }
+  .field, select.field {
+    height: 26px; padding: 0 8px; border-radius: var(--radius); font: inherit; font-size: 12.5px; color: var(--text);
+    background: var(--well); border: 1px solid var(--edge); box-shadow: var(--bevel-in); min-width: 0;
+  }
+  select.field { appearance: none; padding-right: 24px; background: var(--well) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' stroke='%239da1ab' stroke-width='1.5' fill='none'/></svg>") no-repeat right 8px center; }
+  textarea.field { height: auto; padding: 6px 8px; resize: none; line-height: 1.45; }
+  .num { width: 46px; text-align: right; font-variant-numeric: tabular-nums; padding: 0 6px; }
+  .slider { position: relative; width: 92px; height: 6px; border-radius: 3px; background: var(--well); box-shadow: var(--bevel-in); border: 1px solid var(--edge); }
+  .slider .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: linear-gradient(var(--accent-hi), var(--accent)); }
+  .slider .knob { position: absolute; top: 50%; width: 13px; height: 13px; margin: -7px 0 0 -7px; border-radius: 50%; background: linear-gradient(#f2f2f4, #b9bcc4); border: 1px solid var(--edge); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .lbl { color: var(--dim); font-size: 12px; }
+  .kv { display: inline-flex; align-items: center; gap: 7px; }
+  .sep { width: 1px; align-self: stretch; margin: 5px 4px; background: var(--edge); box-shadow: 1px 0 0 var(--hi); }
+  .swatch { width: 26px; height: 26px; border-radius: var(--radius); border: 1px solid var(--edge); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+  kbd { font: 11px/1 ui-monospace, monospace; color: var(--faint); }
+
+  /* ---------- the frame of the window ---------- */
+  .app { display: grid; height: 100vh; grid-template:
+      "top top top top top" 38px
+      "opts opts opts opts opts" 36px
+      "card rail stage dock tabs" 1fr
+      "status status status status status" 24px / 300px 46px 1fr 286px 28px; }
+  .app.collapsed { grid-template-columns: 300px 46px 1fr 0 28px; }
+  .app.collapsed .dock { display: none; }
+
+  .top { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: linear-gradient(#2a2d34, #1f2227); border-bottom: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: .02em; margin-right: 8px; }
+  .brand .mark { width: 20px; height: 20px; border-radius: 4px; background: linear-gradient(135deg, var(--accent-hi), #9c6b22); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 0 0 1px var(--edge); display: grid; place-items: center; color: var(--accent-ink); }
+  .menu { color: var(--dim); padding: 0 9px; height: 26px; display: inline-flex; align-items: center; border-radius: var(--radius); }
+  .menu:hover, .menu.open { background: var(--bg-3); color: var(--text); box-shadow: var(--bevel-out); }
+  .doc-title { flex: 1; text-align: center; color: var(--dim); font-size: 12.5px; }
+  .doc-title b { color: var(--text); font-weight: 600; }
+  .zoom { display: inline-flex; align-items: center; gap: 2px; }
+  .zoom .field { width: 56px; text-align: center; }
+
+  .opts { grid-area: opts; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--bg-2); border-bottom: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
+  .tool-name { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; padding-right: 6px; }
+  .tool-name svg { color: var(--accent-hi); }
+  .opts .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .selection-bar { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 6px; background: rgba(214,162,74,.08); border: 1px solid rgba(214,162,74,.35); box-shadow: var(--bevel-out); }
+  .selection-bar .lbl { color: var(--accent-hi); font-weight: 600; margin-right: 2px; }
+
+  /* tool rail */
+  .rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; background: var(--bg-1); border-right: 1px solid var(--edge); box-shadow: var(--bevel-out); }
+  .tool { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; color: var(--dim); border: 1px solid transparent; }
+  .tool:hover { background: var(--bg-3); color: var(--text); box-shadow: var(--bevel-out); border-color: var(--edge); }
+  .tool.on { background: linear-gradient(#17191d, #202329); color: var(--accent-hi); border-color: var(--edge); box-shadow: var(--bevel-in); }
+  .tool.on::before { content: ""; position: absolute; left: -7px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
+  .tool svg { width: 18px; height: 18px; }
+  .rail hr { width: 24px; border: none; height: 1px; background: var(--edge); box-shadow: 0 1px 0 var(--hi); margin: 4px 0; }
+  .colors { margin-top: auto; position: relative; width: 34px; height: 34px; }
+  .colors .fg, .colors .bg { position: absolute; width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--edge); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+  .colors .fg { left: 0; top: 0; background: #c53a2c; z-index: 1; }
+  .colors .bg { right: 0; bottom: 0; background: #f4f1ea; }
+
+  /* left card panel and right dock share the section look */
+  .card-panel { grid-area: card; overflow: hidden auto; border-right: 1px solid var(--edge); background: var(--bg-1); box-shadow: var(--bevel-out); }
+  .section { border-bottom: 1px solid var(--edge); box-shadow: 0 1px 0 var(--hi); }
+  .sec-head { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; background: linear-gradient(#2a2d34, #22252b); box-shadow: inset 0 1px 0 var(--hi); font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  .sec-head .chev { width: 12px; height: 12px; transition: transform .15s; }
+  .section.closed .chev { transform: rotate(-90deg); }
+  .section.closed .sec-body { display: none; }
+  .sec-head .aside { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); }
+  .sec-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .frm { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 7px 8px; align-items: center; }
+  .frm .lbl { text-align: right; }
+  .frm > .field { width: 100%; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .prints { display: flex; gap: 5px; overflow: hidden; }
+  .thumb { width: 44px; height: 61px; border-radius: 3px; border: 1px solid var(--edge); flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+  .thumb.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .sym { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 10px; font-weight: 700; color: #111; border: 1px solid #0007; }
+  .note { color: var(--faint); font-size: 11.5px; }
+
+  /* canvas */
+  .stage { grid-area: stage; position: relative; overflow: hidden; background:
+      radial-gradient(ellipse at center, rgba(255,255,255,.035), transparent 70%),
+      repeating-conic-gradient(#191b1f 0% 25%, #15171a 0% 50%) 0 0 / 18px 18px;
+      box-shadow: inset 0 0 0 1px var(--edge), inset 0 8px 18px -10px rgba(0,0,0,.8); }
+  .mock-card { position: absolute; left: 50%; top: 50%; width: 400px; height: 558px; transform: translate(-50%, -50%); border-radius: 18px; background: #0c0c0c; padding: 16px; box-shadow: 0 18px 40px rgba(0,0,0,.6), 0 0 0 1px #000; }
+  .mc-in { height: 100%; border-radius: 6px; background: linear-gradient(160deg, #6f8f55, #3f5a31); padding: 9px; display: flex; flex-direction: column; gap: 6px; }
+  .mc-bar { height: 32px; border-radius: 12px / 16px; background: linear-gradient(#e9e3c9, #c9c0a0); border: 2px solid #2b3a22; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; color: #111; font: 600 15px Georgia, serif; }
+  .mc-art { flex: 0 0 236px; position: relative; border: 2px solid #1d2618; background: linear-gradient(#90a9c6 0%, #c9d5c0 45%, #5e7c45 46%, #2f4a25 100%); }
+  .mc-art::after { content: ""; position: absolute; left: 34%; bottom: 0; width: 70px; height: 120px; background: radial-gradient(ellipse at 50% 30%, #3d2e22 30%, transparent 31%), linear-gradient(#5b3d29, #3a2618); border-radius: 30px 30px 4px 4px; opacity: .85; }
+  .mc-text { flex: 1; border-radius: 3px; background: linear-gradient(#ece6d2, #d8cfb3); border: 2px solid #2b3a22; padding: 10px 12px; color: #1a1a1a; font: 14px/1.4 Georgia, serif; }
+  .mc-text i { color: #333; }
+  .mc-pt { position: absolute; right: 26px; bottom: 30px; padding: 3px 12px; border-radius: 9px; background: linear-gradient(#e9e3c9, #c9c0a0); border: 2px solid #2b3a22; color: #111; font: 700 17px Georgia, serif; }
+  .outline { position: absolute; border: 1px solid #6fa8ff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+  .outline i { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #1f5fd0; }
+  .marching { position: absolute; border: 1px dashed #fff; outline: 1px dashed #000; }
+  .float-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; padding: 4px; border-radius: 7px; background: rgba(27,29,34,.92); border: 1px solid var(--edge); box-shadow: var(--bevel-out), 0 6px 16px rgba(0,0,0,.5); }
+
+  /* right dock: a tab strip on the edge that hides it */
+  .dock { grid-area: dock; display: flex; flex-direction: column; min-height: 0; background: var(--bg-1); border-left: 1px solid var(--edge); box-shadow: var(--bevel-out); }
+  .tabs { grid-area: tabs; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; background: linear-gradient(90deg, #1f2227, #191b20); border-left: 1px solid var(--edge); box-shadow: inset 1px 0 0 var(--hi); }
+  .vtab { writing-mode: vertical-rl; display: flex; align-items: center; gap: 6px; padding: 10px 0; width: 22px; border-radius: 0 5px 5px 0; margin-left: -1px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); border: 1px solid transparent; }
+  .vtab svg { transform: rotate(90deg); width: 14px; height: 14px; }
+  .vtab.on { color: var(--accent-hi); background: var(--bg-1); border-color: var(--edge); border-left-color: var(--bg-1); box-shadow: inset -1px 1px 0 var(--hi); }
+  .app.collapsed .vtab.on { background: none; border-color: transparent; box-shadow: none; color: var(--faint); }
+  .hide-dock { margin-top: auto; margin-bottom: 8px; }
+
+  .blend { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--edge); box-shadow: 0 1px 0 var(--hi); }
+  .layers { flex: 1; min-height: 0; overflow: hidden; margin: 8px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--edge); box-shadow: var(--bevel-in); }
+  .lrow { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 6px; border-bottom: 1px solid rgba(0,0,0,.35); box-shadow: 0 1px 0 rgba(255,255,255,.025); color: var(--text); }
+  .lrow .eye { color: var(--dim); }
+  .lrow.hid { color: var(--faint); }
+  .lrow.hid .eye { opacity: .35; }
+  .lrow .tw { width: 12px; color: var(--faint); font-size: 10px; text-align: center; }
+  .lrow .kind { width: 22px; height: 22px; border-radius: 3px; display: grid; place-items: center; background: var(--bg-3); border: 1px solid var(--edge); color: var(--dim); box-shadow: inset 0 1px 0 var(--hi); }
+  .lrow .kind svg { width: 13px; height: 13px; }
+  .lrow .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow small { color: var(--faint); font-size: 11px; }
+  .lrow.sel { background: linear-gradient(90deg, rgba(214,162,74,.22), rgba(214,162,74,.08)); box-shadow: inset 3px 0 0 var(--accent); }
+  .lfoot { display: flex; gap: 3px; padding: 0 8px 8px; }
+  .props { border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
+  .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; background: var(--bg-3); border: 1px solid var(--edge); color: var(--dim); }
+  .chip.warn { color: var(--accent-hi); border-color: rgba(214,162,74,.4); }
+
+  .status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 12px; font-size: 11.5px; color: var(--dim); background: linear-gradient(#202328, #1a1c20); border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
+  .status .hint { margin-left: auto; color: var(--faint); }
+  .status .dot { width: 7px; height: 7px; border-radius: 50%; background: #6fcf8a; box-shadow: 0 0 6px #6fcf8a; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+    <symbol id="select" viewBox="0 0 24 24"><path d="M4 7V4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4"/></symbol>
+    <symbol id="brush" viewBox="0 0 24 24"><path d="M19 3l-8.5 8.5M14 4l6 6M9.5 12.5c-2 0-3.5 1.5-3.5 3.5 0 1.5-1 3-3 3 1.5 1.5 3.5 2 5.5 2 3 0 4.5-2 4.5-4.5 0-2-1.5-4-3.5-4z"/></symbol>
+    <symbol id="eraser" viewBox="0 0 24 24"><path d="M7 21h13M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8l-3.5-3.5z M9 11l5 5"/></symbol>
+    <symbol id="mixer" viewBox="0 0 24 24"><path d="M18 3l-7 7M13 6l5 5M8.5 11c-2 0-3.5 1.5-3.5 3.5 0 1.3-.8 2.5-2.5 2.5 1.2 1.2 3 1.7 4.8 1.7 2.6 0 3.9-1.8 3.9-3.9 0-2-1-3.8-2.7-3.8zM19 15c0 0-2 2.3-2 3.5a2 2 0 0 0 4 0c0-1.2-2-3.5-2-3.5z"/></symbol>
+    <symbol id="smudge" viewBox="0 0 24 24"><path d="M3 17c3-1 5-4 8-4s4 3 7 3 3-1 3-1M9 13V6a1.5 1.5 0 0 1 3 0v6M12 11V4.5a1.5 1.5 0 0 1 3 0V12"/></symbol>
+    <symbol id="heal" viewBox="0 0 24 24"><path d="M4.5 13.5l9-9a3.5 3.5 0 0 1 5 5l-9 9a3.5 3.5 0 0 1-5-5zM9 9l6 6M11 12h.01M13 10h.01M12 14h.01M14 12h.01"/></symbol>
+    <symbol id="magic" viewBox="0 0 24 24"><path d="M4 20L15 9M13 7l4 4M18 3v3M16.5 4.5h3M20 9v2M19 10h2M10 3v2M9 4h2"/></symbol>
+    <symbol id="drop" viewBox="0 0 24 24"><path d="M14.5 5.5l4 4M17 3.5a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3zM15 8L5.5 17.5 5 20l2.5-.5L17 10"/></symbol>
+    <symbol id="text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></symbol>
+    <symbol id="square" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></symbol>
+    <symbol id="paint" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 16c2-4 6-4 8-8"/></symbol>
+    <symbol id="fx" viewBox="0 0 24 24"><path d="M10 4h-2a2 2 0 0 0-2 2v12M3 10h6M13 10l7 8M20 10l-7 8"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+    <symbol id="anvil" viewBox="0 0 24 24"><path d="M3 7h13c0 3 2 4 5 4v2c-3 0-5 1-6 3H9c-1-2-3-3-6-3z M8 16l-2 4h12l-2-4"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+  <!-- top bar: menus, the document, history and zoom -->
+  <header class="top">
+    <div class="brand"><span class="mark"><svg class="i" style="width:14px;height:14px"><use href="#anvil"/></svg></span>Cardsmith</div>
+    <span class="menu">File</span><span class="menu">Edit</span><span class="menu">Select</span><span class="menu">Templates</span><span class="menu">View</span>
+    <div class="doc-title"><b>Llanowar Elves</b> &nbsp;·&nbsp; Normal &nbsp;·&nbsp; <span style="color:var(--faint)">unsaved</span></div>
+    <button class="btn icon ghost" title="Undo (Ctrl+Z)"><svg class="i"><use href="#undo"/></svg></button>
+    <button class="btn icon ghost" title="Redo (Ctrl+Shift+Z)"><svg class="i"><use href="#redo"/></svg></button>
+    <span class="sep"></span>
+    <button class="btn">Export PNG…</button>
+    <button class="btn icon ghost" title="Settings"><svg class="i"><use href="#gear"/></svg></button>
+  </header>
+
+  <!-- options bar: only the tool in hand -->
+  <div class="opts" id="opts-brush">
+    <span class="tool-name"><svg class="i"><use href="#brush"/></svg>Brush</span>
+    <span class="kv"><span class="lbl">Size</span><span class="slider"><span class="fill" style="width:22%"></span><span class="knob" style="left:22%"></span></span><input class="field num" value="64 px" /></span>
+    <span class="kv"><span class="lbl">Hardness</span><span class="slider"><span class="fill" style="width:80%"></span><span class="knob" style="left:80%"></span></span><input class="field num" value="80%" /></span>
+    <span class="kv"><span class="lbl">Opacity</span><span class="slider"><span class="fill" style="width:100%"></span><span class="knob" style="left:100%"></span></span><input class="field num" value="100%" /></span>
+    <span class="sep"></span>
+    <span class="kv"><span class="lbl">Color</span><span class="swatch" style="background:#c53a2c"></span></span>
+    <div class="right"><span class="note">[ and ] change the size</span></div>
+  </div>
+  <div class="opts" id="opts-select" hidden>
+    <span class="tool-name"><svg class="i"><use href="#select"/></svg>Select</span>
+    <span class="seg"><button class="btn">Rectangle</button><button class="btn">Lasso</button><button class="btn" aria-pressed="true">Magic wand</button></span>
+    <span class="kv"><span class="lbl">Tolerance</span><span class="slider"><span class="fill" style="width:25%"></span><span class="knob" style="left:25%"></span></span><input class="field num" value="32" /></span>
+    <label class="kv lbl"><input type="checkbox" checked /> Contiguous</label>
+    <div class="right">
+      <div class="selection-bar">
+        <span class="lbl">Selection</span>
+        <button class="btn">Erase inside</button><button class="btn">Erase outside</button><button class="btn">Copy to layer</button><button class="btn">Fill…</button>
+        <span class="sep"></span>
+        <button class="btn ghost">Invert</button><button class="btn ghost">Feather…</button><button class="btn ghost">Deselect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- left: the card -->
+  <aside class="card-panel">
+    <section class="section">
+      <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Template<span class="aside">37 in library</span></div>
+      <div class="sec-body">
+        <div class="row"><select class="field grow"><option>Normal</option></select><button class="btn icon" title="Import, download, library folder"><svg class="i"><use href="#folder"/></svg></button></div>
+        <div class="frm"><span class="lbl">Look</span><select class="field"><option>Normal</option></select><span class="lbl">Shadows</span><select class="field"><option>As the template has them</option></select></div>
+      </div>
+    </section>
+    <section class="section">
+      <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Card</div>
+      <div class="sec-body">
+        <div class="row"><input class="field grow" value="Llanowar Elves" /><button class="btn icon"><svg class="i"><use href="#search"/></svg></button></div>
+        <div class="prints">
+          <span class="thumb on" style="background:linear-gradient(#7b9a5d,#33502a)"></span><span class="thumb" style="background:linear-gradient(#8aa46b,#45602f)"></span><span class="thumb" style="background:linear-gradient(#6a8a4f,#2c4422)"></span><span class="thumb" style="background:linear-gradient(#97ad78,#4d6a36)"></span><span class="thumb" style="background:linear-gradient(#5f7d47,#24391c)"></span>
+        </div>
+        <div class="note">Dominaria · DOM 168 · 2018 · Chris Rahn</div>
+        <div class="frm">
+          <span class="lbl">Name</span><input class="field" value="Llanowar Elves" />
+          <span class="lbl">Cost</span><div class="row"><input class="field grow" value="{G}" /><button class="btn icon" title="Symbols"><span class="sym" style="background:#9bd3ae">G</span></button></div>
+          <span class="lbl">Type</span><input class="field" value="Creature — Elf Druid" />
+          <span class="lbl" style="align-self:start;padding-top:6px">Rules</span><textarea class="field" rows="3">{T}: Add {G}.</textarea>
+          <span class="lbl" style="align-self:start;padding-top:6px">Flavor</span><textarea class="field" rows="2">One bone broken for every twig snapped underfoot.</textarea>
+          <span class="lbl">P / T</span><div class="row"><input class="field" style="width:64px" value="1/1" /><span class="lbl" style="margin-left:auto">Rarity</span><select class="field" style="width:96px"><option>common</option></select></div>
+        </div>
+      </div>
+    </section>
+    <section class="section closed">
+      <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Set &amp; credits<span class="aside">DOM · Chris Rahn</span></div>
+    </section>
+    <section class="section">
+      <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Art &amp; fill</div>
+      <div class="sec-body">
+        <div class="row"><button class="btn">Choose art…</button><span class="note grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Llanowar Elves (Chris Rahn).jpg</span></div>
+        <div class="frm"><span class="lbl">Fill</span><div class="row"><select class="field grow"><option>Automatic</option></select><button class="btn icon" title="Another variation">↻</button></div></div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- tool rail -->
+  <nav class="rail">
+    <span class="tool" title="Move (V)"><svg class="i"><use href="#move"/></svg></span>
+    <span class="tool" id="t-select" title="Select (M)"><svg class="i"><use href="#select"/></svg></span>
+    <hr />
+    <span class="tool on" id="t-brush" title="Brush (B)"><svg class="i"><use href="#brush"/></svg></span>
+    <span class="tool" title="Mixer (X)"><svg class="i"><use href="#mixer"/></svg></span>
+    <span class="tool" title="Smudge (R)"><svg class="i"><use href="#smudge"/></svg></span>
+    <span class="tool" title="Eraser (E)"><svg class="i"><use href="#eraser"/></svg></span>
+    <span class="tool" title="Magic eraser (W)"><svg class="i"><use href="#magic"/></svg></span>
+    <hr />
+    <span class="tool" title="Heal (J)"><svg class="i"><use href="#heal"/></svg></span>
+    <span class="tool" title="Eyedropper (I)"><svg class="i"><use href="#drop"/></svg></span>
+    <span class="tool" title="Text (T)"><svg class="i"><use href="#text"/></svg></span>
+    <div class="colors"><span class="fg"></span><span class="bg"></span></div>
+  </nav>
+
+  <!-- canvas -->
+  <section class="stage">
+    <div class="mock-card">
+      <div class="mc-in">
+        <div class="mc-bar"><span>Llanowar Elves</span><span class="sym" style="background:#9bd3ae">G</span></div>
+        <div class="mc-art"></div>
+        <div class="mc-bar" style="height:28px;font-size:13px"><span>Creature — Elf Druid</span><span style="font-size:11px">◆</span></div>
+        <div class="mc-text"><span class="sym" style="background:#cfc9b4;width:16px;height:16px">↷</span>: Add <span class="sym" style="background:#9bd3ae;width:16px;height:16px">G</span>.<br /><br /><i>One bone broken for every twig snapped underfoot.</i></div>
+      </div>
+      <div class="mc-pt">1/1</div>
+    </div>
+    <div class="outline" id="move-outline" style="left:calc(50% - 175px);top:calc(50% - 222px);width:350px;height:240px"><i style="left:0;top:0"></i><i style="left:100%;top:0"></i><i style="left:0;top:100%"></i><i style="left:100%;top:100%"></i></div>
+    <div class="marching" id="sel-outline" hidden style="left:calc(50% - 120px);top:calc(50% - 150px);width:180px;height:150px"></div>
+    <div class="float-zoom">
+      <button class="btn icon ghost"><svg class="i"><use href="#minus"/></svg></button>
+      <input class="field num" style="width:58px;text-align:center" value="62%" />
+      <button class="btn icon ghost"><svg class="i"><use href="#plus"/></svg></button>
+      <button class="btn">Fit</button>
+    </div>
+  </section>
+
+  <!-- right dock -->
+  <aside class="dock">
+    <div class="blend">
+      <select class="field grow"><option>Normal</option></select>
+      <span class="kv"><span class="lbl">Opacity</span><input class="field num" value="100%" /></span>
+    </div>
+    <div class="layers">
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#text"/></svg></span><span class="nm">Card Name</span><small>text</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Text and Icons</span><small>12</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">PT Box</span><small>6</small></div>
+      <div class="lrow hid"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Legendary Crown</span><small>6</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Pinlines &amp; Textbox</span><small>9</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Name &amp; Title Boxes</span><small>9</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw">▸</span><span class="kind"><svg class="i"><use href="#folder"/></svg></span><span class="nm">Background</span><small>9</small></div>
+      <div class="lrow sel"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#image"/></svg></span><span class="nm">Layer 1</span><small>art</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#paint"/></svg></span><span class="nm">Fill</span><small>fill</small></div>
+      <div class="lrow"><svg class="i eye"><use href="#eye"/></svg><span class="tw"></span><span class="kind"><svg class="i"><use href="#square"/></svg></span><span class="nm">Border</span><small>shape</small></div>
+    </div>
+    <div class="lfoot">
+      <button class="btn icon" title="New text layer"><svg class="i"><use href="#text"/></svg></button>
+      <button class="btn icon" title="New shape"><svg class="i"><use href="#square"/></svg></button>
+      <button class="btn icon" title="New layer from a picture"><svg class="i"><use href="#image"/></svg></button>
+      <button class="btn icon" title="New paint layer"><svg class="i"><use href="#paint"/></svg></button>
+      <span class="grow"></span>
+      <button class="btn icon" title="Layer effects"><svg class="i"><use href="#fx"/></svg></button>
+      <button class="btn icon" title="Duplicate (Ctrl+J)"><svg class="i"><use href="#copy"/></svg></button>
+      <button class="btn icon" title="Delete (Del)"><svg class="i"><use href="#trash"/></svg></button>
+    </div>
+    <section class="section props">
+      <div class="sec-head"><svg class="i chev"><use href="#chev"/></svg>Layer 1<span class="aside">art</span></div>
+      <div class="sec-body">
+        <div class="row"><span class="chip">1024 × 760 px</span><span class="chip warn">shown at 2.6×</span></div>
+        <div class="row"><select class="field" style="width:80px"><option>Fast</option></select><button class="btn primary grow">Upscale ×4</button></div>
+        <div class="row lbl" style="gap:14px"><label><input type="checkbox" /> Clip</label><label><input type="checkbox" /> Lock</label><label><input type="checkbox" checked /> Mask</label></div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- the edge strip: tabs that open and hide the dock -->
+  <div class="tabs">
+    <span class="vtab on" id="tab-layers"><svg class="i"><use href="#layers"/></svg>Layers</span>
+    <span class="vtab"><svg class="i"><use href="#clock"/></svg>History</span>
+    <button class="btn icon ghost hide-dock" id="hide" title="Hide the panels (Tab)"><svg class="i"><use href="#right"/></svg></button>
+  </div>
+
+  <footer class="status">
+    <span class="dot"></span><span>Built Llanowar Elves on Normal · fill: PatchMatch, 1.4 s</span>
+    <span class="hint" id="hint">B brush · [ ] size · Alt-drag pan · wheel zoom</span>
+  </footer>
+</div>
+<script>
+  // #collapsed: the dock hidden, the Select tool in hand with a selection.
+  if (location.hash === "#collapsed") {
+    const app = document.getElementById("app");
+    app.classList.add("collapsed");
+    document.getElementById("opts-brush").hidden = true;
+    document.getElementById("opts-select").hidden = false;
+    document.getElementById("t-brush").classList.remove("on");
+    document.getElementById("t-select").classList.add("on");
+    document.getElementById("move-outline").hidden = true;
+    document.getElementById("sel-outline").hidden = false;
+    document.getElementById("hide").innerHTML = '<svg class="i"><use href="#left"/></svg>';
+    document.getElementById("hint").textContent = "Shift adds · Alt takes away · Ctrl+D deselects · Del erases inside";
+    document.getElementById("hide").title = "Show the panels (Tab)";
+  }
+</script>
+</body>
+</html>
