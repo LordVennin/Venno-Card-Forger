@@ -38,7 +38,7 @@ Everything in `apps/desktop/src`:
 | `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state, the zoom control |
 | `layers/` | The layers panel: blend and opacity, the list (folding groups, dragging rows), New ▾ / Duplicate / Delete, the Properties / History / Timings tabs under it, the folder tab that hides it (and L), the right-click menu |
 | `card/` | The card panel: the Template, Card, Set & credits and Art & fill sections, which fold; the Settings dialog and the template download dialog |
-| `ui/` | The shared look: `theme.css` (every colour and size by name), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Tabs`, `Section`, `Icon`, `ColorPicker` |
+| `ui/` | The shared look: `theme.css` (every colour and size by name, the bevel, the accent the colour theme sets), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Tabs`, `Section`, `Icon`, `ColorPicker` |
 | `StatusBar.svelte` | The status bar |
 | `lib/*.ts` | Bridges to the core and the native side, and helpers. Use them; don't change what they export without asking (see below) |
 

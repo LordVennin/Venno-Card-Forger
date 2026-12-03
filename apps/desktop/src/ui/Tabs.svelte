@@ -14,9 +14,10 @@
 </div>
 
 <style>
-  .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 6px 0; background: var(--bg-bar); border-bottom: 1px solid var(--border); flex: none; }
-  button { padding: 4px 10px 5px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: none; color: var(--text-dim); font-size: 12px; }
-  button:hover { color: var(--text); }
-  button.on { background: var(--bg-panel); border-color: var(--border); color: var(--text); }
+  .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 6px 0; background: var(--grad-bar); border-bottom: 1px solid var(--border); flex: none; }
+  button, button:hover:not(:disabled) { padding: 4px 11px 5px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: none; box-shadow: none; color: var(--text-dim); font-size: 12px; font-weight: 600; }
+  button:hover:not(:disabled) { color: var(--text); }
+  /* The open tab joins the area under it, marked by the accent along its top. */
+  button.on, button.on:hover:not(:disabled) { background: var(--bg-panel); border-color: var(--border); box-shadow: inset 0 1px 0 var(--hi), inset 0 2px 0 var(--accent); color: var(--text); }
   .end { margin-left: auto; align-self: center; display: flex; gap: 4px; padding-bottom: 3px; }
 </style>

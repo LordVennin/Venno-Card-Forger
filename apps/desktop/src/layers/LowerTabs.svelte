@@ -68,11 +68,11 @@
 </section>
 
 <style>
-  .lower { display: flex; flex-direction: column; flex: none; min-height: 0; border-top: 1px solid var(--edge); }
+  .lower { display: flex; flex-direction: column; flex: none; min-height: 0; border-top: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--hi); }
   .resize { height: 6px; flex: none; cursor: ns-resize; background: var(--bg-bar); touch-action: none; display: grid; place-items: center; }
   .resize::after { content: ""; width: 28px; height: 2px; border-radius: 1px; background: var(--border); }
   .resize:hover::after { background: var(--text-dim); }
-  .fold { background: none; border: none; padding: 0 6px; color: var(--text-dim); font-size: 11px; }
+  .fold, .fold:hover:not(:disabled) { background: none; border: none; box-shadow: none; padding: 0 6px; color: var(--text-dim); font-size: 11px; }
   .fold:hover { color: var(--text); }
   .body { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; }
 </style>

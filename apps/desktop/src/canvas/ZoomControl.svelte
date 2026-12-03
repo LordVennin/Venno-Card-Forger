@@ -12,8 +12,8 @@
 </div>
 
 <style>
-  .zoom { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); font-size: 12px; }
-  button { padding: 2px 8px; background: none; border-color: transparent; }
-  button:hover { background: var(--bg-control); border-color: var(--border); }
+  .zoom { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 3px; background: rgba(28, 30, 35, 0.94); border: 1px solid var(--edge); border-radius: var(--radius-lg); box-shadow: var(--bevel-out), var(--shadow-pop); font-size: 12px; }
+  button { padding: 2px 8px; background: none; border-color: transparent; box-shadow: none; }
+  button:hover:not(:disabled) { background: var(--grad-control); border-color: var(--border); box-shadow: var(--bevel-out); }
   output { min-width: 3.4em; text-align: center; }
 </style>

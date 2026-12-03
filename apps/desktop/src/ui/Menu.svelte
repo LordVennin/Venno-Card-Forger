@@ -18,5 +18,5 @@
 </div>
 
 <style>
-  .menu { position: fixed; z-index: 10; min-width: 200px; display: flex; flex-direction: column; padding: 4px; background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); font-size: 13px; }
+  .menu { position: fixed; z-index: 10; min-width: 200px; display: flex; flex-direction: column; padding: 4px; background: var(--bg-bar); border: 1px solid var(--edge); border-radius: var(--radius-lg); box-shadow: var(--bevel-out), var(--shadow-pop); font-size: 13px; }
 </style>

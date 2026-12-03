@@ -46,8 +46,8 @@
 {/if}
 
 <style>
-  .group { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); flex: none; }
-  .label { color: var(--text-dim); font-size: 12px; margin-right: 2px; }
+  .group { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--radius-lg); box-shadow: var(--bevel-out); flex: none; }
+  .label { color: var(--accent-hi); font-size: 12px; font-weight: 600; margin-right: 2px; }
   .group :global(button.quiet) { padding: 4px 6px; color: var(--text-label); }
   .number { width: 4.5em; }
 </style>

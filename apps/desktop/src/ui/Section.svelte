@@ -20,11 +20,11 @@
 </section>
 
 <style>
-  section { border-bottom: 1px solid var(--edge); }
-  .head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 10px; background: var(--bg-bar); border: none; border-radius: 0; text-align: left; }
-  .head:hover { background: var(--bg-control); }
+  section { border-bottom: 1px solid var(--edge); box-shadow: 0 1px 0 var(--hi); }
+  .head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 10px; background: var(--grad-head); border: none; border-radius: 0; box-shadow: inset 0 1px 0 var(--hi); text-align: left; }
+  .head:hover:not(:disabled) { background: var(--grad-control-hover); }
   .chevron { width: 10px; font-size: 10px; color: var(--text-dim); flex: none; }
-  .title { font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); flex: none; }
+  .title { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-dim); flex: none; }
   .summary { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: 12px; }
   .body { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; }
 </style>

@@ -139,7 +139,7 @@
 
 <style>
   .grip { cursor: grab; color: var(--text-faint); padding: 0 2px; user-select: none; }
-  .twisty { background: none; border: none; color: var(--text-label); padding: 0; width: 14px; flex: none; cursor: pointer; font-size: 11px; line-height: 1; }
+  .twisty, .twisty:hover:not(:disabled) { background: none; box-shadow: none; border: none; color: var(--text-label); padding: 0; width: 14px; flex: none; cursor: pointer; font-size: 11px; line-height: 1; }
   .twisty-space { width: 14px; flex: none; }
   li.lifted { opacity: 0.45; }
   li.drop-above { box-shadow: 0 -2px 0 var(--guide); }
@@ -147,8 +147,10 @@
   li.drop-inside { outline: 2px solid var(--guide); outline-offset: -2px; }
   ul { list-style: none; margin: 0; padding: 0; font-size: 13px; }
   li { display: flex; align-items: center; gap: 4px; padding-block: 1px; border-radius: var(--radius); touch-action: none; user-select: none; -webkit-user-select: none; }
-  li.selected { background: var(--selected); }
+  li.selected { background: linear-gradient(90deg, var(--accent-soft), transparent); box-shadow: inset 3px 0 0 var(--accent); }
+  li:hover:not(.selected) { background: rgba(255, 255, 255, 0.03); }
   li.hidden .name { color: var(--text-off); }
-  .name { flex: 1; text-align: left; background: none; border: none; padding: 2px 4px; white-space: normal; }
+  .name { flex: 1; text-align: left; background: none; border: none; box-shadow: none; padding: 2px 4px; white-space: normal; }
+  .name:hover:not(:disabled) { background: none; }
   small { color: var(--text-off); margin-left: 4px; }
 </style>

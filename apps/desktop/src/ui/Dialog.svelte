@@ -21,6 +21,6 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
-  .dialog { background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; max-height: 88vh; display: flex; flex-direction: column; gap: 8px; color: var(--text-strong); }
+  .backdrop { position: fixed; inset: 0; background: rgba(5, 6, 8, 0.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .dialog { background: var(--bg-panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: var(--bevel-out), 0 20px 50px rgba(0, 0, 0, 0.6); padding: 16px 18px; max-height: 88vh; display: flex; flex-direction: column; gap: 8px; color: var(--text-strong); }
 </style>

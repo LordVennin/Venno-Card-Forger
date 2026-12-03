@@ -184,7 +184,7 @@ blocks put in before the new layout so each new piece is built once.
 5. **Top bar and menus.** Done 2026-12-03 (Open, Save and Export PNG are only in the File menu, by the owner's choice). File, Edit, Select, Templates and View; the document title; Undo, Redo,
    Settings as words (Export PNG… stays beside Open… and Save…, and is in the File menu); the floating zoom control; Load fonts… moves into File.
    Hints in the status bar follow the tool in hand.
-6. **The look.** The bevels, the brass accent and the colour themes with their choice in Settings,
+6. **The look.** Done 2026-12-03. The bevels, the brass accent and the colour themes with their choice in Settings,
    Inter, the sliders' number boxes, and the dialogs, menus and colour picker restyled. Mostly a
    change to `ui/theme.css` and `ui/base.css`.
 7. **Polish.** Focus rings and keyboard order, hover and disabled states, a minimum window width

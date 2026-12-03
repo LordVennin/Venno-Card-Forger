@@ -6,4 +6,4 @@
 
 <!-- The brush: it paints the color at the bottom of the tool column. -->
 <BrushTip />
-<Slider label="Opacity" min={0.05} max={1} step={0.05} bind:value={ed.opacity} format={(v) => `${Math.round(v * 100)}%`} />
+<Slider label="Opacity" min={0.05} max={1} step={0.05} bind:value={ed.opacity} percent />

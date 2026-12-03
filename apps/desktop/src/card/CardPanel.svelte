@@ -77,6 +77,7 @@
     overflow: auto;
     background: var(--bg-panel);
     border-right: 1px solid var(--edge);
+    box-shadow: var(--bevel-out);
     font-size: 13px;
     display: flex;
     flex-direction: column;

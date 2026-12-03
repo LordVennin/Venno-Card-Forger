@@ -40,10 +40,12 @@
 </nav>
 
 <style>
-  .rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; background: var(--bg-panel); border-right: 1px solid var(--edge); min-height: 0; overflow: hidden auto; }
-  button { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; background: none; border-color: transparent; color: var(--text-label); flex: none; }
-  button:hover:not(:disabled) { background: var(--bg-control); border-color: var(--border); color: var(--text); }
-  button.active, button.active:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  hr { width: 24px; border: none; border-top: 1px solid var(--border); margin: 4px 0; flex: none; }
+  .rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; background: var(--bg-panel); border-right: 1px solid var(--edge); box-shadow: var(--bevel-out); min-height: 0; overflow: hidden auto; }
+  button { position: relative; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; background: none; border-color: transparent; box-shadow: none; color: var(--text-label); flex: none; }
+  button:hover:not(:disabled) { background: var(--grad-control); border-color: var(--border); box-shadow: var(--bevel-out); color: var(--text); }
+  /* The tool in hand is pressed in, with a bar of the accent beside it. */
+  button.active, button.active:hover:not(:disabled) { background: var(--grad-pressed); border-color: var(--border); box-shadow: var(--bevel-in); color: var(--accent-hi); }
+  button.active::before { content: ""; position: absolute; left: -7px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
+  hr { width: 24px; border: none; border-top: 1px solid var(--border); box-shadow: 0 1px 0 var(--hi); margin: 4px 0; flex: none; }
   .color { margin-top: auto; padding-top: 8px; }
 </style>

@@ -54,7 +54,9 @@
     position: relative;
     overflow: hidden;
     /* Checkerboard, so transparency and the area around the document are visible. */
-    background: repeating-conic-gradient(var(--checker-light) 0% 25%, var(--checker-dark) 0% 50%) 0 0 / 20px 20px;
+    background: repeating-conic-gradient(var(--checker-light) 0% 25%, var(--checker-dark) 0% 50%) 0 0 / 18px 18px;
+    /* Sunk a little below the panels around it. */
+    box-shadow: inset 0 0 0 1px var(--edge), inset 0 8px 18px -10px rgba(0, 0, 0, 0.8);
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
   canvas.moving { cursor: default; }

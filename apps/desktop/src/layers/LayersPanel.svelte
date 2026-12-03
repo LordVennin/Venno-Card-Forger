@@ -24,7 +24,7 @@
         <select value={ed.selected?.blend ?? "normal"} disabled={!ed.selected} title="Blend mode: how the selected layer mixes with what is under it" onchange={(e) => setProp({ blend: e.currentTarget.value }, "Blend mode")}>
           {#each BLENDS as mode}<option value={mode}>{mode}</option>{/each}
         </select>
-        <Slider label="Opacity" title="The selected layer's opacity" min={0} max={1} step={0.01} disabled={!ed.selected} value={ed.selected?.opacity ?? 1} format={(v) => `${Math.round(v * 100)}%`} onchange={(v) => setProp({ opacity: v }, "Opacity")} />
+        <Slider label="Opacity" title="The selected layer's opacity" min={0} max={1} step={0.01} disabled={!ed.selected} value={ed.selected?.opacity ?? 1} percent onchange={(v) => setProp({ opacity: v }, "Opacity")} />
       </div>
     </div>
     <div class="list" bind:this={list}><LayersList scroller={list} /></div>
@@ -48,14 +48,16 @@
     min-width: 0;
     background: var(--bg-panel);
     border-left: 1px solid var(--edge);
+    box-shadow: var(--bevel-out);
   }
   aside.closed { border-left: none; }
   /* While a row is dragged, the pointer shows it over the whole panel. */
   aside.reordering, aside.reordering :global(*) { cursor: grabbing !important; }
   .top { padding: 8px 10px 6px; flex: none; }
   h2 { margin: 4px 0 8px; }
-  .look { display: flex; align-items: center; gap: 8px; --label-gap: 4px; --slider-width: 64px; font-size: 12px; }
-  .look select { flex: 1; }
-  .list { flex: 1; min-height: 60px; overflow: auto; margin: 0 6px; padding: 2px 4px; background: var(--bg-app); border-radius: var(--radius); }
+  /* The blend mode on one line, the opacity under it. */
+  .look { display: flex; flex-direction: column; align-items: stretch; gap: 6px; --label-gap: 6px; --slider-width: 118px; font-size: 12px; }
+  /* The list sits in a well sunk into the panel. */
+  .list { flex: 1; min-height: 60px; overflow: auto; margin: 0 8px; padding: 3px; background: var(--bg-app); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--bevel-in); }
   .actions { display: flex; align-items: center; gap: 4px; padding: 6px 10px; flex: none; }
 </style>

@@ -31,14 +31,15 @@
     gap: 8px;
     align-items: center;
     padding: 5px 12px;
-    background: var(--bg-bar);
+    background: var(--grad-bar);
     border-bottom: 1px solid var(--edge);
+    box-shadow: inset 0 1px 0 var(--hi);
     font-size: 13px;
   }
-  .brand { margin-right: 6px; }
+  .brand { margin-right: 6px; color: var(--accent-hi); letter-spacing: 0.02em; }
   .doc-title { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
   .doc-title b { color: var(--text); font-weight: 600; }
   .dim { color: var(--text-dim); }
-  header > button:not(.settings) { background: none; border-color: transparent; color: var(--text-label); }
-  header > button:not(.settings):hover:not(:disabled) { background: var(--bg-control); border-color: var(--border); color: var(--text); }
+  header > button:not(.settings) { background: none; border-color: transparent; box-shadow: none; color: var(--text-label); }
+  header > button:not(.settings):hover:not(:disabled) { background: var(--grad-control); border-color: var(--border); box-shadow: var(--bevel-out); color: var(--text); }
 </style>

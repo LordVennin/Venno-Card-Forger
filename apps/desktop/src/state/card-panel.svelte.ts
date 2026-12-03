@@ -168,7 +168,7 @@ async function loadFonts() {
 
 export async function listTemplates() {
   card.templates = await native.templates();
-  if (!card.templates.length) say("No templates yet: use Import PSDs… to add Proxyshop templates.");
+  if (!card.templates.length) say("No templates yet: use Templates › Import PSDs… or Download templates… to add Proxyshop templates.");
 }
 
 /** A template came in from the download dialog. With nothing open yet, the first one is opened. */

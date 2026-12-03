@@ -200,9 +200,9 @@
 {/if}
 
 <style>
-  .swatch { width: 34px; height: 24px; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: pointer; vertical-align: middle; }
+  .swatch, .swatch:hover:not(:disabled) { width: 34px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: pointer; vertical-align: middle; background-image: none; }
   .swatch:disabled { cursor: default; background-image: linear-gradient(135deg, transparent 45%, var(--border-strong) 45%, var(--border-strong) 55%, transparent 55%) !important; }
-  .popover { position: fixed; z-index: 60; width: 232px; padding: 10px; background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; color: var(--text-strong); }
+  .popover { position: fixed; z-index: 60; width: 232px; padding: 10px; background: var(--bg-bar); border: 1px solid var(--edge); border-radius: var(--radius-lg); box-shadow: var(--bevel-out), var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; color: var(--text-strong); }
   .sv { position: relative; height: 150px; border-radius: var(--radius); cursor: crosshair; touch-action: none; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
   .marker { position: absolute; width: 12px; height: 12px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
   .hue { position: relative; height: 14px; border-radius: 7px; cursor: ew-resize; touch-action: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
@@ -213,5 +213,5 @@
   .hex { width: 76px; font-family: monospace; }
   .pick { margin-left: auto; }
   .recent { display: flex; flex-wrap: wrap; gap: 4px; }
-  .chip { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border-strong); border-radius: 3px; cursor: pointer; }
+  .chip, .chip:hover:not(:disabled) { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); cursor: pointer; background-image: none; }
 </style>

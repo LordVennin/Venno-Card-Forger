@@ -62,5 +62,5 @@
 {/if}
 
 <style>
-  .panel { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); font-size: 13px; }
+  .panel { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--bg-bar); border: 1px solid var(--edge); border-radius: var(--radius-lg); box-shadow: var(--bevel-out), var(--shadow-pop); font-size: 13px; }
 </style>

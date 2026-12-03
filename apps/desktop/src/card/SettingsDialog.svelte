@@ -1,5 +1,6 @@
 <script lang="ts">
   import Dialog from "../ui/Dialog.svelte";
+  import ThemePicker from "../ui/ThemePicker.svelte";
   import { native } from "../lib/native";
   import { card } from "../state/card.svelte";
   import { chooseFonts, fail, moveLibrary } from "../state/card-panel.svelte";
@@ -7,9 +8,11 @@
   const close = () => (card.showSettings = false);
 </script>
 
-<!-- Where the template library is kept, and where fonts are read from. -->
+<!-- The colour theme, where the template library is kept, and where fonts are read from. -->
 <Dialog label="Settings" onclose={close}>
   <h2 class="heading">Settings</h2>
+  <h3>Colour theme</h3>
+  <ThemePicker />
   <h3>Template library</h3>
   <p class="note">Imported templates are kept here. Changing this switches to another folder; nothing is moved.</p>
   <code class="where" title={card.settings.templatesIn}>{card.settings.templatesIn}</code>
@@ -34,6 +37,6 @@
 <style>
   h2 { margin: 0; }
   h3 { margin: 6px 0 0; font-size: 13px; color: var(--text-label); }
-  .where { display: block; padding: 4px 6px; background: var(--bg-app); border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .where { display: block; padding: 5px 8px; background: var(--bg-field); border: 1px solid var(--border); box-shadow: var(--bevel-in); border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .row.end { justify-content: flex-end; }
 </style>

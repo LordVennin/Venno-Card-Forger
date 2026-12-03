@@ -5,37 +5,47 @@
  *   --label-gap   the space between a label's words and its control (6px)
  *   --field-bg    a text box's or dropdown's background (--bg-field)
  *   --field-pad   a text box's or dropdown's padding (4px 6px)
+ *
+ * The bevel: buttons are raised (lit on top, shaded below), boxes are sunk into the panel, and a
+ * tool or toggle that is on is pressed in, its words in the accent colour.
  */
 
 /* ---- buttons ---- */
 :where(button) {
-  background: var(--bg-control);
-  color: inherit;
+  background: var(--grad-control);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 4px 10px;
   font: inherit;
   white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
 }
+:where(button:hover:not(:disabled)) { background: var(--grad-control-hover); }
 :where(button:disabled) { opacity: 0.4; }
-/* A tool or toggle that is on. */
-:where(button.active) { background: var(--accent); border-color: var(--accent); }
+/* A tool or toggle that is on: pressed in. */
+:where(button.active) { background: var(--grad-pressed); box-shadow: var(--bevel-in); color: var(--accent-hi); }
+:where(button.active:hover:not(:disabled)) { background: var(--grad-pressed); }
 /* The main action of a dialog or an area. */
-:where(button.primary) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+:where(button.primary) { background: var(--grad-accent); color: var(--accent-ink); font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.25); }
+:where(button.primary:hover:not(:disabled)) { background: var(--grad-accent); filter: brightness(1.08); }
 :where(button.small) { font-size: 11px; padding: 2px 8px; }
 /* A button that reads as a link. */
-:where(button.quiet) { background: none; border: none; color: var(--link); text-align: left; padding: 0; }
+:where(button.quiet), :where(button.quiet:hover:not(:disabled)) { background: none; border: none; box-shadow: none; color: var(--link); text-align: left; padding: 0; }
 
-/* ---- text boxes and dropdowns ---- */
+/* ---- text boxes and dropdowns: sunk into the panel ---- */
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select) {
   background-color: var(--field-bg, var(--bg-field));
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--bevel-in);
   padding: var(--field-pad, 4px 6px);
   font: inherit;
   min-width: 0;
 }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select):focus { outline: none; border-color: var(--accent); }
+:where(input, textarea)::placeholder { color: var(--text-faint); }
 :where(textarea) { resize: vertical; }
 /* Dropdowns draw their own arrow, the same everywhere. */
 :where(select) {
@@ -49,6 +59,8 @@
   background-size: 4px 4px;
   background-repeat: no-repeat;
 }
+/* Ticks and sliders in the accent colour. */
+:where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--accent); }
 
 /* ---- labels and readouts ---- */
 :where(label) { display: flex; align-items: center; gap: var(--label-gap, 6px); color: var(--text-label); }
@@ -57,7 +69,7 @@
 
 /* ---- headings and notes ---- */
 /* The small capital heading over a part of a panel. */
-:where(.heading) { font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin: 8px 0 0; }
+:where(.heading) { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-dim); margin: 8px 0 0; }
 :where(.note) { color: var(--text-dim); margin: 0; font-size: 12px; }
 /* A file name or a count beside a control: one line, cut short with an ellipsis. */
 :where(.path) { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -67,7 +79,8 @@
 :where(.row) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 :where(.grow) { flex: 1; min-width: 0; }
 :where(.spacer) { flex: 1; }
-:where(.divider) { width: 1px; align-self: stretch; background: var(--border); margin-inline: 4px; }
+/* A seam: a dark line with a light one beside it, cut into the surface. */
+:where(.divider) { width: 1px; align-self: stretch; background: var(--border); box-shadow: 1px 0 0 var(--hi); margin: 4px; }
 
 /* ---- forms: labels in a column on the left, their boxes lined up on the right ---- */
 :where(.form) { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
@@ -75,3 +88,11 @@
 /* A label beside a tall box sits at its top; a row that spans both columns. */
 :where(.form > label.top) { align-self: start; padding-top: 5px; }
 :where(.form > .wide) { grid-column: 1 / -1; }
+
+/* ---- keyboard focus and scroll bars ---- */
+:where(button, [role="tab"], summary):focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2d3138; border: 2px solid transparent; background-clip: padding-box; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3f48; background-clip: padding-box; border: 2px solid transparent; }
+::-webkit-scrollbar-corner { background: transparent; }

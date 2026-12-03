@@ -5,7 +5,6 @@
   import { pickOnce } from "../state/input";
   import BrushTip from "./BrushTip.svelte";
 
-  const percent = (v: number) => `${Math.round(v * 100)}%`;
 
   /** Draw a loaded patch into its little canvas. */
   function drawPatch(node: HTMLCanvasElement, patch: { side: number; rgba: Uint8Array }) {
@@ -25,10 +24,10 @@
 </span>
 <button class:active={ed.loadingMixer} onclick={() => ((ed.loadingMixer = !ed.loadingMixer), (ed.status = ed.loadingMixer ? "Click the card to load the brush with that part of it (Alt+click does this any time)" : ""))} title="Load the brush with part of the card: click where (or Alt+click the card)">Load</button>
 <button disabled={!ed.mixerPatch} onclick={() => (ed.core?.clearMixer(), (ed.mixerPatch = null))} title="Empty the brush: it paints its color again">Clean</button>
-<Slider label="Wet" title="How much of the color it picks up it keeps carrying: higher makes longer streaks" min={0} max={1} step={0.01} bind:value={ed.wet} format={percent} />
-<Slider label="Load" title="How much paint the brush holds: lower runs dry sooner" min={0} max={1} step={0.01} bind:value={ed.paintLoad} format={percent} />
-<Slider label="Mix" title="How much of what it lays down is the color picked up, rather than its own paint" min={0} max={1} step={0.01} bind:value={ed.mix} format={percent} />
-<Slider label="Flow" title="How strongly each dab lays paint down" min={0.05} max={1} step={0.05} bind:value={ed.opacity} format={percent} />
+<Slider label="Wet" title="How much of the color it picks up it keeps carrying: higher makes longer streaks" min={0} max={1} step={0.01} bind:value={ed.wet} percent />
+<Slider label="Load" title="How much paint the brush holds: lower runs dry sooner" min={0} max={1} step={0.01} bind:value={ed.paintLoad} percent />
+<Slider label="Mix" title="How much of what it lays down is the color picked up, rather than its own paint" min={0} max={1} step={0.01} bind:value={ed.mix} percent />
+<Slider label="Flow" title="How strongly each dab lays paint down" min={0.05} max={1} step={0.05} bind:value={ed.opacity} percent />
 
 <style>
   .mixer-load { display: inline-flex; align-items: center; }

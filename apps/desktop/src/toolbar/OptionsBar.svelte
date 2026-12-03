@@ -60,12 +60,12 @@
     box-sizing: border-box;
     background: var(--bg-bar);
     border-bottom: 1px solid var(--edge);
+    box-shadow: inset 0 1px 0 var(--hi);
     font-size: 13px;
     white-space: nowrap;
     min-width: 0;
-    /* Tighter labels, and dropdowns that look like the buttons beside them. */
+    /* Tighter labels and boxes. */
     --label-gap: 4px;
-    --field-bg: var(--bg-control);
     --field-pad: 3px 6px;
     --slider-width: 60px;
   }
@@ -73,5 +73,6 @@
   .clip { flex: 1; min-width: 0; overflow: hidden; }
   .tool { display: flex; align-items: center; gap: 10px; width: max-content; }
   .name { display: flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 4px; }
+  .name :global(svg) { color: var(--accent-hi); }
   .whole { flex: none; margin-left: auto; }
 </style>

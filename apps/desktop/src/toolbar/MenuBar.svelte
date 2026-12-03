@@ -93,6 +93,7 @@
 
 <style>
   .menubar { display: flex; align-items: center; gap: 2px; }
-  .title { background: none; border-color: transparent; padding: 3px 9px; color: var(--text-label); }
-  .title:hover, .title.open { background: var(--bg-control); border-color: var(--border); color: var(--text); }
+  .title { background: none; border-color: transparent; box-shadow: none; padding: 3px 9px; color: var(--text-label); }
+  .title:hover:not(:disabled) { background: var(--grad-control); border-color: var(--border); box-shadow: var(--bevel-out); color: var(--text); }
+  .title.open, .title.open:hover:not(:disabled) { background: var(--grad-pressed); border-color: var(--border); box-shadow: var(--bevel-in); color: var(--accent-hi); }
 </style>

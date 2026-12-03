@@ -31,8 +31,9 @@
     padding: 4px 12px;
     font-size: 12px;
     color: var(--text-dim);
-    background: var(--bg-bar);
+    background: var(--grad-bar);
     border-top: 1px solid var(--edge);
+    box-shadow: inset 0 1px 0 var(--hi);
     font-variant-numeric: tabular-nums;
   }
   .hint { margin-left: auto; color: var(--text-faint); }

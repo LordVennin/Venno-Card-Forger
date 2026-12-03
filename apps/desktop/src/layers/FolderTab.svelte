@@ -21,19 +21,19 @@
     gap: 8px;
     width: 24px;
     padding: 12px 0;
-    background: var(--bg-panel);
+    background: linear-gradient(90deg, #262a30, var(--bg-panel));
     border: 1px solid var(--edge);
     border-right: none;
-    border-radius: 8px 0 0 8px;
+    border-radius: 9px 0 0 9px;
     color: var(--text-dim);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    box-shadow: -3px 2px 8px rgba(0, 0, 0, 0.35);
+    box-shadow: inset 1px 1px 0 var(--hi), -3px 2px 8px rgba(0, 0, 0, 0.4);
   }
-  .tab:hover { color: var(--text); }
-  .tab.open { color: var(--text-label); }
+  .tab:hover:not(:disabled) { background: linear-gradient(90deg, #2e3239, var(--bg-panel)); color: var(--text); }
+  .tab.open { color: var(--accent-hi); }
   span { writing-mode: vertical-rl; transform: rotate(180deg); }
   kbd { padding: 0 3px; border: 1px solid var(--border); border-radius: 3px; letter-spacing: 0; }
 </style>
