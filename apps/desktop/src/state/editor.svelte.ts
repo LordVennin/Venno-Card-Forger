@@ -67,6 +67,8 @@ class Editor {
   wandContiguous = $state(true);
   featherBy = $state(8);
   fillTier = $state("auto");
+  /** How spot healing fills: PatchMatch by default, a tenth of a second where the LaMa model takes seconds. */
+  healTier = $state("patchmatch");
   /** The selected layer's box, in document pixels, for the outline and handles. */
   box = $state.raw<Rect | null>(null);
   /** A text layer being typed into on the canvas. */

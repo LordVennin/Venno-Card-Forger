@@ -486,15 +486,17 @@ pub unsafe extern "C" fn cs_duplicate(ptr: *const u8, len: usize) -> u32 {
 }
 
 /// Extend the stroke through several points at once and redraw once: `count`
-/// triples of 32-bit floats (x, y, pressure) at `ptr`.
+/// triples of 32-bit floats (x, y, pressure) at `ptr`. A smudge or mixer stroke
+/// that the host sees falling behind is given a `hurry` above 1 (up to 2.5): its
+/// dabs are spaced that much wider for these points, so it keeps up.
 ///
 /// # Safety
 /// `ptr` must point to `count * 12` readable bytes, as allocated by `cs_alloc`.
 #[no_mangle]
-pub unsafe extern "C" fn cs_stroke_through(ptr: *const u8, count: usize) {
+pub unsafe extern "C" fn cs_stroke_through(ptr: *const u8, count: usize, hurry: f32) {
     let data = bytes(ptr, count * 12);
     let points: Vec<(f32, f32, f32)> = data.chunks_exact(12).map(|p| (f32::from_le_bytes([p[0], p[1], p[2], p[3]]), f32::from_le_bytes([p[4], p[5], p[6], p[7]]), f32::from_le_bytes([p[8], p[9], p[10], p[11]]))).collect();
-    with(|s| s.session.stroke_through(&points));
+    with(|s| s.session.stroke_through_hurried(&points, if hurry.is_finite() { hurry } else { 1.0 }));
 }
 
 /// Make ready what a stroke on this layer will need, for the part of the card

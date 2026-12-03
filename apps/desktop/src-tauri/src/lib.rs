@@ -55,6 +55,8 @@ struct Shared {
     stop_download: AtomicBool,
     /// The upscaling model last used, kept loaded, and the flag that stops an upscale under way.
     upscaler: Mutex<Option<(String, cardsmith_fill::upscale::Upscaler)>>,
+    /// The fill tiers, kept for the app's life so the LaMa model, once loaded, is not loaded again for every fill.
+    tiers: Tiers,
     stop_upscale: AtomicBool,
 }
 
@@ -484,7 +486,7 @@ struct TierState {
 /// The fill tiers, best first, and whether each can run on this machine.
 #[tauri::command(async)]
 fn fill_tiers(shared: State<Shared>) -> Vec<TierState> {
-    Tiers::new(&shared.cache).available().into_iter().map(|(id, state)| TierState { id, ok: state.ok, reason: state.reason }).collect()
+    shared.tiers.available().into_iter().map(|(id, state)| TierState { id, ok: state.ok, reason: state.reason }).collect()
 }
 
 /// What the workbench reports about a card whose art needs filling around.
@@ -519,7 +521,7 @@ fn fill(shared: State<Shared>, request: tauri::ipc::Request) -> Answer<Value> {
     // A quarter of the card's size is plenty for made-up background, and quick.
     let work_width = info.canvas.0 / 4;
     let request = cardsmith_fill::FillRequest { art, canvas: info.canvas, keep: info.keep, seed, prompt: prompt.as_deref().filter(|p| !p.trim().is_empty()) };
-    let outcome = Tiers::new(&shared.cache).fill(&tier, &request, work_width)?;
+    let outcome = shared.tiers.fill(&tier, &request, work_width)?;
     let ticket = match outcome.filled {
         Some(filled) => {
             let png = cardsmith_core::render::encode_png(filled.width, filled.height, &filled.rgba).map_err(|e| e.to_string())?;
@@ -569,7 +571,7 @@ fn fill_selection(shared: State<Shared>, request: tauri::ipc::Request) -> Answer
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("There was no picture to fill.".into()) };
     let image = cardsmith_core::render::decode_image(data).ok_or("The layer's picture could not be read.")?;
     let cut = cardsmith_fill::cut_out(image.w as u32, image.h as u32, &image.data, args.hole).ok_or("Select part of the layer's picture, not all of it or none.")?;
-    let outcome = Tiers::new(&shared.cache).fill(&args.tier, &cut.request(args.seed, args.prompt.as_deref().filter(|p| !p.trim().is_empty())), cut.work_width())?;
+    let outcome = shared.tiers.fill(&args.tier, &cut.request(args.seed, args.prompt.as_deref().filter(|p| !p.trim().is_empty())), cut.work_width())?;
     let filled = outcome.filled.ok_or("There was nothing around the selection to fill it from.")?;
     let patch = cut.patch(&filled);
     let png = cardsmith_core::render::encode_png(patch.width, patch.height, &patch.rgba).map_err(|e| e.to_string())?;
@@ -670,7 +672,7 @@ fn heal_spot(shared: State<Shared>, request: tauri::ipc::Request) -> Answer<Valu
     let (picture, mask) = data.get(4..).filter(|rest| rest.len() >= length).map(|rest| rest.split_at(length)).ok_or("The picture is cut short.")?;
     let image = cardsmith_core::render::decode_image(picture).ok_or("The layer's picture could not be read.")?;
     let cut = cardsmith_fill::cut_out_shape(image.w as u32, image.h as u32, &image.data, args.at, args.size, mask).ok_or("Brush over part of the layer's picture to heal it.")?;
-    let outcome = Tiers::new(&shared.cache).fill(&args.tier, &cut.request(args.seed, None), cut.work_width())?;
+    let outcome = shared.tiers.fill(&args.tier, &cut.request(args.seed, None), cut.work_width())?;
     let filled = outcome.filled.ok_or("There was nothing around the spot to heal it from.")?;
     let patch = cut.patch(&filled);
     let png = cardsmith_core::render::encode_png(patch.width, patch.height, &patch.rgba).map_err(|e| e.to_string())?;
@@ -703,7 +705,7 @@ pub fn run() {
                 settings.fonts_dir = dir.to_string_lossy().into_owned();
             }
             let cache = std::env::var_os("CARDSMITH_CACHE").map(PathBuf::from).unwrap_or_else(cache_dir);
-            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false) });
+            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, fill_image])

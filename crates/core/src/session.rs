@@ -422,20 +422,29 @@ impl Session {
     /// Extend the active stroke to one image position. A smudge is first given what lies
     /// beneath its layer over the area it will reach, in the image's own pixels.
     fn stroke_point(&mut self, x: f32, y: f32, pressure: f32) -> Option<Region> {
-        let (ox, oy) = self.stroke.as_ref()?.offset;
-        let under = match self.stroke.as_ref() {
-            Some(active) if active.stroke.smudges() => {
-                let reach = active.stroke.reach(x, y);
-                self.beneath(Region::new(reach.x + ox, reach.y + oy, reach.w, reach.h)).map(|mut part| {
-                    part.region = reach;
-                    part
-                })
-            }
-            _ => None,
-        };
+        let under = self.beneath_stroke(&[(x, y)]);
+        self.stroke_point_over(x, y, pressure, under.as_ref())
+    }
+
+    /// For a stroke that smudges, what lies beneath its layer over all the given image positions
+    /// reach (in the image's own pixels), fetched once for all of them.
+    fn beneath_stroke(&mut self, points: &[(f32, f32)]) -> Option<Raster> {
+        let active = self.stroke.as_ref()?;
+        if !active.stroke.smudges() {
+            return None;
+        }
+        let (ox, oy) = active.offset;
+        let reach = active.stroke.reach_through(points);
+        self.beneath(Region::new(reach.x + ox, reach.y + oy, reach.w, reach.h)).map(|mut part| {
+            part.region = reach;
+            part
+        })
+    }
+
+    fn stroke_point_over(&mut self, x: f32, y: f32, pressure: f32, under: Option<&Raster>) -> Option<Region> {
         let active = self.stroke.as_mut()?;
         let image = self.renderer.image_mut(&active.asset, &self.assets)?;
-        active.stroke.line_to_over(image, x, y, pressure, under.as_ref())
+        active.stroke.line_to_over(image, x, y, pressure, under)
     }
 
     /// Draw one region of the document into the full-size frame.
@@ -1308,7 +1317,16 @@ impl Session {
             }
             None => (self.doc.root.base.id.clone(), None),
         };
-        self.execute(Edit::Batch { edits: vec![Edit::SetAsset { id: id.clone(), asset: Some(asset) }, Edit::AddLayer { parent, layer, index }] }, "New paint layer")?;
+        let edit = Edit::Batch { edits: vec![Edit::SetAsset { id: id.clone(), asset: Some(asset) }, Edit::AddLayer { parent, layer, index }] };
+        // An empty layer changes nothing on the card: nothing is redrawn for it (the whole card was,
+        // which made the first stroke of a smudge or mixer brush wait a fifth of a second).
+        if self.stroke.is_some() {
+            return Err(err!("Finish the brush stroke first"));
+        }
+        self.cancel_preview();
+        let inverse = self.apply_and_redraw_in(&edit, Some(Reach::Layers(Vec::new())))?;
+        self.push(Step::Edit { label: "New paint layer".to_string(), edit, inverse });
+        self.check();
         Ok(id)
     }
 
@@ -1967,11 +1985,24 @@ impl Session {
     /// Extend the stroke through several positions (x, y, pressure) and redraw
     /// once for all of them: what a fast pointer sends between two frames.
     pub fn stroke_through(&mut self, points: &[(f32, f32, f32)]) {
+        self.stroke_through_hurried(points, 1.0);
+    }
+
+    /// [`Session::stroke_through`] for a host that sees the stroke falling behind the pointer: a
+    /// smudge or mixer stroke spaces its dabs `hurry` times wider for these points (1 to 2.5;
+    /// see `Stroke::hurry`), so it keeps up. Other strokes ignore it.
+    pub fn stroke_through_hurried(&mut self, points: &[(f32, f32, f32)], hurry: f32) {
+        if let Some(active) = self.stroke.as_mut() {
+            active.stroke.hurry(hurry);
+        }
         self.dirty_view = Region::new(0, 0, 0, 0);
         let Some((ox, oy)) = self.stroke.as_ref().map(|a| a.offset) else { return };
         let mut changed: Option<Region> = None;
+        // What lies beneath, for a smudge: once for the whole batch, not once a point.
+        let at: Vec<(f32, f32)> = points.iter().map(|&(x, y, _)| (x - ox as f32, y - oy as f32)).collect();
+        let under = self.beneath_stroke(&at);
         for &(x, y, pressure) in points {
-            changed = union(changed, self.stroke_point(x - ox as f32, y - oy as f32, pressure));
+            changed = union(changed, self.stroke_point_over(x - ox as f32, y - oy as f32, pressure, under.as_ref()));
         }
         let m = self.stroke.as_ref().map_or(0, |a| a.margin);
         if let Some(changed) = changed {

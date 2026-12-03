@@ -110,7 +110,7 @@ export async function heal(points: { x: number; y: number }[]) {
   ed.status = "Healing…";
   try {
     const seed = fillSeed++;
-    const made = await native.healSpot(await core.assetBytes(layer.asset!), shape, [x0, y0], [w, h], ed.fillTier, seed);
+    const made = await native.healSpot(await core.assetBytes(layer.asset!), shape, [x0, y0], [w, h], ed.healTier, seed);
     const id = newId("heal");
     await core.addAsset(id, await native.fillImage(made.ticket), false);
     const s = a * made.scale;
@@ -118,7 +118,7 @@ export async function heal(points: { x: number; y: number }[]) {
     const edits: Edit[] = [{ type: "setAsset", id, asset: { kind: "image", path: `assets/${id}.png`, width: made.width, height: made.height } }, { type: "addLayer", parent: found.parent, layer: patch, index: found.index + 1 }];
     await core.execute({ type: "batch", edits }, "Spot healing");
     await refresh();
-    ed.status = `Healed with ${made.provider} in ${(made.ms / 1000).toFixed(1)} s` + (made.notices.length && ed.fillTier !== "auto" ? ` (${made.notices.join("; ")})` : "");
+    ed.status = `Healed with ${made.provider} in ${(made.ms / 1000).toFixed(1)} s` + (made.notices.length && ed.healTier !== "auto" ? ` (${made.notices.join("; ")})` : "");
   } catch (err) {
     ed.status = `That spot could not be healed: ${err instanceof Error ? err.message : err}`;
   } finally {

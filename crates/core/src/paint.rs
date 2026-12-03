@@ -84,14 +84,74 @@ pub struct Stroke {
     /// Mixer brush: the patch of paint loaded, if one was, and how much paint is left (1 to 0).
     reservoir: Option<Load>,
     paint_left: f32,
+    /// For a smudge or mixer stroke falling behind the pointer: how much wider to space its dabs
+    /// for now (1 to 2.5), see [`Stroke::hurry`].
+    hurry: f32,
 }
 
 /// The color a smudge carries: a square of premultiplied RGBA (0..1) centered on the last dab.
 struct Smear {
     /// Half the square's side, less one: the brush's radius and a little more.
     reach: i32,
+    /// For a large brush the color is carried on a coarser grid, a node every `step` pixels
+    /// (`grid` nodes across), and blended between nodes where it is laid down: a smudge is soft,
+    /// and picking up every pixel of a large brush at every dab made it lag.
+    step: i32,
+    grid: i32,
     color: Vec<[f32; 4]>,
+    /// For each place across (or down) the square: the two nodes it lies between and how far along.
+    between: Vec<(usize, usize, f32)>,
 }
+
+/// Brushes up to this wide carry their color at full detail; larger ones on a coarser grid.
+const FINE_CARRY: f32 = 96.0;
+
+impl Smear {
+    /// Where a grid node sits in the square.
+    fn node(&self, g: i32) -> i32 {
+        (g * self.step + self.step / 2).min(2 * self.reach)
+    }
+
+    fn new(reach: i32, step: i32) -> Smear {
+        let side = 2 * reach + 1;
+        let grid = (side + step - 1) / step;
+        let between = (0..side)
+            .map(|q| {
+                let v = ((q - step / 2) as f32 / step as f32).clamp(0.0, (grid - 1) as f32);
+                let i = v.floor() as usize;
+                (i, (i + 1).min(grid as usize - 1), v - i as f32)
+            })
+            .collect();
+        Smear { reach, step, grid, color: vec![[0.0f32; 4]; (grid * grid) as usize], between }
+    }
+
+    /// The carried color along a row of the square, at each node across: between the rows of nodes above and below.
+    fn row(&self, qy: i32, out: &mut Vec<[f32; 4]>) {
+        let g = self.grid as usize;
+        out.clear();
+        if self.step == 1 {
+            out.extend_from_slice(&self.color[qy as usize * g..(qy as usize + 1) * g]);
+            return;
+        }
+        let (y0, y1, t) = self.between[qy as usize];
+        out.extend((0..g).map(|x| {
+            let (a, b) = (self.color[y0 * g + x], self.color[y1 * g + x]);
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
+        }));
+    }
+
+    /// From a row made by [`Smear::row`], the carried color at a place across.
+    #[inline]
+    fn across(&self, row: &[[f32; 4]], qx: i32) -> [f32; 4] {
+        if self.step == 1 {
+            return row[qx as usize];
+        }
+        let (x0, x1, t) = self.between[qx as usize];
+        let (a, b) = (row[x0], row[x1]);
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
+    }
+}
+
 
 struct Block {
     /// The part of the image this block covers (a whole block, cut at the image's edge).
@@ -114,7 +174,7 @@ fn union(a: Option<Region>, b: Region) -> Region {
 impl Stroke {
     pub fn new(image: &Image, brush: Brush) -> Stroke {
         let _ = image;
-        Stroke { brush, patches: BTreeMap::new(), dirty: None, last: None, carry: 0.0, smear: None, reservoir: None, paint_left: 1.0 }
+        Stroke { brush, patches: BTreeMap::new(), dirty: None, last: None, carry: 0.0, smear: None, reservoir: None, paint_left: 1.0, hurry: 1.0 }
     }
 
     /// Everything the stroke has changed so far, in image pixels.
@@ -145,6 +205,13 @@ impl Stroke {
         self
     }
 
+    /// A smudge or mixer stroke that is falling behind the pointer spaces its dabs wider, up to
+    /// two and a half times (Photoshop's usual quarter of the brush), so it keeps up instead of
+    /// running on after the hand has stopped. `1` is the brush's own spacing. Other strokes ignore it.
+    pub fn hurry(&mut self, by: f32) {
+        self.hurry = by.clamp(1.0, 2.5);
+    }
+
     /// Whether this stroke smudges or mixes, and so needs to see what is beneath its layer ([`Stroke::reach`]).
     pub fn smudges(&self) -> bool {
         self.brush.smudge || self.brush.mixer
@@ -153,10 +220,20 @@ impl Stroke {
     /// The part of the image (and beyond it) a smudge to (x, y) will look at: what lies beneath
     /// the layer there is to be given to [`Stroke::line_to_over`].
     pub fn reach(&self, x: f32, y: f32) -> Region {
+        self.reach_through(&[(x, y)])
+    }
+
+    /// [`Stroke::reach`] for a stroke carried on through several points in turn.
+    pub fn reach_through(&self, points: &[(f32, f32)]) -> Region {
         let pad = (self.brush.size / 2.0).ceil() + 3.0;
-        let (lx, ly) = self.last.unwrap_or((x, y));
-        let (x0, y0) = ((x.min(lx) - pad).floor() as i32, (y.min(ly) - pad).floor() as i32);
-        let (x1, y1) = ((x.max(lx) + pad).ceil() as i32, (y.max(ly) + pad).ceil() as i32);
+        let first = points.first().copied().unwrap_or((0.0, 0.0));
+        let (lx, ly) = self.last.unwrap_or(first);
+        let (mut x0, mut y0, mut x1, mut y1) = (lx, ly, lx, ly);
+        for &(x, y) in points {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        let (x0, y0) = ((x0 - pad).floor() as i32, (y0 - pad).floor() as i32);
+        let (x1, y1) = ((x1 + pad).ceil() as i32, (y1 + pad).ceil() as i32);
         Region::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
     }
 
@@ -164,7 +241,8 @@ impl Stroke {
     /// a smudge picks up the layer as it shows over that. Painting and erasing ignore it.
     pub fn line_to_over(&mut self, image: &mut Image, x: f32, y: f32, pressure: f32, under: Option<&Raster>) -> Option<Region> {
         let radius = (self.brush.size * pressure.clamp(0.0, 1.0) / 2.0).max(0.5);
-        let step = (self.brush.size * self.brush.spacing).max(1.0);
+        let hurry = if self.brush.smudge || self.brush.mixer { self.hurry } else { 1.0 };
+        let step = (self.brush.size * self.brush.spacing * hurry).max(1.0);
         let mut changed = None;
         match self.last {
             None => changed = self.dab(image, x, y, radius, under).map(|r| union(changed, r)),
@@ -222,17 +300,25 @@ impl Stroke {
         };
         let (inner, fade) = (radius * b.hardness.clamp(0.0, 1.0), radius * (1.0 - b.hardness.clamp(0.0, 1.0)));
         let own = premultiplied(&[b.color[0], b.color[1], b.color[2], 255]);
-        // What shows at a pixel: the layer over what lies beneath it, premultiplied.
-        let shows = |image: &Image, x: i32, y: i32| -> [f32; 4] {
-            let layer = if x >= 0 && y >= 0 && x < image.w && y < image.h { premultiplied(&image.data[((y * image.w + x) * 4) as usize..][..4]) } else { [0.0; 4] };
-            let beneath = under.filter(|u| x >= u.region.x && y >= u.region.y && x < u.region.x + u.region.w && y < u.region.y + u.region.h).map_or([0.0; 4], |u| premultiplied(&u.data[u.region.index(x, y) * 4..][..4]));
-            let keep = 1.0 - layer[3];
-            [layer[0] + beneath[0] * keep, layer[1] + beneath[1] * keep, layer[2] + beneath[2] * keep, layer[3] + beneath[3] * keep]
-        };
         if self.smear.as_ref().is_none_or(|s| s.reach != reach) {
             // The first dab picks up what is under it.
-            let color = (0..side * side).map(|i| shows(image, ox + i % side, oy + i / side)).collect();
-            self.smear = Some(Smear { reach, color });
+            let step = if self.brush.size <= FINE_CARRY { 1 } else { (self.brush.size / FINE_CARRY).ceil() as i32 };
+            let mut smear = Smear::new(reach, step);
+            let grid = smear.grid;
+            if step == 1 {
+                for qy in 0..side {
+                    let row = (qy * side) as usize;
+                    shows_row(image, under, oy + qy, ox, &mut smear.color[row..row + side as usize]);
+                }
+            } else {
+                for gy in 0..grid {
+                    for gx in 0..grid {
+                        let at = shows_at(image, under, ox + smear.node(gx), oy + smear.node(gy));
+                        smear.color[(gy * grid + gx) as usize] = at;
+                    }
+                }
+            }
+            self.smear = Some(smear);
         }
         if let Some(area) = &area {
             self.keep_before(image, area);
@@ -248,22 +334,53 @@ impl Stroke {
                 None => own,
             }
         };
+        // Work goes only where it can matter: a row at a time, over the brush's disc (a square holds a
+        // quarter more that is never laid down).
+        let span = |dy: f32, r: f32| -> f32 { if dy.abs() > r { -1.0 } else { (r * r - dy * dy).sqrt() } };
+        let mut row: Vec<[f32; 4]> = Vec::with_capacity(side as usize);
+        let mut carry_row: Vec<[f32; 4]> = Vec::with_capacity(side as usize);
+        let solid = (radius - 0.5).min(inner).max(0.0);
+        let solid2 = solid * solid;
         if let Some(area) = area {
             let smear = self.smear.as_ref().expect("made above");
             for y in area.y..area.y + area.h {
                 let dy = y as f32 + 0.5 - cy;
-                for x in area.x..area.x + area.w {
+                let half = span(dy, radius + 1.0);
+                if half < 0.0 {
+                    continue;
+                }
+                let x0 = ((cx - half - 0.5).floor() as i32).max(area.x).max(ox);
+                let x1 = ((cx + half + 0.5).ceil() as i32).min(area.x + area.w).min(ox + side);
+                if x1 <= x0 {
+                    continue;
+                }
+                let qy = y - oy;
+                if qy < 0 || qy >= side {
+                    continue;
+                }
+                // The carried color along this row of the square.
+                smear.row(qy, &mut carry_row);
+                // What shows along this part of the row, before the dab: what a dry brush blends with.
+                row.clear();
+                row.resize((x1 - x0) as usize, [0.0; 4]);
+                if wet < 1.0 {
+                    shows_row(image, under, y, x0, &mut row);
+                }
+                let line = (y * image.w) as usize * 4;
+                for x in x0..x1 {
                     let dx = x as f32 + 0.5 - cx;
-                    let k = coverage((dx * dx + dy * dy).sqrt(), radius, inner, fade) * flow;
-                    let (qx, qy) = (x - ox, y - oy);
-                    if k <= 0.0 || qx < 0 || qy < 0 || qx >= side || qy >= side {
+                    let d2 = dx * dx + dy * dy;
+                    // Inside the brush's solid middle the coverage is whole: no square root needed.
+                    let k = if d2 <= solid2 { flow } else { coverage(d2.sqrt(), radius, inner, fade) * flow };
+                    if k < 1.0 / 512.0 {
                         continue;
                     }
-                    let i = ((y * image.w + x) * 4) as usize;
+                    let qx = x - ox;
+                    let i = line + x as usize * 4;
                     let mut px = premultiplied(&image.data[i..i + 4]);
                     // The canvas color mixed in: carried from where the brush has been, as wet as the brush is.
-                    let carried = smear.color[(qy * side + qx) as usize];
-                    let canvas = if wet >= 1.0 { carried } else { mixed(shows(image, x, y), carried, wet) };
+                    let carried = smear.across(&carry_row, qx);
+                    let canvas = if wet >= 1.0 { carried } else { mixed(row[(x - x0) as usize], carried, wet) };
                     let laid = if mix >= 1.0 { canvas } else { mixed(paint(qx, qy), canvas, mix) };
                     for c in 0..4 {
                         px[c] += (laid[c] - px[c]) * k;
@@ -272,12 +389,47 @@ impl Stroke {
                 }
             }
         }
-        // Pick up: the carried color keeps its share of itself and takes the rest from what shows now.
+        // Pick up: the carried color keeps its share of itself and takes the rest from what shows now,
+        // over the disc the largest dab of this brush can lay down (the rest of the square never is).
         let mut smear = self.smear.take().expect("made above");
-        for (i, carried) in smear.color.iter_mut().enumerate() {
-            let now = shows(image, ox + i as i32 % side, oy + i as i32 / side);
-            for c in 0..4 {
-                carried[c] = carried[c] * keep + now[c] * (1.0 - keep);
+        let lift = reach as f32;
+        if smear.step > 1 {
+            // A large brush: only the grid's nodes, each one pixel of what shows.
+            let grid = smear.grid;
+            for gy in 0..grid {
+                let ny = smear.node(gy);
+                for gx in 0..grid {
+                    let nx = smear.node(gx);
+                    let (dx, dy) = ((nx - reach) as f32, (ny - reach) as f32);
+                    if dx * dx + dy * dy > (lift + smear.step as f32) * (lift + smear.step as f32) {
+                        continue;
+                    }
+                    let now = shows_at(image, under, ox + nx, oy + ny);
+                    let carried = &mut smear.color[(gy * grid + gx) as usize];
+                    for c in 0..4 {
+                        carried[c] = carried[c] * keep + now[c] * (1.0 - keep);
+                    }
+                }
+            }
+        }
+        for qy in 0..side {
+            if smear.step > 1 {
+                break;
+            }
+            let half = span(qy as f32 - reach as f32, lift);
+            if half < 0.0 {
+                continue;
+            }
+            let qx0 = ((reach as f32 - half).floor() as i32).max(0);
+            let qx1 = ((reach as f32 + half).ceil() as i32 + 1).min(side);
+            row.clear();
+            row.resize((qx1 - qx0) as usize, [0.0; 4]);
+            shows_row(image, under, oy + qy, ox + qx0, &mut row);
+            let start = (qy * side + qx0) as usize;
+            for (carried, now) in smear.color[start..start + row.len()].iter_mut().zip(&row) {
+                for c in 0..4 {
+                    carried[c] = carried[c] * keep + now[c] * (1.0 - keep);
+                }
             }
         }
         self.smear = Some(smear);
@@ -355,14 +507,49 @@ fn coverage(d: f32, radius: f32, inner: f32, fade: f32) -> f32 {
     c
 }
 
+/// What shows along part of a row, from `x0` for `out.len()` pixels: the layer over what lies
+/// beneath it (`under`, where given), premultiplied. Outside both, nothing.
+fn shows_row(image: &Image, under: Option<&Raster>, y: i32, x0: i32, out: &mut [[f32; 4]]) {
+    let x1 = x0 + out.len() as i32;
+    for v in out.iter_mut() {
+        *v = [0.0; 4];
+    }
+    if let Some(u) = under {
+        let r = u.region;
+        if y >= r.y && y < r.y + r.h {
+            let (a, b) = (x0.max(r.x), x1.min(r.x + r.w));
+            if a < b {
+                let start = r.index(a, y) * 4;
+                for (k, px) in u.data[start..start + (b - a) as usize * 4].chunks_exact(4).enumerate() {
+                    out[(a - x0) as usize + k] = premultiplied(px);
+                }
+            }
+        }
+    }
+    if y >= 0 && y < image.h {
+        let (a, b) = (x0.max(0), x1.min(image.w));
+        if a < b {
+            let start = ((y * image.w + a) * 4) as usize;
+            for (k, px) in image.data[start..start + (b - a) as usize * 4].chunks_exact(4).enumerate() {
+                let layer = premultiplied(px);
+                let o = &mut out[(a - x0) as usize + k];
+                let keep = 1.0 - layer[3];
+                *o = [layer[0] + o[0] * keep, layer[1] + o[1] * keep, layer[2] + o[2] * keep, layer[3] + o[3] * keep];
+            }
+        }
+    }
+}
+
 /// `a` and `b` (premultiplied) mixed, `t` of the way to `b`.
 fn mixed(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
 }
 
 fn premultiplied(px: &[u8]) -> [f32; 4] {
-    let a = px[3] as f32 / 255.0;
-    [px[0] as f32 / 255.0 * a, px[1] as f32 / 255.0 * a, px[2] as f32 / 255.0 * a, a]
+    const BY: f32 = 1.0 / 255.0;
+    let a = px[3] as f32 * BY;
+    let k = a * BY;
+    [px[0] as f32 * k, px[1] as f32 * k, px[2] as f32 * k, a]
 }
 
 fn straight(px: [f32; 4]) -> [u8; 4] {
@@ -370,8 +557,16 @@ fn straight(px: [f32; 4]) -> [u8; 4] {
     if a <= 0.0 {
         return [0, 0, 0, 0];
     }
-    let c = |v: f32| ((v / a).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-    [c(px[0]), c(px[1]), c(px[2]), (a * 255.0 + 0.5) as u8]
+    let by = 255.0 / a;
+    let c = |v: f32| (v * by).clamp(0.0, 255.0) as u8;
+    [c(px[0] + 0.5 / by), c(px[1] + 0.5 / by), c(px[2] + 0.5 / by), (a * 255.0 + 0.5) as u8]
+}
+
+/// What shows at one pixel: the layer over what lies beneath it, premultiplied.
+fn shows_at(image: &Image, under: Option<&Raster>, x: i32, y: i32) -> [f32; 4] {
+    let mut one = [[0.0f32; 4]];
+    shows_row(image, under, y, x, &mut one);
+    one[0]
 }
 
 /// Copy a rectangle of pixels out of an image.
@@ -501,6 +696,31 @@ mod tests {
         stroke.line_to(&mut image, 2.0, 2.0, 1.0);
         stroke.line_to(&mut image, 40.0, 2.0, 1.0);
         assert!(image.data == still);
+    }
+
+    #[test]
+    fn a_large_smudge_carries_its_color_on_a_coarser_grid_and_still_drags_it_smoothly() {
+        // The small brush's test, five times larger: red on the left, white on the right.
+        let mut image = blank(400, 100, [255, 255, 255, 255]);
+        for y in 0..100 {
+            for x in 0..200 {
+                let i = ((y * 400 + x) * 4) as usize;
+                image.data[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+            }
+        }
+        let mut stroke = Stroke::new(&image, smudge(150.0, 0.8));
+        for x in [150.0, 200.0, 250.0, 300.0] {
+            stroke.line_to(&mut image, x, 50.0, 1.0);
+        }
+        // Red carried into the white past the border; untouched beyond the stroke's reach.
+        let [r, g, _, a] = px(&image, 230, 50);
+        assert!(r == 255 && g < 200 && a == 255, "{:?}", px(&image, 230, 50));
+        assert_eq!(px(&image, 395, 50), [255, 255, 255, 255]);
+        // Smooth: neighbouring pixels along the stroke differ little (no blocks from the coarser grid).
+        for x in 210..290 {
+            let (a, b) = (px(&image, x, 50)[1] as i32, px(&image, x + 1, 50)[1] as i32);
+            assert!((a - b).abs() <= 12, "a step of {} at x = {x}", (a - b).abs());
+        }
     }
 
     #[test]

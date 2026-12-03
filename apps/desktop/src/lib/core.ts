@@ -34,7 +34,7 @@ type Exports = {
   cs_magic_erase(ptr: number, len: number, x: number, y: number, tolerance: number, contiguous: number): number;
   cs_erase_area(ptr: number, len: number, pathPtr: number, pathLen: number, outside: number): number;
   cs_duplicate(ptr: number, len: number): number;
-  cs_stroke_through(ptr: number, count: number): void;
+  cs_stroke_through(ptr: number, count: number, hurry: number): void;
   cs_prepare_stroke(ptr: number, len: number, budget: number): number;
   cs_font_names(): void;
   cs_template_styles(): void;
@@ -472,11 +472,14 @@ export class Core {
     this.x.cs_stroke_to(x, y, pressure);
   }
 
-  /** Extend the stroke through several points ([x, y, pressure] each) and redraw once for all of them. */
-  strokeThrough(points: [number, number, number][]): void {
+  /**
+   * Extend the stroke through several points ([x, y, pressure] each) and redraw once for all of them.
+   * `hurry` (1 to 2.5) spaces a smudge or mixer stroke's dabs wider while it is falling behind the pointer.
+   */
+  strokeThrough(points: [number, number, number][], hurry = 1): void {
     if (!points.length) return;
     const data = new Uint8Array(new Float32Array(points.flat()).buffer);
-    this.pass(data, (ptr) => this.x.cs_stroke_through(ptr, points.length));
+    this.pass(data, (ptr) => this.x.cs_stroke_through(ptr, points.length, hurry));
   }
 
   strokeEnd(label: string): void {

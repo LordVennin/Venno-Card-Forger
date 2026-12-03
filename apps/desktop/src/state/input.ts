@@ -45,6 +45,13 @@ let dragPoint: PointerEvent | null = null;
 // One batch of stroke points or one drag step is with the core at a time. What arrives
 // meanwhile waits here: every stroke point is kept, and only the latest drag position.
 let withCore = false;
+/**
+ * How far a smudge or mixer stroke is falling behind the pointer, from how long its last batches
+ * took: past about 24 ms a batch (more points arrive than are painted), its dabs are spaced wider,
+ * up to 2.5 times, so the stroke keeps up instead of running on after the hand stops. Eased, and
+ * back to 1 for each stroke.
+ */
+let hurry = 1;
 
 async function onFrame() {
   frame = 0;
@@ -56,8 +63,10 @@ async function onFrame() {
       const points = waiting;
       waiting = [];
       const started = performance.now();
-      await core.strokeThrough(points);
-      strokeCore.push(performance.now() - started);
+      await core.strokeThrough(points, hurry);
+      const took = performance.now() - started;
+      strokeCore.push(took);
+      hurry = Math.min(2.5, Math.max(1, hurry * 0.6 + (took / 24) * 0.4));
       strokeBlit.push(0);
     }
     if (dragPoint) {
@@ -370,6 +379,7 @@ export function pointerDown(e: PointerEvent) {
   live.painting = true;
   strokeReady = false;
   strokeCore = [];
+  hurry = 1;
   strokeBlit = [];
   strokePoints([e]);
   starting = beginStroke(ed.active);

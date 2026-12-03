@@ -23,6 +23,18 @@ pub struct Tiers {
     pub sd_model: Option<PathBuf>,
     /// Extra arguments for `sd-cli`, for example `--max-vram 6`.
     pub sd_args: Vec<String>,
+    /// The LaMa model once loaded, kept for the next fill: loading it takes seconds, filling a
+    /// spot a fraction of that. Shared by clones, so an app can keep one `Tiers` for all its fills.
+    kept: KeptLama,
+}
+
+#[derive(Clone, Default)]
+struct KeptLama(std::sync::Arc<std::sync::Mutex<Option<Lama>>>);
+
+impl std::fmt::Debug for KeptLama {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KeptLama")
+    }
 }
 
 impl Tiers {
@@ -53,7 +65,9 @@ impl Tiers {
     /// PatchMatch; Stable Diffusion is only used when asked for by name.
     pub fn fill(&self, tier: &str, request: &FillRequest, work_width: u32) -> Result<Outcome, String> {
         let mut diffusion = self.diffusion(work_width);
-        let mut lama = self.lama(work_width);
+        let mut kept = self.kept.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let lama = kept.get_or_insert_with(|| self.lama(work_width));
+        lama.work_width = work_width;
         let mut patchmatch = PatchMatch { work_width };
         let mut providers: Vec<&mut dyn FillProvider> = Vec::new();
         match tier {
@@ -62,7 +76,7 @@ impl Tiers {
             other => return Err(format!("There is no fill tier called \"{other}\" (sd, lama, auto and patchmatch are the choices).")),
         }
         if tier != "patchmatch" {
-            providers.push(&mut lama);
+            providers.push(lama);
         }
         providers.push(&mut patchmatch);
         fill_with_fallback(&mut providers, request)

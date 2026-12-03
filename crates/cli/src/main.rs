@@ -523,7 +523,8 @@ fn build_card(dir: &Path, what: &str, out: &Path, fonts: Option<&str>, art: Opti
         let work_width = plan.canvas.0 / 4;
         let request = cardsmith_fill::FillRequest { art: placed, canvas: plan.canvas, keep: plan.keep, seed, prompt: sd.prompt.as_deref() };
         // Best first: the tier asked for, then each simpler one; PatchMatch always can.
-        let tiers = cardsmith_fill::tiers::Tiers { cache: cache.unwrap_or_else(scryfall_cache), sd_program: sd.program.clone(), sd_model: sd.model.clone(), sd_args: sd.extra.clone() };
+        let mut tiers = cardsmith_fill::tiers::Tiers::new(cache.unwrap_or_else(scryfall_cache));
+        (tiers.sd_program, tiers.sd_model, tiers.sd_args) = (sd.program.clone(), sd.model.clone(), sd.extra.clone());
         let outcome = tiers.fill(&tier, &request, work_width)?;
         // Falling back is only worth a word when a better tier was asked for by name.
         if tier == "lama" || tier == "sd" {
