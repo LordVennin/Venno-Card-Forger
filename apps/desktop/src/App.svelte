@@ -53,6 +53,9 @@
 
   // Brush settings. Size is in document pixels.
   let erase = $state(false);
+  /** The paint tool smudges instead of painting, at this strength. */
+  let smudging = $state(false);
+  let strength = $state(0.5);
   let size = $state(64);
   let hardness = $state(0.8);
   let opacity = $state(1);
@@ -352,7 +355,7 @@
 
   function brush(): Brush {
     const n = parseInt(color.slice(1), 16);
-    return { size, hardness, opacity, erase, restore: erase && restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255] };
+    return { size, hardness, opacity, erase, restore: erase && restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255], smudge: smudging && !erase, strength };
   }
 
   // Pointer positions arrive faster than the screen redraws. They are kept here and the core is
@@ -963,9 +966,10 @@
   async function beginStroke(layer: string) {
     const started = performance.now();
     try {
-      // Color goes on a paint layer. With any other layer selected, the brush gets a new one of its own on top.
+      // Color goes on a paint layer. With any other layer selected, the brush gets a new one of its own on top;
+      // a smudge gets one just above the selected layer, so it smudges that and what is beneath, not the frame over it.
       if (!erase && !layer.startsWith("paint-")) {
-        layer = await core!.addPaintLayer("Paint");
+        layer = smudging ? await core!.addPaintLayerAbove("Smudge", layer) : await core!.addPaintLayer("Paint");
         active = layer;
         await refresh();
       }
@@ -1078,8 +1082,9 @@
     else if (e.key.toLowerCase() === "t" && !mod) newText();
     else if (e.key === "[") size = Math.max(1, Math.round(size / 1.25));
     else if (e.key === "]") size = Math.min(1000, Math.round(size * 1.25) + 1);
-    else if (e.key.toLowerCase() === "e") (tool = "paint"), (erase = true);
-    else if (e.key.toLowerCase() === "b") (tool = "paint"), (erase = false);
+    else if (e.key.toLowerCase() === "e") (tool = "paint"), (erase = true), (smudging = false);
+    else if (e.key.toLowerCase() === "b") (tool = "paint"), (erase = false), (smudging = false);
+    else if (e.key.toLowerCase() === "r") (tool = "paint"), (erase = false), (smudging = true);
     else if (e.key === "0") fit();
   }
 
@@ -1122,8 +1127,9 @@
     </label>
     <span class="divider"></span>
     <button class:active={tool === "move"} onclick={() => (tool = "move")} title="Move and scale layers (V)">Move</button>
-    <button class:active={tool === "paint" && !erase} onclick={() => ((tool = "paint"), (erase = false))} title="Brush (B)">Brush</button>
-    <button class:active={tool === "paint" && erase} onclick={() => ((tool = "paint"), (erase = true))} title="Eraser (E)">Eraser</button>
+    <button class:active={tool === "paint" && !erase && !smudging} onclick={() => ((tool = "paint"), (erase = false), (smudging = false))} title="Brush (B)">Brush</button>
+    <button class:active={tool === "paint" && erase} onclick={() => ((tool = "paint"), (erase = true), (smudging = false))} title="Eraser (E)">Eraser</button>
+    <button class:active={tool === "paint" && smudging && !erase} onclick={() => ((tool = "paint"), (erase = false), (smudging = true))} title="Smudge (R): drag the colors under the brush along, as with a finger in wet paint. Works on a layer of its own just above the selected one, so the picture underneath is never changed.">Smudge</button>
     {#if tool === "paint" && erase}
       <label title="Bring back what was erased, instead of erasing. Works on any layer that is not a paint layer: those are erased through a mask, so nothing is lost."><input type="checkbox" bind:checked={restore} /> Restore</label>
     {/if}
@@ -1152,8 +1158,12 @@
     {/if}
     <label title="Brush size in document pixels ([ and ])">Size <input type="range" min="1" max="800" bind:value={size} /> <output>{size}</output></label>
     <label>Hardness <input type="range" min="0" max="1" step="0.05" bind:value={hardness} /> <output>{Math.round(hardness * 100)}%</output></label>
-    <label>Opacity <input type="range" min="0.05" max="1" step="0.05" bind:value={opacity} /> <output>{Math.round(opacity * 100)}%</output></label>
-    <ColorPicker value={color} title="Brush color" disabled={erase} oninput={(c) => (color = c)} onpick={pickOnce} />
+    {#if tool === "paint" && smudging && !erase}
+      <label title="How far the colors are dragged: higher carries them further along the stroke">Strength <input type="range" min="0.05" max="0.98" step="0.01" bind:value={strength} /> <output>{Math.round(strength * 100)}%</output></label>
+    {:else}
+      <label>Opacity <input type="range" min="0.05" max="1" step="0.05" bind:value={opacity} /> <output>{Math.round(opacity * 100)}%</output></label>
+      <ColorPicker value={color} title="Brush color" disabled={erase} oninput={(c) => (color = c)} onpick={pickOnce} />
+    {/if}
     <span class="spacer"></span>
     {#if hasNative}<button onclick={exportPng} disabled={busy || !doc} title="Save the card as a PNG picture at its full size">Export PNG…</button>{/if}
     <button onclick={fit} title="Fit to window (0)">Fit</button>

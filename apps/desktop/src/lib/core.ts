@@ -49,6 +49,7 @@ type Exports = {
   cs_redo(): number;
   cs_add_font(ptr: number, len: number): number;
   cs_add_paint_layer(namePtr: number, nameLen: number): number;
+  cs_add_paint_layer_above(namePtr: number, nameLen: number, abovePtr: number, aboveLen: number): number;
   cs_stroke_begin(layerPtr: number, layerLen: number, brushPtr: number, brushLen: number): number;
   cs_stroke_to(x: number, y: number, pressure: number): void;
   cs_stroke_end(labelPtr: number, labelLen: number): void;
@@ -121,6 +122,10 @@ export type Brush = {
   erase: boolean;
   /** With `erase`, on a layer erased through its mask: bring back what was erased. */
   restore?: boolean;
+  /** Smudge: drag the colors under the brush along (on a paint layer, picking up everything beneath it too). */
+  smudge?: boolean;
+  /** 0..1, when smudging: how much of the carried color each dab lays down and keeps. */
+  strength?: number;
 };
 
 /** An edit, as the core's `Edit` enum serializes. */
@@ -384,6 +389,12 @@ export class Core {
   addFont(file: Uint8Array): string[] {
     this.check(this.pass(file, (ptr, len) => this.x.cs_add_font(ptr, len)));
     return JSON.parse(decoder.decode(this.out())) as string[];
+  }
+
+  /** Add an empty paint layer just above another layer, in its group, and return its id. */
+  addPaintLayerAbove(name: string, above: string): string {
+    this.check(this.passText(name, (ptr, len) => this.passText(above, (abovePtr, aboveLen) => this.x.cs_add_paint_layer_above(ptr, len, abovePtr, aboveLen))));
+    return decoder.decode(this.out());
   }
 
   /** Add an empty paint layer on top and return its id. */

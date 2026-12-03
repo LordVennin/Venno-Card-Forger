@@ -369,37 +369,68 @@ impl Session {
         }
     }
 
+    /// The layers beneath the one being painted, flattened, over a region of the document,
+    /// from the tiles kept for the stroke (drawing those not made yet). None when the layer
+    /// cannot be split from what is beneath it (it is clipped, or in a group with effects).
+    fn beneath(&mut self, region: Region) -> Option<Raster> {
+        let below = self.below.as_mut()?;
+        let mut part = Raster::new(region);
+        if region.w <= 0 || region.h <= 0 {
+            return Some(part);
+        }
+        for ty in region.y.div_euclid(BELOW_TILE)..=(region.y + region.h - 1).div_euclid(BELOW_TILE) {
+            for tx in region.x.div_euclid(BELOW_TILE)..=(region.x + region.w - 1).div_euclid(BELOW_TILE) {
+                let (doc, assets, renderer) = (&self.doc, &self.assets, &mut self.renderer);
+                let tile = below.tiles.entry((tx, ty)).or_insert_with(|| {
+                    let mut tile = Raster::new(Region::new(tx * BELOW_TILE, ty * BELOW_TILE, BELOW_TILE, BELOW_TILE));
+                    renderer.draw_onto(doc, assets, &mut tile, Some(Split { layer: &below.layer, ancestors: &below.ancestors, below: true }));
+                    tile
+                });
+                let Some(area) = region.intersect(&tile.region) else { continue };
+                let width = area.w as usize * 4;
+                for y in area.y..area.y + area.h {
+                    let (from, to) = (tile.region.index(area.x, y) * 4, part.region.index(area.x, y) * 4);
+                    part.data[to..to + width].copy_from_slice(&tile.data[from..from + width]);
+                }
+            }
+        }
+        Some(part)
+    }
+
+    /// Extend the active stroke to one image position. A smudge is first given what lies
+    /// beneath its layer over the area it will reach, in the image's own pixels.
+    fn stroke_point(&mut self, x: f32, y: f32, pressure: f32) -> Option<Region> {
+        let (ox, oy) = self.stroke.as_ref()?.offset;
+        let under = match self.stroke.as_ref() {
+            Some(active) if active.stroke.smudges() => {
+                let reach = active.stroke.reach(x, y);
+                self.beneath(Region::new(reach.x + ox, reach.y + oy, reach.w, reach.h)).map(|mut part| {
+                    part.region = reach;
+                    part
+                })
+            }
+            _ => None,
+        };
+        let active = self.stroke.as_mut()?;
+        let image = self.renderer.image_mut(&active.asset, &self.assets)?;
+        active.stroke.line_to_over(image, x, y, pressure, under.as_ref())
+    }
+
     /// Draw one region of the document into the full-size frame.
     fn draw_full(&mut self, region: Region) {
         if self.proxy.is_some() {
             // Not on display now: remembered for when it is.
             self.full_unshown = union(self.full_unshown, Some(region));
         }
-        let (part, warnings) = match (&mut self.below, &self.stroke) {
+        let (part, warnings) = match (self.stroke.is_some()).then(|| self.beneath(region)).flatten() {
             // Mid-stroke: start from the cached layers beneath, then draw the painted layer and what is above it.
-            (Some(below), Some(_)) => {
-                let mut part = Raster::new(region);
-                for ty in region.y.div_euclid(BELOW_TILE)..=(region.y + region.h - 1).div_euclid(BELOW_TILE) {
-                    for tx in region.x.div_euclid(BELOW_TILE)..=(region.x + region.w - 1).div_euclid(BELOW_TILE) {
-                        let (doc, assets, renderer) = (&self.doc, &self.assets, &mut self.renderer);
-                        let tile = below.tiles.entry((tx, ty)).or_insert_with(|| {
-                            let mut tile = Raster::new(Region::new(tx * BELOW_TILE, ty * BELOW_TILE, BELOW_TILE, BELOW_TILE));
-                            renderer.draw_onto(doc, assets, &mut tile, Some(Split { layer: &below.layer, ancestors: &below.ancestors, below: true }));
-                            tile
-                        });
-                        let Some(area) = region.intersect(&tile.region) else { continue };
-                        let width = area.w as usize * 4;
-                        for y in area.y..area.y + area.h {
-                            let (from, to) = (tile.region.index(area.x, y) * 4, part.region.index(area.x, y) * 4);
-                            part.data[to..to + width].copy_from_slice(&tile.data[from..from + width]);
-                        }
-                    }
-                }
+            Some(mut part) => {
+                let below = self.below.as_ref().expect("beneath() needs it");
                 let split = Split { layer: &below.layer, ancestors: &below.ancestors, below: false };
                 let warnings = self.renderer.draw_onto(&self.doc, &self.assets, &mut part, Some(split));
                 (part, warnings)
             }
-            _ => self.renderer.draw_region(&self.doc, &self.assets, region),
+            None => self.renderer.draw_region(&self.doc, &self.assets, region),
         };
         let _ = warnings;
         let width = region.w as usize * 4;
@@ -1230,6 +1261,12 @@ impl Session {
 
     /// Add an empty, document-sized pixel layer on top and return its id.
     pub fn add_paint_layer(&mut self, name: &str) -> Result<String> {
+        self.add_paint_layer_above(name, None)
+    }
+
+    /// Add an empty, document-sized paint layer just above `above` (in its group), or on top
+    /// of everything without one, as one step. Returns its id.
+    pub fn add_paint_layer_above(&mut self, name: &str, above: Option<&str>) -> Result<String> {
         let mut n = 1;
         while self.doc.assets.contains_key(&format!("paint-{n}")) || crate::tree::find(&self.doc, &format!("paint-{n}")).is_some() {
             n += 1;
@@ -1241,8 +1278,15 @@ impl Session {
         let mut layer = pixel(&id, &id, crate::doc::IDENTITY);
         layer.base_mut().name = name.to_string();
         let asset = AssetRef { kind: AssetKind::Image, path: format!("assets/{id}.png"), width: Some(w), height: Some(h) };
-        let root = self.doc.root.base.id.clone();
-        self.execute(Edit::Batch { edits: vec![Edit::SetAsset { id: id.clone(), asset: Some(asset) }, Edit::AddLayer { parent: root, layer, index: None }] }, "New paint layer")?;
+        let (parent, index) = match above.and_then(|a| crate::tree::locate(&self.doc, a)) {
+            Some(path) => {
+                let (&at, parents) = path.split_last().expect("a located layer has a path");
+                let parent = if parents.is_empty() { self.doc.root.base.id.clone() } else { crate::tree::layer_at(&self.doc, parents).id().to_string() };
+                (parent, Some(at + 1))
+            }
+            None => (self.doc.root.base.id.clone(), None),
+        };
+        self.execute(Edit::Batch { edits: vec![Edit::SetAsset { id: id.clone(), asset: Some(asset) }, Edit::AddLayer { parent, layer, index }] }, "New paint layer")?;
         Ok(id)
     }
 
@@ -1727,11 +1771,9 @@ impl Session {
     /// Extend the stroke to a document position. Redraws what changed.
     pub fn stroke_to(&mut self, x: f32, y: f32, pressure: f32) {
         self.dirty_view = Region::new(0, 0, 0, 0);
-        let Some(active) = self.stroke.as_mut() else { return };
-        let Some(image) = self.renderer.image_mut(&active.asset, &self.assets) else { return };
-        let (ox, oy) = active.offset;
-        let Some(changed) = active.stroke.line_to(image, x - ox as f32, y - oy as f32, pressure) else { return };
-        let m = active.margin;
+        let Some((ox, oy)) = self.stroke.as_ref().map(|a| a.offset) else { return };
+        let Some(changed) = self.stroke_point(x - ox as f32, y - oy as f32, pressure) else { return };
+        let m = self.stroke.as_ref().map_or(0, |a| a.margin);
         self.redraw(Region::new(changed.x + ox - m, changed.y + oy - m, changed.w + m * 2, changed.h + m * 2));
     }
 
@@ -1739,14 +1781,12 @@ impl Session {
     /// once for all of them: what a fast pointer sends between two frames.
     pub fn stroke_through(&mut self, points: &[(f32, f32, f32)]) {
         self.dirty_view = Region::new(0, 0, 0, 0);
-        let Some(active) = self.stroke.as_mut() else { return };
-        let Some(image) = self.renderer.image_mut(&active.asset, &self.assets) else { return };
-        let (ox, oy) = active.offset;
+        let Some((ox, oy)) = self.stroke.as_ref().map(|a| a.offset) else { return };
         let mut changed: Option<Region> = None;
         for &(x, y, pressure) in points {
-            changed = union(changed, active.stroke.line_to(image, x - ox as f32, y - oy as f32, pressure));
+            changed = union(changed, self.stroke_point(x - ox as f32, y - oy as f32, pressure));
         }
-        let m = active.margin;
+        let m = self.stroke.as_ref().map_or(0, |a| a.margin);
         if let Some(changed) = changed {
             self.redraw(Region::new(changed.x + ox - m, changed.y + oy - m, changed.w + m * 2, changed.h + m * 2));
         }

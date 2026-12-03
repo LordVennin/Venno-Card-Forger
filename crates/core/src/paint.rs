@@ -1,12 +1,16 @@
-//! The brush engine: round brush and eraser on a decoded image.
+//! The brush engine: round brush, eraser and smudge on a decoded image.
 //!
 //! A stroke is a series of overlapping dabs. Opacity applies to the stroke as
 //! a whole, as in Photoshop: each pixel remembers the strongest dab that has
 //! touched it during the stroke, and its color is always recomputed from the
 //! pixel as it was before the stroke began. Going over the same spot twice in
 //! one stroke therefore does not build up.
+//!
+//! Smudging is the exception: each dab lays down the color the stroke is
+//! carrying and then picks up what shows under it, so the stroke drags color
+//! along, and it works on the pixels as the previous dab left them.
 
-use crate::raster::{Image, Region};
+use crate::raster::{Image, Raster, Region};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -31,11 +35,15 @@ pub struct Brush {
     pub restore: bool,
     /// Distance between dabs as a fraction of the diameter.
     pub spacing: f32,
+    /// Smudge: drag the colors under the brush along the stroke instead of painting one color.
+    pub smudge: bool,
+    /// 0..1, when smudging: how much of the color it carries each dab lays down and keeps.
+    pub strength: f32,
 }
 
 impl Default for Brush {
     fn default() -> Self {
-        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1 }
+        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5 }
     }
 }
 
@@ -51,6 +59,15 @@ pub struct Stroke {
     last: Option<(f32, f32)>,
     /// Distance travelled since the last dab.
     carry: f32,
+    /// When smudging: the color carried from dab to dab.
+    smear: Option<Smear>,
+}
+
+/// The color a smudge carries: a square of premultiplied RGBA (0..1) centered on the last dab.
+struct Smear {
+    /// Half the square's side, less one: the brush's radius and a little more.
+    reach: i32,
+    color: Vec<[f32; 4]>,
 }
 
 struct Block {
@@ -74,7 +91,7 @@ fn union(a: Option<Region>, b: Region) -> Region {
 impl Stroke {
     pub fn new(image: &Image, brush: Brush) -> Stroke {
         let _ = image;
-        Stroke { brush, patches: BTreeMap::new(), dirty: None, last: None, carry: 0.0 }
+        Stroke { brush, patches: BTreeMap::new(), dirty: None, last: None, carry: 0.0, smear: None }
     }
 
     /// Everything the stroke has changed so far, in image pixels.
@@ -96,18 +113,39 @@ impl Stroke {
     /// Extend the stroke to (x, y) in image pixels. `pressure` (0..1) scales
     /// the brush diameter. Returns the area changed by this call.
     pub fn line_to(&mut self, image: &mut Image, x: f32, y: f32, pressure: f32) -> Option<Region> {
+        self.line_to_over(image, x, y, pressure, None)
+    }
+
+    /// Whether this stroke smudges, and so needs to see what is beneath its layer ([`Stroke::reach`]).
+    pub fn smudges(&self) -> bool {
+        self.brush.smudge
+    }
+
+    /// The part of the image (and beyond it) a smudge to (x, y) will look at: what lies beneath
+    /// the layer there is to be given to [`Stroke::line_to_over`].
+    pub fn reach(&self, x: f32, y: f32) -> Region {
+        let pad = (self.brush.size / 2.0).ceil() + 3.0;
+        let (lx, ly) = self.last.unwrap_or((x, y));
+        let (x0, y0) = ((x.min(lx) - pad).floor() as i32, (y.min(ly) - pad).floor() as i32);
+        let (x1, y1) = ((x.max(lx) + pad).ceil() as i32, (y.max(ly) + pad).ceil() as i32);
+        Region::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+    }
+
+    /// [`Stroke::line_to`], with what lies beneath the layer (straight RGBA, in image pixels):
+    /// a smudge picks up the layer as it shows over that. Painting and erasing ignore it.
+    pub fn line_to_over(&mut self, image: &mut Image, x: f32, y: f32, pressure: f32, under: Option<&Raster>) -> Option<Region> {
         let radius = (self.brush.size * pressure.clamp(0.0, 1.0) / 2.0).max(0.5);
         let step = (self.brush.size * self.brush.spacing).max(1.0);
         let mut changed = None;
         match self.last {
-            None => changed = self.dab(image, x, y, radius).map(|r| union(changed, r)),
+            None => changed = self.dab(image, x, y, radius, under).map(|r| union(changed, r)),
             Some((lx, ly)) => {
                 let (dx, dy) = (x - lx, y - ly);
                 let length = dx.hypot(dy);
                 let mut travelled = step - self.carry;
                 while travelled <= length {
                     let t = travelled / length;
-                    if let Some(r) = self.dab(image, lx + dx * t, ly + dy * t, radius) {
+                    if let Some(r) = self.dab(image, lx + dx * t, ly + dy * t, radius, under) {
                         changed = Some(union(changed, r));
                     }
                     travelled += step;
@@ -122,7 +160,79 @@ impl Stroke {
         changed
     }
 
-    fn dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32) -> Option<Region> {
+    /// Remember, for undo, the blocks of the image `area` touches that the stroke has not touched before.
+    fn keep_before(&mut self, image: &Image, area: &Region) {
+        let whole = Region::new(0, 0, image.w, image.h);
+        for py in area.y.div_euclid(PATCH)..=(area.y + area.h - 1).div_euclid(PATCH) {
+            for px in area.x.div_euclid(PATCH)..=(area.x + area.w - 1).div_euclid(PATCH) {
+                self.patches.entry((px, py)).or_insert_with(|| {
+                    let region = Region::new(px * PATCH, py * PATCH, PATCH, PATCH).intersect(&whole).expect("a dab is inside the image");
+                    Block { region, before: crop(&image.data, image.w, &region), coverage: Vec::new() }
+                });
+            }
+        }
+    }
+
+    /// One smudge dab: lay down the carried color through the brush's shape at `strength`,
+    /// then pick up what now shows under the square the color is carried in.
+    fn smudge_dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
+        let whole = Region::new(0, 0, image.w, image.h);
+        let area = Region::new((cx - radius - 1.0).floor() as i32, (cy - radius - 1.0).floor() as i32, (radius * 2.0 + 3.0).ceil() as i32, (radius * 2.0 + 3.0).ceil() as i32).intersect(&whole);
+        let reach = (self.brush.size / 2.0).ceil() as i32 + 2;
+        let side = 2 * reach + 1;
+        let (ox, oy) = (cx.floor() as i32 - reach, cy.floor() as i32 - reach);
+        let strength = self.brush.strength.clamp(0.0, 1.0);
+        let (inner, fade) = (radius * self.brush.hardness.clamp(0.0, 1.0), radius * (1.0 - self.brush.hardness.clamp(0.0, 1.0)));
+        // What shows at a pixel: the layer over what lies beneath it, premultiplied.
+        let shows = |image: &Image, x: i32, y: i32| -> [f32; 4] {
+            let layer = if x >= 0 && y >= 0 && x < image.w && y < image.h { premultiplied(&image.data[((y * image.w + x) * 4) as usize..][..4]) } else { [0.0; 4] };
+            let beneath = under.filter(|u| x >= u.region.x && y >= u.region.y && x < u.region.x + u.region.w && y < u.region.y + u.region.h).map_or([0.0; 4], |u| premultiplied(&u.data[u.region.index(x, y) * 4..][..4]));
+            let keep = 1.0 - layer[3];
+            [layer[0] + beneath[0] * keep, layer[1] + beneath[1] * keep, layer[2] + beneath[2] * keep, layer[3] + beneath[3] * keep]
+        };
+        if self.smear.as_ref().is_none_or(|s| s.reach != reach) {
+            // The first dab picks up what is under it.
+            let color = (0..side * side).map(|i| shows(image, ox + i % side, oy + i / side)).collect();
+            self.smear = Some(Smear { reach, color });
+        }
+        if let Some(area) = area {
+            self.keep_before(image, &area);
+            let smear = self.smear.as_ref().expect("made above");
+            for y in area.y..area.y + area.h {
+                let dy = y as f32 + 0.5 - cy;
+                for x in area.x..area.x + area.w {
+                    let dx = x as f32 + 0.5 - cx;
+                    let k = coverage((dx * dx + dy * dy).sqrt(), radius, inner, fade) * strength;
+                    let (qx, qy) = (x - ox, y - oy);
+                    if k <= 0.0 || qx < 0 || qy < 0 || qx >= side || qy >= side {
+                        continue;
+                    }
+                    let carried = smear.color[(qy * side + qx) as usize];
+                    let i = ((y * image.w + x) * 4) as usize;
+                    let mut px = premultiplied(&image.data[i..i + 4]);
+                    for c in 0..4 {
+                        px[c] += (carried[c] - px[c]) * k;
+                    }
+                    image.data[i..i + 4].copy_from_slice(&straight(px));
+                }
+            }
+        }
+        // Pick up: the carried color keeps `strength` of itself and takes the rest from what shows now.
+        let mut smear = self.smear.take().expect("made above");
+        for (i, carried) in smear.color.iter_mut().enumerate() {
+            let now = shows(image, ox + i as i32 % side, oy + i as i32 / side);
+            for c in 0..4 {
+                carried[c] = carried[c] * strength + now[c] * (1.0 - strength);
+            }
+        }
+        self.smear = Some(smear);
+        area
+    }
+
+    fn dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
+        if self.brush.smudge {
+            return self.smudge_dab(image, cx, cy, radius, under);
+        }
         let area = Region::new((cx - radius - 1.0).floor() as i32, (cy - radius - 1.0).floor() as i32, (radius * 2.0 + 3.0).ceil() as i32, (radius * 2.0 + 3.0).ceil() as i32)
             .intersect(&Region::new(0, 0, image.w, image.h))?;
         let whole = Region::new(0, 0, image.w, image.h);
@@ -143,13 +253,7 @@ impl Stroke {
                     let dy = y as f32 + 0.5 - cy;
                     for x in part.x..part.x + part.w {
                         let dx = x as f32 + 0.5 - cx;
-                        let d = (dx * dx + dy * dy).sqrt();
-                        // Anti-aliased disc, optionally with a smooth falloff outside the hard core.
-                        let mut c = (radius - d + 0.5).clamp(0.0, 1.0);
-                        if fade > 0.0 && d > inner {
-                            let t = ((d - inner) / fade).min(1.0);
-                            c = c.min(1.0 - t * t * (3.0 - 2.0 * t));
-                        }
+                        let c = coverage((dx * dx + dy * dy).sqrt(), radius, inner, fade);
                         let c8 = (c * 255.0 + 0.5) as u8;
                         let b = block.region.index(x, y);
                         if c8 <= block.coverage[b] {
@@ -179,6 +283,31 @@ impl Stroke {
         }
         Some(area)
     }
+}
+
+/// How much of a pixel `d` from a dab's center the dab covers: an anti-aliased disc,
+/// with a smooth falloff from `inner` outward over `fade` when the brush is soft.
+fn coverage(d: f32, radius: f32, inner: f32, fade: f32) -> f32 {
+    let mut c = (radius - d + 0.5).clamp(0.0, 1.0);
+    if fade > 0.0 && d > inner {
+        let t = ((d - inner) / fade).min(1.0);
+        c = c.min(1.0 - t * t * (3.0 - 2.0 * t));
+    }
+    c
+}
+
+fn premultiplied(px: &[u8]) -> [f32; 4] {
+    let a = px[3] as f32 / 255.0;
+    [px[0] as f32 / 255.0 * a, px[1] as f32 / 255.0 * a, px[2] as f32 / 255.0 * a, a]
+}
+
+fn straight(px: [f32; 4]) -> [u8; 4] {
+    let a = px[3].clamp(0.0, 1.0);
+    if a <= 0.0 {
+        return [0, 0, 0, 0];
+    }
+    let c = |v: f32| ((v / a).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    [c(px[0]), c(px[1]), c(px[2]), (a * 255.0 + 0.5) as u8]
 }
 
 /// Copy a rectangle of pixels out of an image.
@@ -213,6 +342,82 @@ mod tests {
     }
     fn hard(size: f32) -> Brush {
         Brush { size, hardness: 1.0, color: [255, 0, 0], ..Brush::default() }
+    }
+
+    fn smudge(size: f32, strength: f32) -> Brush {
+        Brush { size, hardness: 1.0, smudge: true, strength, ..Brush::default() }
+    }
+
+    #[test]
+    fn smudging_drags_color_along_the_stroke() {
+        // Red on the left half, white on the right: a stroke from red into white carries red over.
+        let mut image = blank(80, 20, [255, 255, 255, 255]);
+        for y in 0..20 {
+            for x in 0..40 {
+                let i = ((y * 80 + x) * 4) as usize;
+                image.data[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+            }
+        }
+        let before = image.data.clone();
+        let mut stroke = Stroke::new(&image, smudge(12.0, 0.8));
+        for x in [30.0, 40.0, 50.0, 60.0] {
+            stroke.line_to(&mut image, x, 10.0, 1.0);
+        }
+        // Just past the border the white is now reddish; far past the stroke it is untouched.
+        let [r, g, _, a] = px(&image, 46, 10);
+        assert!(r == 255 && g < 200 && a == 255, "{:?}", px(&image, 46, 10));
+        assert_eq!(px(&image, 76, 10), [255, 255, 255, 255]);
+        assert_eq!(px(&image, 46, 1), [255, 255, 255, 255]);
+        // The color thins out along the stroke.
+        assert!(px(&image, 58, 10)[1] > px(&image, 46, 10)[1]);
+        // Undo data holds the image as it was.
+        for (region, pixels) in stroke.before() {
+            assert_eq!(crop(&before, 80, &region), pixels);
+        }
+        // Strength 0 carries nothing.
+        let mut image = blank(80, 20, [255, 255, 255, 255]);
+        image.data[..4].copy_from_slice(&[255, 0, 0, 255]);
+        let still = image.data.clone();
+        let mut stroke = Stroke::new(&image, smudge(12.0, 0.0));
+        stroke.line_to(&mut image, 2.0, 2.0, 1.0);
+        stroke.line_to(&mut image, 40.0, 2.0, 1.0);
+        assert!(image.data == still);
+    }
+
+    #[test]
+    fn smudging_into_transparency_leaves_no_dark_fringe_and_picks_up_what_is_beneath() {
+        // Blue on the left of a transparent image: smudged right, it fades out as blue, never toward black.
+        let mut image = blank(80, 20, [0, 0, 0, 0]);
+        for y in 0..20 {
+            for x in 0..30 {
+                let i = ((y * 80 + x) * 4) as usize;
+                image.data[i..i + 4].copy_from_slice(&[0, 0, 255, 255]);
+            }
+        }
+        let mut stroke = Stroke::new(&image, smudge(12.0, 0.8));
+        for x in [24.0, 34.0, 44.0] {
+            stroke.line_to(&mut image, x, 10.0, 1.0);
+        }
+        let [r, g, b, a] = px(&image, 36, 10);
+        assert!(a > 0 && b == 255 && r == 0 && g == 0, "{:?}", [r, g, b, a]);
+        // On an empty layer over a picture, the picture's colors are what is smudged: green beneath, dragged onto the layer.
+        let mut layer = blank(80, 20, [0, 0, 0, 0]);
+        let mut under = Raster::new(Region::new(-10, -10, 100, 40));
+        for y in -10..30 {
+            for x in -10..90 {
+                let i = under.region.index(x, y) * 4;
+                under.data[i..i + 4].copy_from_slice(if x < 30 { &[0, 200, 0, 255] } else { &[255, 255, 255, 255] });
+            }
+        }
+        let mut stroke = Stroke::new(&layer, smudge(12.0, 0.8));
+        for x in [24.0, 34.0, 44.0] {
+            stroke.line_to_over(&mut layer, x, 10.0, 1.0, Some(&under));
+        }
+        let [r, g, b, a] = px(&layer, 36, 10);
+        assert!(a > 100 && g > r && g > b, "{:?}", [r, g, b, a]);
+        // Where the green was already showing, the layer adds green over green: no change to what is seen.
+        let [r, g, b, _] = px(&layer, 20, 10);
+        assert!(r == 0 && b == 0 && g == 200, "{:?}", [r, g, b]);
     }
 
     #[test]

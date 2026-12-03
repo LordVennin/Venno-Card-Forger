@@ -88,6 +88,47 @@ fn a_stroke_paints_on_the_layer_and_redraws_only_what_it_touched() {
 }
 
 #[test]
+fn a_smudge_drags_the_colors_beneath_onto_the_paint_layer_and_leaves_them_alone() {
+    // A white page with a gray card; an empty paint layer on top, as the editor gives a smudge.
+    for scale in [1.0, 0.25] {
+        let mut s = Session::new(scene_doc(), AssetBytes::new());
+        s.set_view(View { scale, x: 0.0, y: 0.0, w: 120, h: 80 });
+        let layer = s.add_paint_layer("Paint").unwrap();
+        let clean = s.frame().to_vec();
+        // From inside the gray card out across its right edge (x = 80) into the white.
+        s.stroke_begin(&layer, Brush { size: 12.0, hardness: 1.0, smudge: true, strength: 0.8, ..Brush::default() }).unwrap();
+        s.stroke_through(&[(70.0, 35.0, 1.0), (78.0, 35.0, 1.0), (86.0, 35.0, 1.0), (94.0, 35.0, 1.0)]);
+        s.stroke_end("Smudge");
+        // Gray has been dragged into the white just past the edge.
+        let [r, g, b, _] = frame_px(&mut s, 86, 35);
+        assert!(r < 230 && r == g && g == b, "{:?}", [r, g, b]);
+        // The card itself is unchanged: the color went onto the paint layer.
+        let Layer::Shape(card) = s.doc().root.children[1].clone() else { panic!() };
+        assert_eq!(card.base.id, "card");
+        assert_eq!(s.labels().last().copied(), Some("Smudge"));
+        assert_frame_is_exact(&mut s);
+        assert!(s.undo());
+        assert!(s.frame() == clean, "undo puts the paint layer back as it was (zoom {scale})");
+    }
+}
+
+#[test]
+fn a_paint_layer_can_go_just_above_another_and_a_smudge_there_sees_only_what_is_beneath() {
+    let mut s = Session::new(scene_doc(), AssetBytes::new());
+    let layer = s.add_paint_layer_above("Smudge", Some("bg")).unwrap();
+    let order: Vec<&str> = s.doc().root.children.iter().map(|l| l.id()).collect();
+    assert_eq!(order, ["bg", layer.as_str(), "card"]);
+    // Beneath it is only the white page: smudging across the card's edge drags white over white, so the
+    // picture does not change (the card and its shadow, above, are not picked up).
+    let before = s.frame().to_vec();
+    s.stroke_begin(&layer, Brush { size: 12.0, hardness: 1.0, smudge: true, strength: 0.8, ..Brush::default() }).unwrap();
+    s.stroke_through(&[(70.0, 35.0, 1.0), (94.0, 35.0, 1.0)]);
+    s.stroke_end("Smudge");
+    assert!(s.frame() == before);
+    assert_frame_is_exact(&mut s);
+}
+
+#[test]
 fn strokes_undo_and_redo_exactly() {
     let mut s = Session::new(scene_doc(), AssetBytes::new());
     let layer = s.add_paint_layer("Paint").unwrap();

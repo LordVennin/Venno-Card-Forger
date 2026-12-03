@@ -580,6 +580,20 @@ pub unsafe extern "C" fn cs_add_paint_layer(name_ptr: *const u8, name_len: usize
     })
 }
 
+/// Add an empty paint layer just above another layer, in its group; its id is in the output buffer.
+///
+/// # Safety
+/// Both `(ptr, len)` pairs must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_add_paint_layer_above(name_ptr: *const u8, name_len: usize, above_ptr: *const u8, above_len: usize) -> u32 {
+    let name = text(name_ptr, name_len);
+    let above = text(above_ptr, above_len);
+    attempt(|s| {
+        s.out = s.session.add_paint_layer_above(name?, Some(above?)).map_err(|e| e.to_string())?.into_bytes();
+        Ok(())
+    })
+}
+
 /// Start a stroke on a pixel layer. The brush is JSON (see `cardsmith_core::paint::Brush`).
 ///
 /// # Safety
