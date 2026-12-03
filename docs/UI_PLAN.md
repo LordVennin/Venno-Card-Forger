@@ -46,7 +46,7 @@ Found by reading `App.svelte`, `CardPanel.svelte`, `ColorPicker.svelte` and
 ## 2. The proposed layout
 
 ```
-┌ top bar: brand · File Edit Select Templates View · document title · Undo Redo · Export · Settings ┐
+┌ top bar: brand · File Edit Select Templates View · document title · Undo Redo · Settings ┐
 ├ options bar: only the tool in hand  ······························  [ selection actions, if any ] ┤
 ├──────────────┬──┬────────────────────────────────────────────╮┬──────────────────────────────┤
 │ Card panel   │ T│                                         L  ││ blend · opacity              │
@@ -61,7 +61,8 @@ Found by reading `App.svelte`, `CardPanel.svelte`, `ColorPicker.svelte` and
 - **Top bar (38 px).** Brand mark; menus File (Open, Save, Export PNG, Load fonts), Edit (Undo,
   Redo, Duplicate, Delete), Select (All, Deselect, Invert, Feather), Templates (Import PSDs,
   Download, Show library folder), View (Fit, zoom, show or hide the layers); the document's name
-  and template in the middle; then Undo, Redo, Export PNG… and Settings as plain words. The menus
+  and template in the middle; then Undo, Redo and Settings as plain words (Export PNG… sits with
+  Open… and Save…, by the owner's choice of 2026-12-03, and in the File menu). The menus
   are our own dropdowns, not the webview's, and look like plain words until opened.
 - **Options bar (36 px, fixed height).** The tool's icon and name, then only that tool's settings:
   each slider has a typed number box beside it. When there is a selection, a bordered "Selection"
@@ -181,7 +182,7 @@ blocks put in before the new layout so each new piece is built once.
 4. **Card panel sections.** Done 2026-12-03 (the library chores sit behind `Library…` beside the template until the Templates menu comes in step 5). Add Template, Card, Set & credits, and Art & fill, with aligned form
    rows, and move the library chores to the Templates menu. Every `data-field` stays.
 5. **Top bar and menus.** File, Edit, Select, Templates and View; the document title; Undo, Redo,
-   Export PNG… and Settings as words; the floating zoom control; Load fonts… moves into File.
+   Settings as words (Export PNG… stays beside Open… and Save…, and is in the File menu); the floating zoom control; Load fonts… moves into File.
    Hints in the status bar follow the tool in hand.
 6. **The look.** The bevels, the brass accent and the colour themes with their choice in Settings,
    Inter, the sliders' number boxes, and the dialogs, menus and colour picker restyled. Mostly a

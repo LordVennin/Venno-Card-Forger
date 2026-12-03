@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { hasNative } from "../lib/native";
-  import { exportPng, loadFonts, run } from "../state/document";
+  import { loadFonts, run } from "../state/document";
   import { ed } from "../state/editor.svelte";
   import { fit } from "../state/view";
 
-  // The bar along the top: fonts, export, zoom and history. (The tools are in the column beside
+  // The bar along the top: fonts, zoom and history. (The tools are in the column beside
   // the canvas, and the tool in hand's settings in the options bar under this one.)
 </script>
 
@@ -14,7 +13,6 @@
     Fonts… <input type="file" accept=".ttf,.otf,.ttc" multiple onchange={loadFonts} />
   </label>
   <span class="spacer"></span>
-  {#if hasNative}<button onclick={exportPng} disabled={ed.busy || !ed.doc} title="Save the card as a PNG picture at its full size">Export PNG…</button>{/if}
   <button onclick={fit} title="Fit to window (0)">Fit</button>
   <output class="zoom">{Math.round(ed.view.scale * 100)}%</output>
   <button disabled={!ed.history.canUndo} onclick={() => run("Undo", () => ed.core!.undo())} title="Undo (Ctrl+Z)">Undo</button>
