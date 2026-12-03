@@ -6,7 +6,7 @@
 #
 # Screenshots go to <out-dir>/shot-1.png, ... and the app's output to <out-dir>/app.log.
 # Set VITE_CARDSMITH_DEMO to start the app straight on a built card and drive it (see
-# CardPanel.svelte's `demo` and CLAUDE.md), and CARDSMITH_TEMPLATES / CARDSMITH_FONTS /
+# `demo` in apps/desktop/src/state/card-panel.svelte.ts and CLAUDE.md), and CARDSMITH_TEMPLATES / CARDSMITH_FONTS /
 # CARDSMITH_CACHE to point it at the local fixtures, for example:
 #
 #   R=$PWD CARDSMITH_TEMPLATES=$R/fixtures/local/imported CARDSMITH_FONTS=$R/fixtures/local/fonts \

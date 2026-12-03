@@ -3,8 +3,8 @@
   // each is downloaded, unpacked, imported into the library and its download
   // thrown away, one after another. One that fails does not stop the rest.
   import { onDestroy } from "svelte";
-  import { importPsds, type ImportStatus } from "./lib/importing";
-  import { native, type Downloadable, type DownloadProgress } from "./lib/native";
+  import { importPsds, type ImportStatus } from "../lib/importing";
+  import { native, type Downloadable, type DownloadProgress } from "../lib/native";
 
   let {
     close,

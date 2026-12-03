@@ -157,11 +157,11 @@ Each step is a set of small commits. Each leaves `pnpm typecheck` and `pnpm test
 ends with before and after screenshots from `tools/app-check.sh` for the owner to look at before
 the next step starts.
 
-0. **Split the two big files, changing nothing.** This is the brief's first task and is still
-   undone. Split `App.svelte` into the toolbar with one options component per tool, `Canvas` with
-   its overlays, `LayersList`, `LayerProps` and `History`. Split `CardPanel.svelte` into its
-   sections. Shared state (doc, active layer, tool, selection, busy) goes in a small rune store,
-   `lib/state.svelte.ts`. Screenshots must match the current ones pixel for pixel.
+0. **Split the two big files, changing nothing.** Done 2026-12-03 (see the Decisions log).
+   `App.svelte` became the toolbar with one options component per tool, the canvas with its
+   overlays, the layers list, the layer's properties, history and the status bar. `CardPanel.svelte`
+   became its sections. Shared state is in `state/` (`ed` for the editor, `card` for the card
+   panel).
 1. **Tokens, themes, font and components, same layout.** Add the tokens, the six colour themes and
    their choice in Settings, Inter, and the `ui/` components to `app.css`.
    Swap every button, field and heading over to them, and remove the per-file style copies. The window

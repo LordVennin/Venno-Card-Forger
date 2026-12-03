@@ -1,0 +1,561 @@
+/**
+ * The card panel's work: choose a template, find a card (or write one), give it art, and the
+ * card is built on the canvas and rebuilt as its fields change. The fill around the art is made
+ * on the native side and arrives when ready. Also the template library (import, download,
+ * settings) and opening and saving documents.
+ *
+ * Only used with the native side (the desktop app): the panel is not shown in a plain browser.
+ */
+import type { BuildReport } from "../lib/core";
+import { importPsds } from "../lib/importing";
+import { native } from "../lib/native";
+import { card, fileName, TIER_NAMES } from "./card.svelte";
+import { demoDrag, demoFill, demoHeal, demoReorder, demoSelect } from "./demo";
+import { cardChanged as changed, cardOpened as opened } from "./document";
+import { ed } from "./editor.svelte";
+
+const core = () => ed.core!;
+const say = (text: string) => (ed.status = text);
+export const fail = (what: string) => (err: unknown) => say(`${what}: ${err instanceof Error ? err.message : err}`);
+
+/** Read the settings, the fill tiers, the sets, fonts and templates; then run the demo, if one was asked for. */
+export function startCardPanel() {
+  native
+    .settings()
+    .then(async (saved) => {
+      card.settings = saved;
+      card.tiers = await native.fillTiers();
+      native
+        .sets()
+        .then((all) => (card.sets = all))
+        .catch(() => {});
+      await Promise.all([loadFonts(), listTemplates()]);
+      await demo();
+    })
+    .catch(fail("The app's settings could not be read"));
+}
+
+/**
+ * For trying the whole path without clicking, as the app's own check does:
+ * VITE_CARDSMITH_DEMO='{"template":"…","card":"…","art":"/path.png","tier":"patchmatch"}' pnpm dev
+ */
+async function demo() {
+  const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
+  if (!text) return;
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; symbols?: boolean; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean };
+  card.tier = want.tier ?? card.tier;
+  if (want.settings) {
+    card.showSettings = true;
+    return;
+  }
+  if (want.download) {
+    card.downloadNow = want.download;
+    card.showDownloads = true;
+    return;
+  }
+  if (want.import) {
+    // PSDs imported into the library first, as Import PSDs… does.
+    const outcome = await importTemplates(want.import);
+    // The app's own check reads how long each step took.
+    if (want.export) await native.writeFile(`${want.export}.import.json`, new TextEncoder().encode(JSON.stringify(outcome)));
+    if (!want.template) return;
+  }
+  if (want.open) {
+    // A saved card, reopened and changed through its form.
+    await openDocument(want.open);
+    if (want.rename) {
+      edit("name", want.rename);
+      await build();
+    }
+    if (want.export) await native.writeFile(want.export, await core().exportPng());
+    say(`Reopened ${want.open}: form ${card.raw ? "restored" : "not restored"}`);
+    return;
+  }
+  card.folder = want.template;
+  await openTemplate();
+  if (want.art) {
+    await core().setArt(await native.artFile(want.art));
+    card.artPath = want.art;
+  }
+  card.search = want.card;
+  await find();
+  if (want.symbols) card.palette = { field: "oracle_text", filter: "" };
+  if (want.reorder) say(await demoReorder());
+  // Click these, one after another, as a person would (CSS selectors; the first match of each).
+  for (const selector of want.click ?? []) {
+    (document.querySelector(selector) as HTMLElement | null)?.click();
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  if (want.focus) {
+    ed.focusField = want.focus;
+    say(`Credit lines: ${card.creditLines.map((l) => `${l.role} "${l.text}"`).join(", ") || "none"}`);
+  }
+  if (want.dragCheck) {
+    const result = await demoDrag();
+    say(result);
+    await native.writeFile(want.dragCheck, new TextEncoder().encode(result));
+  }
+  if (want.fillSelection) await demoFill(want.fillSelection);
+  if (want.heal) await demoHeal(want.heal.path, want.heal.size);
+  if (want.select) await demoSelect(want.select.at, want.select.then);
+  if (want.save) await native.writeFile(want.save, await core().saveAvailable());
+  if (want.export) {
+    await native.writeFile(want.export, await core().exportPng());
+    say(`Exported to ${want.export}`);
+  }
+}
+
+// ---- folders ---------------------------------------------------------------------
+
+/** Settings: where fonts are read from, and where the template library is kept (a fresh folder chosen, or "" for the default). */
+export async function chooseFonts() {
+  const picked = await native.chooseFolder("Choose the folder your fonts are in");
+  if (!picked) return;
+  await saveSettings({ fontsDir: picked });
+  await loadFonts();
+}
+
+export async function moveLibrary(to: string | null) {
+  const picked = to ?? (await native.chooseFolder("Choose a folder to keep imported templates in"));
+  if (picked === null) return;
+  await saveSettings({ templatesFolder: picked });
+  await listTemplates();
+  say(`Templates are now kept in ${card.settings.templatesIn}`);
+}
+
+async function saveSettings(change: Partial<{ templatesFolder: string; fontsDir: string }>) {
+  await native.saveSettings({ templatesFolder: card.settings.templatesFolder, fontsDir: card.settings.fontsDir, ...change });
+  card.settings = await native.settings();
+}
+
+/** Import Proxyshop PSDs into the template library, several at once if wanted. */
+export async function importTemplates(paths?: string[]) {
+  const chosen = paths ?? (await native.choosePsds());
+  if (!chosen.length) return null;
+  const before = new Set(card.templates.map((t) => t.folder));
+  // The list shows each template as soon as it is in.
+  const outcome = await importPsds(chosen, (status) => (card.importing = status), () => listTemplates()).finally(() => (card.importing = null));
+  await listTemplates();
+  const done = outcome.imported.map((t) => `${t.name} in ${Math.round(t.seconds.read + t.seconds.convert + t.seconds.write)} s${t.warnings ? ` (${t.warnings} warning${t.warnings === 1 ? "" : "s"})` : ""}`);
+  const failed = outcome.failed.map((f) => `${f.file}: ${f.error}`);
+  say([done.length ? `Imported ${done.join(", ")}` : "", failed.length ? `Not imported: ${failed.join("; ")}` : ""].filter(Boolean).join(". "));
+  // With nothing open yet, open the first new template.
+  const first = outcome.imported.find((t) => !before.has(t.name)) ?? outcome.imported[0];
+  if (!card.folder && first && card.templates.some((t) => t.folder === first.name)) {
+    card.folder = first.name;
+    await openTemplate();
+  }
+  return outcome;
+}
+
+async function loadFonts() {
+  const files = await native.fonts();
+  let loaded = 0;
+  for (const name of files) {
+    try {
+      await core().addFont(await native.font(name));
+      loaded++;
+    } catch {
+      // Not a font this app can read; the status line says how many were.
+    }
+  }
+  card.fontCount = loaded;
+  if (files.length) {
+    changed();
+    say(`Loaded ${loaded} of ${files.length} font files`);
+    if (card.raw) rebuild();
+  }
+}
+
+export async function listTemplates() {
+  card.templates = await native.templates();
+  if (!card.templates.length) say("No templates yet: use Import PSDs… to add Proxyshop templates.");
+}
+
+/** A template came in from the download dialog. With nothing open yet, the first one is opened. */
+export async function downloaded(name: string) {
+  await listTemplates();
+  if (!card.folder && card.templates.some((t) => t.folder === name)) {
+    card.folder = name;
+    await openTemplate();
+  }
+}
+
+// ---- template --------------------------------------------------------------------
+
+export async function openTemplate() {
+  if (!card.folder) return;
+  // Another template draws its credit lines its own way.
+  if (card.folder !== card.assetFolder) linesAfresh();
+  ed.busy = true;
+  say(`Opening ${card.folder}…`);
+  try {
+    const pack = await native.template(card.folder);
+    await core().openTemplate(pack.doc, pack.manifest);
+    card.styles = await core().templateStyles();
+    if (!card.styles.includes(card.look)) card.look = "";
+    card.assetFolder = card.folder;
+    card.filePath = "";
+    await opened();
+    await loadImages();
+    if (card.raw) await build();
+    else say("Template open. Find a card, or write your own, to build it.");
+  } catch (err) {
+    fail("The template could not be opened")(err);
+  } finally {
+    ed.busy = false;
+  }
+}
+
+/**
+ * Fetch the images that layers now showing need. A template's other images are never
+ * loaded. Called after anything that can show a layer: a build, an undo, a tick in the list.
+ */
+export async function loadImages() {
+  if (!card.assetFolder) return;
+  const missing = await core().missingAssets();
+  if (!missing.length) return;
+  const files = await Promise.all(missing.map((m) => native.templateAsset(card.assetFolder, m.path).catch(() => null)));
+  const got = missing.map((m, i) => ({ id: m.id, data: files[i] })).filter((f): f is { id: string; data: Uint8Array<ArrayBuffer> } => f.data !== null);
+  if (!got.length) return;
+  await core().addAssets(got);
+  await changed();
+}
+
+// ---- files -----------------------------------------------------------------------
+
+export async function saveDocument() {
+  try {
+    const name = String(card.side?.name ?? card.raw?.name ?? "card").replace(/[\\/:*?"<>|]/g, "") || "card";
+    const path = await native.saveDocument(card.filePath || `${name}.cardsmith`, () => core().saveAvailable());
+    if (!path) return;
+    card.filePath = path;
+    say(`Saved ${fileName(path)}`);
+  } catch (err) {
+    fail("The card could not be saved")(err);
+  }
+}
+
+export async function openDocument(path?: string) {
+  try {
+    const file = path ? { path, data: await native.documentFile(path) } : await native.openDocument();
+    if (!file) return;
+    ed.busy = true;
+    await core().openCardsmith(file.data);
+    card.filePath = file.path;
+    // Its other images are in the template it was built on, if that is still in the templates folder.
+    const template = (await core().doc()).templateId;
+    card.assetFolder = card.templates.find((t) => t.id === template)?.folder ?? "";
+    card.folder = "";
+    card.raw = null;
+    card.prints = [];
+    card.warnings = [];
+    card.artPath = "";
+    await opened();
+    await loadImages();
+    // With its template at hand, the card's form works again.
+    if (card.assetFolder) {
+      try {
+        const pack = await native.template(card.assetFolder);
+        const request = await core().resumeCard(pack.doc, pack.manifest);
+        card.styles = await core().templateStyles();
+        card.look = request.style ?? "";
+        if (request.scryfall) {
+          card.raw = request.scryfall;
+          card.face = request.name ?? "";
+          card.extras = { setSize: request.setSize ?? null, symbolSvg: request.symbolSvg ?? null, watermarkSvg: request.watermarkSvg ?? null };
+          card.shadows = request.textShadows == null ? "template" : request.textShadows ? "on" : "off";
+          card.artPath = request.artPath ?? "";
+          card.lines = request.lines ?? {};
+          card.creditLines = request.creditLines ?? [];
+          card.search = String(card.raw.name ?? "");
+          card.folder = card.assetFolder;
+          symbolFor = `${card.raw.set}/${card.raw.rarity}/${card.side?.type_line}`;
+        }
+      } catch {
+        // Not a card built here, or saved before cards recorded how they were built: it opens as plain layers.
+      }
+    }
+    say(`Opened ${fileName(file.path)}` + (template && !card.assetFolder ? `. Its template (${template}) is not in the templates folder, so layers that were hidden when it was saved have no picture.` : ""));
+  } catch (err) {
+    fail("That file could not be opened")(err);
+  } finally {
+    ed.busy = false;
+  }
+}
+
+// ---- finding a card ----------------------------------------------------------------
+
+let typing: ReturnType<typeof setTimeout> | undefined;
+export function typed() {
+  clearTimeout(typing);
+  const text = card.search;
+  // Not while typing every letter: Scryfall asks apps to be sparing.
+  typing = setTimeout(async () => {
+    card.names = await native.autocomplete(text).catch(() => []);
+    if (card.names.some((n) => n.toLowerCase() === text.trim().toLowerCase())) find();
+  }, 250);
+}
+
+export async function find(set?: string, number?: string) {
+  const name = card.search.trim();
+  if (!name) return;
+  try {
+    say(`Looking up ${name}…`);
+    const found = await native.card(name, set, number);
+    card.raw = found.scryfall;
+    const raw = card.raw!;
+    card.face = found.name;
+    card.lines = {};
+    card.extras = found.extras;
+    card.printing = `${raw.set}/${raw.collector_number}`;
+    if (!set) card.prints = await native.printings(String(raw.name).split(" // ")[0]!).catch(() => []);
+    say(`${raw.name} · ${String(raw.set).toUpperCase()} ${raw.collector_number}`);
+    await build();
+  } catch (err) {
+    fail("Not found")(err);
+  }
+}
+
+export function pickPrinting() {
+  const [set, number] = card.printing.split("/");
+  find(set, number);
+}
+
+export function blank() {
+  card.raw = { object: "card", layout: "normal", lang: "en", name: "New Card", mana_cost: "", colors: [], color_identity: [], type_line: "Creature", oracle_text: "", flavor_text: "", power: "", toughness: "", artist: "", set: "", collector_number: "", rarity: "common" };
+  card.face = "";
+  card.prints = [];
+  card.lines = {};
+  card.extras = { setSize: null, symbolSvg: null, watermarkSvg: null };
+  build();
+}
+
+// ---- the form --------------------------------------------------------------------
+
+let pending: ReturnType<typeof setTimeout> | undefined;
+function rebuild() {
+  clearTimeout(pending);
+  pending = setTimeout(() => build(), 300);
+}
+
+/** Power and toughness typed as one line: what comes before the first slash is the power, the rest the toughness. */
+export function editPt(text: string) {
+  const side = card.side;
+  if (!side) return;
+  card.ptTyped = text;
+  const at = text.indexOf("/");
+  side.power = (at < 0 ? text : text.slice(0, at)).trim();
+  side.toughness = at < 0 ? "" : text.slice(at + 1).trim();
+  rebuild();
+}
+
+export function edit(field: string, value: string, on: "side" | "card" = "side") {
+  const raw = card.raw;
+  const target = on === "side" ? card.side : raw;
+  if (!target || !raw) return;
+  target[field] = value;
+  if (field === "name" && target !== raw) card.face = value;
+  if (field === "mana_cost") {
+    // The frame follows the card's colors, which for a card being written are those of its cost.
+    const colors = [..."WUBRG"].filter((c) => value.toUpperCase().includes(c));
+    target.colors = colors;
+    raw.colors = colors;
+    raw.color_identity = colors;
+  }
+  rebuild();
+}
+
+/** A credit line edited whole; empty goes back to the line the card gives. */
+export function editLine(role: string, text: string | null) {
+  if (text === null) delete card.lines[role];
+  else card.lines[role] = text;
+  rebuild();
+}
+
+/** The set, the rarity or the template changed: the credit lines are worked out afresh. */
+export function linesAfresh() {
+  card.lines = {};
+}
+
+let symbolFor = "";
+export async function setChanged() {
+  const raw = card.raw;
+  if (!raw) return;
+  const key = `${raw.set}/${raw.rarity}/${card.side?.type_line}`;
+  if (key === symbolFor) return;
+  symbolFor = key;
+  const found = await native.setSymbol(String(raw.set ?? ""), String(raw.rarity ?? ""), String(card.side?.type_line ?? "")).catch(() => card.extras);
+  card.extras = card.ownSymbol ? { ...found, symbolSvg: card.extras.symbolSvg } : found;
+  rebuild();
+}
+
+export function setPicked() {
+  const typed = card.setName.trim().toLowerCase();
+  const set = card.sets.find((s) => s.name.toLowerCase() === typed) ?? card.sets.find((s) => s.code === typed);
+  if (!set || !card.raw) return;
+  card.raw.set = set.code;
+  linesAfresh();
+  setChanged();
+}
+
+export async function ownSymbolChosen(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  card.extras = { ...card.extras, symbolSvg: await file.text() };
+  card.ownSymbol = true;
+  rebuild();
+}
+
+export function setsSymbolAgain() {
+  card.ownSymbol = false;
+  symbolFor = "";
+  setChanged();
+}
+
+// ---- the symbol palette --------------------------------------------------------------
+
+let paletteTarget: HTMLInputElement | HTMLTextAreaElement | null = null;
+
+/** After typing in a field that takes symbols: an unfinished "{…" before the cursor opens the palette. */
+export function symbolsTyped(field: "mana_cost" | "oracle_text", el: HTMLInputElement | HTMLTextAreaElement) {
+  const before = el.value.slice(0, el.selectionStart ?? el.value.length);
+  const open = /\{([^{}\s]*)$/.exec(before);
+  paletteTarget = el;
+  const palette = card.palette;
+  card.palette = open ? { field, filter: open[1]!.toUpperCase() } : palette?.field === field && !palette.filter ? palette : null;
+}
+
+export function togglePalette(field: "mana_cost" | "oracle_text", el: HTMLInputElement | HTMLTextAreaElement | null) {
+  paletteTarget = el;
+  card.palette = card.palette?.field === field ? null : { field, filter: "" };
+}
+
+/** Put a symbol in at the cursor, in place of an unfinished "{…" if one was being typed. */
+export function insertSymbol(symbol: string) {
+  const el = paletteTarget;
+  const palette = card.palette;
+  if (!el || !palette) return;
+  const at = el.selectionStart ?? el.value.length;
+  const before = el.value.slice(0, at).replace(/\{[^{}\s]*$/, "");
+  const text = before + symbol + el.value.slice(el.selectionEnd ?? at);
+  edit(palette.field, text);
+  card.palette = { field: palette.field, filter: "" };
+  el.value = text;
+  el.focus();
+  el.setSelectionRange(before.length + symbol.length, before.length + symbol.length);
+}
+
+// ---- art and building ------------------------------------------------------------------
+
+export async function chooseArt() {
+  const picked = await native.chooseArt();
+  if (!picked) return;
+  try {
+    const size = await core().setArt(await native.artFile(picked));
+    card.artPath = picked;
+    say(`Art: ${fileName(picked)}, ${size.width}×${size.height}`);
+    if (card.raw && card.folder) await build();
+  } catch (err) {
+    fail("That picture could not be used")(err);
+  }
+}
+
+/** Build the card. `refill` asks for a new fill even when the one there still suits the art. */
+export async function build(refill = false) {
+  clearTimeout(pending);
+  const raw = card.raw;
+  if (!raw || !card.folder) {
+    if (raw && !card.folder) say("Choose a template to build the card on.");
+    return;
+  }
+  let report: BuildReport;
+  try {
+    const started = performance.now();
+    report = await core().buildCard({ scryfall: $state.snapshot(raw), name: card.face, ...card.extras, artPath: card.artPath || null, textShadows: card.shadows === "template" ? null : card.shadows === "on", style: card.look || null, lines: $state.snapshot(card.lines) });
+    card.warnings = report.warnings;
+    card.creditLines = report.lines;
+    await changed();
+    await loadImages();
+    say(`Built ${card.side?.name ?? raw.name} in ${Math.round(performance.now() - started)} ms`);
+  } catch (err) {
+    fail("The card could not be built")(err);
+    return;
+  }
+  // Editing the card's text leaves the art, and so its fill, alone.
+  if (report.fill && card.tier !== "none" && (refill || !report.fillKept)) await fill(report);
+}
+
+// One fill is made at a time. If the art has moved again before it is done, one more is
+// made afterwards for where the art is now; requests in between are dropped.
+let fillRunning = false;
+let fillWanted: BuildReport | null = null;
+
+async function fill(report: BuildReport) {
+  if (!report.fill) return;
+  if (fillRunning) {
+    fillWanted = report;
+    return;
+  }
+  fillRunning = true;
+  card.filling = `Filling around the art…`;
+  try {
+    const made = await native.fill(await core().assetBytes(report.fill.artAsset), report.fill, card.tier, card.seed, card.prompt);
+    if (made.ticket !== null) {
+      // Still right if the card was rebuilt meanwhile with its art in the same place; turned away otherwise.
+      const added = await core().addFill(report.build, await native.fillImage(made.ticket), made.provider, { seed: card.seed, workWidth: made.workWidth, ...(card.prompt ? { prompt: card.prompt } : {}) });
+      if (added) {
+        await changed();
+        await loadImages();
+        const fell = (card.tier === "sd" || card.tier === "lama") && made.notices.length ? ` (${made.notices.join("; ")})` : "";
+        say(`Filled around the art with ${TIER_NAMES[made.provider === "sdcpp" ? "sd" : made.provider] ?? made.provider} in ${(made.ms / 1000).toFixed(1)} s${fell}`);
+      }
+    }
+  } catch (err) {
+    fail("The fill could not be made")(err);
+  } finally {
+    fillRunning = false;
+    card.filling = "";
+  }
+  const next = fillWanted;
+  fillWanted = null;
+  if (next) await fill(next);
+}
+
+/**
+ * The art was moved or scaled by hand: fill whatever of its space it now leaves uncovered,
+ * on any template, or take the fill away if it covers everything again. Asked once a run
+ * of moves (arrow keys) has paused.
+ */
+let refitting: ReturnType<typeof setTimeout> | undefined;
+export function artMoved() {
+  clearTimeout(refitting);
+  refitting = setTimeout(async () => {
+    try {
+      const report = await core().fitFill();
+      if (!report) return;
+      if (!report.fill) await changed();
+      else if (card.tier !== "none" && !report.fillKept) await fill(report);
+    } catch (err) {
+      fail("The space around the art could not be worked out")(err);
+    }
+  }, 300);
+}
+
+/** A different way of filling was chosen: make the fill again that way, or take it away. */
+export async function tierChanged() {
+  if (card.tier !== "none") return build(true);
+  try {
+    await core().execute({ type: "removeLayer", id: "card-fill" }, "Remove the fill");
+    await changed();
+  } catch {
+    // There was no fill to remove.
+  }
+}
+
+export function variation() {
+  card.seed += 1;
+  build(true);
+}
