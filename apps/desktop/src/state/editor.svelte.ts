@@ -7,8 +7,8 @@
  * Nothing here changes the document itself: every change goes to the core, and the result is
  * read back with `refresh` (in `document.ts`).
  */
-import type { Doc, Layer } from "@cardsmith/doc";
-import type { CoreState, Rect, Selection } from "../lib/core";
+import type { Doc, Layer, RichText } from "@cardsmith/doc";
+import type { Carets, CoreState, Rect, Selection } from "../lib/core";
 import type { RemoteCore } from "../lib/remote";
 import * as Sel from "../lib/selection";
 
@@ -72,7 +72,13 @@ class Editor {
   /** The selected layer's box, in document pixels, for the outline and handles. */
   box = $state.raw<Rect | null>(null);
   /** A text layer being typed into on the canvas. */
-  typing = $state<{ id: string; text: string; box: Rect; size: number } | null>(null);
+  /**
+   * A text layer being typed into on the canvas: its words and runs as typed so far (shown on the
+   * card, not yet a step of history), where each caret goes, and the selection as code points
+   * (`anchor` where it began, `focus` where the caret is). `field`: a card's own text, written
+   * into the card form when done.
+   */
+  typing = $state<{ id: string; name: string; field?: string; content: RichText; text: string; carets: Carets | null; anchor: number; focus: number; changed: boolean } | null>(null);
   /** A card field the card panel should put the cursor in (after a double-click on its text on the canvas). */
   focusField = $state<string | null>(null);
   /** The loaded fonts' names, read when the document is re-read, not every time the panel is drawn. */

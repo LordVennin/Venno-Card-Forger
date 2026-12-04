@@ -4,7 +4,7 @@
  */
 import type { Layer } from "@cardsmith/doc";
 import { tick } from "svelte";
-import { select } from "./document";
+import { commitText, editText, newText, select } from "./document";
 import { panels } from "./panels.svelte";
 import { ed, live } from "./editor.svelte";
 import { dragging } from "./input";
@@ -12,10 +12,13 @@ import { fillSelected, heal } from "./pictures";
 import { copySelection, eraseSelection, featherSelection, invertSelection, wandAt } from "./selecting";
 
 /** The card's art layer, wherever it is in the tree. */
-function art(): Layer | undefined {
+const art = () => layerBy("card.art");
+
+/** A layer by its role or id, wherever it is in the tree. */
+function layerBy(key: string): Layer | undefined {
   const walk = (list: Layer[]): Layer | undefined => {
     for (const l of list) {
-      if (l.role === "card.art") return l;
+      if (l.role === key || l.id === key) return l;
       if (l.kind === "group") {
         const inner = walk(l.children);
         if (inner) return inner;
@@ -133,4 +136,37 @@ export async function demoReorder(): Promise<string> {
   const up = names();
   await dragRow(0, 2, 0.75);
   return `rows: ${before} | 4th dragged up to the top: ${up} | then the top one dragged down: ${names()}`;
+}
+
+/**
+ * Type into a text layer on the canvas as a person would: the layer found by its role (e.g.
+ * "card.name") or id, the caret put at the end of its words, `keys` typed one by one (with
+ * "\b" a backspace), then kept, or left open (`keep` false) for a screenshot of the caret.
+ */
+export async function demoType(want: { layer: string; keys: string; keep?: boolean; newText?: boolean }) {
+  if (want.newText) {
+    newText();
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  const found = want.newText ? ed.selected : layerBy(want.layer);
+  if (!found) return;
+  if (!want.newText) await editText(found.id);
+  await new Promise((r) => setTimeout(r, 300));
+  const box = document.querySelector<HTMLTextAreaElement>("textarea.keys");
+  if (!box || !ed.typing) return;
+  // The caret at the end, as a click past the last letter would put it (with no keys, the words stay selected).
+  if (want.keys) {
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+  }
+  for (const k of want.keys) {
+    const at = box.selectionStart;
+    box.value = k === "\b" ? box.value.slice(0, Math.max(0, at - 1)) + box.value.slice(box.selectionEnd) : box.value.slice(0, at) + k + box.value.slice(box.selectionEnd);
+    const after = k === "\b" ? Math.max(0, at - 1) : at + k.length;
+    box.setSelectionRange(after, after);
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  await new Promise((r) => setTimeout(r, 500));
+  if (want.keep !== false) await commitText(true);
 }

@@ -2,7 +2,7 @@
 
 mod common;
 use cardsmith_core::arrange::{place_edit, Placement};
-use cardsmith_core::commands::apply;
+use cardsmith_core::commands::{apply, Edit};
 use cardsmith_core::doc::build::{group, pixel};
 use cardsmith_core::doc::*;
 use cardsmith_core::raster::Region;
@@ -112,6 +112,23 @@ fn a_drag_shows_each_position_and_becomes_one_step_or_none() {
     let Layer::Text(words) = tree::find(s.doc(), "words").unwrap() else { panic!() };
     assert_eq!(words.bounds.x, 20.0);
     assert_eq!(s.labels(), ["Move pair", "Move masked"].iter().skip(1).copied().collect::<Vec<_>>());
+}
+
+#[test]
+fn an_edit_can_be_tried_with_the_screen_kept_sharp_and_kept_as_one_step() {
+    let mut s = session();
+    s.set_view(View { scale: 1.0, x: 0.0, y: 0.0, w: 200, h: 120 });
+    let fade = |opacity: f64| Edit::SetLayerProps { id: "square".into(), props: serde_json::json!({ "opacity": opacity }).as_object().unwrap().clone() };
+    for opacity in [0.2, 0.6, 0.5] {
+        s.preview_as(fade(opacity), false).unwrap();
+    }
+    let shown = px(&mut s, 30, 30);
+    assert!(shown[0] > 150 && shown[0] < 230, "half the gray over white: {shown:?}");
+    assert!(s.commit_preview("Opacity"));
+    assert_eq!(s.labels(), ["Opacity"]);
+    assert_eq!(px(&mut s, 30, 30), shown);
+    assert!(s.undo());
+    assert_eq!(px(&mut s, 30, 30), [128, 128, 128, 255]);
 }
 
 #[test]

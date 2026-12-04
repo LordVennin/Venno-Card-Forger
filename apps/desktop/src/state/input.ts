@@ -342,7 +342,7 @@ export function pointerDown(e: PointerEvent) {
     return;
   }
   if (tool === "move") {
-    if (ed.typing) commitText(true);
+    if (ed.typing) void commitText(true);
     // Drag moves the selected layer wherever the pointer is; with none selected, or with Ctrl, what is under it.
     const p = toDoc(e);
     down = true;
@@ -486,7 +486,7 @@ export function wheel(e: WheelEvent) {
 export function doubleClick(e: MouseEvent) {
   if (!ed.core || ed.tool !== "move") return;
   const p = toDoc(e);
-  void ed.core.hit(p.x, p.y).then((hit) => void (hit && editText(hit)));
+  void ed.core.hit(p.x, p.y).then((hit) => void (hit && editText(hit, p)));
 }
 
 /** Wait for a drag under way (and its last steps) to finish: for the app's own check. */

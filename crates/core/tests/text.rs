@@ -11,7 +11,7 @@ use cardsmith_core::raster::Region;
 use cardsmith_core::render::Renderer;
 use cardsmith_core::serialize::AssetBytes;
 use cardsmith_core::session::Session;
-use cardsmith_core::text::{layout_text, Fonts, TextLayout};
+use cardsmith_core::text::{layout_text, text_carets, Carets, Fonts, TextLayout};
 use common::*;
 use serde_json::{json, Value};
 
@@ -294,4 +294,58 @@ fn turned_text_is_laid_out_upright_then_turned_about_its_origin() {
     // The outlines turn with it.
     let bounds = l.parts[0].1.bounds();
     assert!((bounds.left() as f64 - -40.0).abs() < 1.0 && (bounds.bottom() as f64 - 95.0).abs() < 1.0, "{bounds:?}");
+}
+
+// ---- carets ---------------------------------------------------------------------
+
+fn carets(s: &str, extra: Value) -> Carets {
+    text_carets(&text(json!([{ "text": s }]), extra), &fonts())
+}
+
+#[test]
+fn carets_sit_between_letters_on_their_line() {
+    // "a" advances 50 and "b" 100.
+    let c = carets("ab", json!({ "origin": { "x": 10, "y": 100.4 } }));
+    assert_eq!(c.x, [10.0, 60.0, 160.0]);
+    assert_eq!(c.line, [0, 0, 0]);
+    assert_eq!(c.lines.len(), 1);
+    assert_eq!(c.lines[0].baseline, 100.0);
+    assert!(c.lines[0].top < 50.0 && c.lines[0].bottom > 100.0, "the line covers the letters: {:?}", c.lines[0]);
+    let center = carets("ab", json!({ "origin": { "x": 200, "y": 100 }, "style": { "align": "center" } }));
+    assert_eq!(center.x, [125.0, 175.0, 275.0]);
+}
+
+#[test]
+fn a_wrapped_line_puts_the_caret_after_the_space_on_the_next_line() {
+    // One "ab " a line in a 200 px box at x 20; baselines at 100, 220, 340.
+    let c = carets("ab ab ab", json!({ "box": { "x": 20, "y": 30, "w": 200, "h": 500 } }));
+    assert_eq!(c.x.len(), 9);
+    assert_eq!(&c.x[..4], &[20.0, 70.0, 170.0, 20.0]);
+    assert_eq!(&c.line[..4], &[0, 0, 0, 1]);
+    assert_eq!((c.x[8], c.line[8]), (170.0, 2));
+    assert_eq!(c.lines.iter().map(|l| l.baseline).collect::<Vec<_>>(), [100.0, 220.0, 340.0]);
+}
+
+#[test]
+fn empty_paragraphs_and_runs_have_carets_too() {
+    let c = carets("a\n\nb", json!({ "origin": { "x": 0, "y": 100 } }));
+    assert_eq!(c.x, [0.0, 50.0, 0.0, 0.0, 100.0]);
+    assert_eq!(c.line, [0, 0, 1, 2, 2]);
+    // Several runs read as one text; characters are counted, not bytes.
+    let runs = text_carets(&text(json!([{ "text": "é" }, { "text": "a", "size": 50 }]), json!({ "origin": { "x": 0, "y": 100 } })), &fonts());
+    assert_eq!(runs.x.len(), 3);
+    assert_eq!(runs.x[2] - runs.x[1], 25.0);
+    let empty = carets("", json!({ "origin": { "x": 5, "y": 100 } }));
+    assert_eq!((empty.x, empty.line), (vec![5.0], vec![0]));
+}
+
+#[test]
+fn carets_follow_the_text_when_it_is_shrunk_to_fit() {
+    // "abab" advances 300; a 150 px box shrinks it to about half.
+    let extra = json!({ "origin": { "x": 0, "y": 100 }, "box": { "x": 0, "y": 0, "w": 150, "h": 200 }, "fit": "shrinkWidth" });
+    let scale = plain("abab", extra.clone()).scale;
+    assert!(scale < 0.6);
+    let c = carets("abab", extra);
+    assert!((c.x[4] - 300.0 * scale).abs() < 1e-6, "{:?}", c.x);
+    assert!((c.x[1] - 50.0 * scale).abs() < 1e-6, "{:?}", c.x);
 }

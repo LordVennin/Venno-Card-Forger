@@ -357,6 +357,20 @@ pub unsafe extern "C" fn cs_layer_box(ptr: *const u8, len: usize) -> u32 {
     })
 }
 
+/// Where a caret goes before each character of a text layer, as JSON (`Carets`), or `null`.
+///
+/// # Safety
+/// `(ptr, len)` must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_text_carets(ptr: *const u8, len: usize) -> u32 {
+    let id = text(ptr, len);
+    attempt(|s| {
+        let carets = s.session.text_carets(id?);
+        s.out = serde_json::to_vec(&carets).unwrap_or_default();
+        Ok(())
+    })
+}
+
 /// Show a layer moved and scaled, as a drag in progress: every point `p` of it,
 /// as it was when the drag began, is scaled, turned clockwise by `turn` radians
 /// and moved: `scale * R(turn) * p + (tx, ty)`. Nothing is
@@ -595,16 +609,17 @@ pub unsafe extern "C" fn cs_execute(edit_ptr: *const u8, edit_len: usize, label_
 
 /// Show an edit without making it a step of history yet, as a slider being dragged: each call
 /// replaces the one before, starting from the document as it was when the first was made.
+/// `small` 1 draws the screen from the smaller copy a drag uses while it lasts, 0 keeps it sharp.
 /// `cs_drag_end` keeps it as one undoable step or takes it back.
 ///
 /// # Safety
 /// `(ptr, len)` must be valid as described in the module docs.
 #[no_mangle]
-pub unsafe extern "C" fn cs_try(ptr: *const u8, len: usize) -> u32 {
+pub unsafe extern "C" fn cs_try(ptr: *const u8, len: usize, small: u32) -> u32 {
     let edit = text(ptr, len);
     attempt(|s| {
         let edit: Edit = serde_json::from_str(edit?).map_err(|e| format!("Invalid edit: {e}"))?;
-        s.session.preview(edit).map_err(|e| e.to_string())
+        s.session.preview_as(edit, small == 1).map_err(|e| e.to_string())
     })
 }
 

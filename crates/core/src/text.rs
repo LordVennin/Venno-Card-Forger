@@ -9,6 +9,7 @@
 
 use crate::doc::{Color, FitMode, Rect, TextAlign, TextLayer, VerticalAlign};
 use rustybuzz::ttf_parser::{self, GlyphId};
+use serde::Serialize;
 use std::rc::Rc;
 
 /// One face of a loaded font file.
@@ -123,6 +124,9 @@ struct Glyph {
     space: bool,
     /// Ink bounds in font units (x_min, y_min, x_max, y_max), if the glyph has any.
     bbox: Option<[f64; 4]>,
+    /// Which character of the layer's text (all its runs as one, counted in characters) the
+    /// glyph's cluster starts at.
+    at: usize,
 }
 
 struct Line {
@@ -148,6 +152,10 @@ struct Shaped {
     glyphs: Vec<Glyph>,
     /// Glyph index ranges, one per paragraph.
     paragraphs: Vec<(usize, usize)>,
+    /// Character ranges, one per paragraph (the "\n" between two is in neither).
+    paragraph_chars: Vec<(usize, usize)>,
+    /// How many characters the text has.
+    chars: usize,
     missing: Vec<String>,
 }
 
@@ -157,8 +165,11 @@ fn shape(layer: &TextLayer, fonts: &Fonts, faces: &[rustybuzz::Face]) -> Shaped 
     let tracking = style.tracking.unwrap_or(0.0) / 1000.0;
     let mut glyphs = Vec::new();
     let mut paragraphs = Vec::new();
+    let mut paragraph_chars = Vec::new();
     let mut missing: Vec<String> = Vec::new();
     let mut start = 0;
+    // Characters so far, and where the paragraph being read began.
+    let (mut chars, mut char_start) = (0, 0);
 
     for run in &layer.content.runs {
         let font = run.font.as_deref().unwrap_or(&style.font);
@@ -172,12 +183,19 @@ fn shape(layer: &TextLayer, fonts: &Fonts, faces: &[rustybuzz::Face]) -> Shaped 
         for (i, piece) in run.text.split('\n').enumerate() {
             if i > 0 {
                 paragraphs.push((start, glyphs.len()));
+                paragraph_chars.push((char_start, chars));
                 start = glyphs.len();
+                chars += 1;
+                char_start = chars;
             }
+            let base = chars;
+            chars += piece.chars().count();
             let Some(f) = face_index else { continue };
             if piece.is_empty() {
                 continue;
             }
+            // Byte offsets (rustybuzz's clusters) to character offsets.
+            let offsets: Vec<usize> = piece.char_indices().map(|(b, _)| b).collect();
             let face = &faces[f];
             let k = size / face.units_per_em() as f64;
             let mut buffer = rustybuzz::UnicodeBuffer::new();
@@ -200,12 +218,14 @@ fn shape(layer: &TextLayer, fonts: &Fonts, faces: &[rustybuzz::Face]) -> Shaped 
                     color,
                     space: ch.is_whitespace(),
                     bbox,
+                    at: base + offsets.partition_point(|&b| b < info.cluster as usize),
                 });
             }
         }
     }
     paragraphs.push((start, glyphs.len()));
-    Shaped { glyphs, paragraphs, missing }
+    paragraph_chars.push((char_start, chars));
+    Shaped { glyphs, paragraphs, paragraph_chars, chars, missing }
 }
 
 /// Break paragraphs into lines. `limit` gives the width available to a line of
@@ -352,15 +372,17 @@ impl ttf_parser::OutlineBuilder for Outline<'_> {
     }
 }
 
-/// Lay out a text layer: shape it, break and place its lines, fit it to its
-/// box if the layer asks for that, and build the glyph outlines.
-pub fn layout_text(layer: &TextLayer, fonts: &Fonts) -> TextLayout {
-    let faces: Vec<rustybuzz::Face> = fonts.faces.iter().filter_map(|f| rustybuzz::Face::from_slice(&f.bytes, f.index)).collect();
-    if faces.len() != fonts.faces.len() {
-        // Cannot happen: every stored face parsed when it was added.
-        return TextLayout { parts: Vec::new(), ink: None, missing: Vec::new(), scale: 1.0, lines: 0, paragraph_ink: Vec::new(), line_ink: Vec::new() };
-    }
-    let shaped = shape(layer, fonts, &faces);
+/// A text layer shaped, broken into lines, fitted and placed: everything but its outlines.
+struct Arranged {
+    shaped: Shaped,
+    placed: Placed,
+    scale: f64,
+    /// Moved down by this much after placing (negative: up).
+    shift: f64,
+}
+
+fn arrange(layer: &TextLayer, fonts: &Fonts, faces: &[rustybuzz::Face]) -> Arranged {
+    let shaped = shape(layer, fonts, faces);
     let b = &layer.bounds;
 
     // Height of a lowercase "d" in the layer's font, as a share of the font size.
@@ -427,6 +449,22 @@ pub fn layout_text(layer: &TextLayer, fonts: &Fonts) -> TextLayout {
             shift = (b.y + (b.h - (ink[3] - ink[1])) / 2.0 - ink[1]).round();
         }
     }
+    Arranged { shaped, placed, scale, shift }
+}
+
+fn faces_of(fonts: &Fonts) -> Option<Vec<rustybuzz::Face<'_>>> {
+    let faces: Vec<rustybuzz::Face> = fonts.faces.iter().filter_map(|f| rustybuzz::Face::from_slice(&f.bytes, f.index)).collect();
+    // Always all of them: every stored face parsed when it was added.
+    (faces.len() == fonts.faces.len()).then_some(faces)
+}
+
+/// Lay out a text layer: shape it, break and place its lines, fit it to its
+/// box if the layer asks for that, and build the glyph outlines.
+pub fn layout_text(layer: &TextLayer, fonts: &Fonts) -> TextLayout {
+    let Some(faces) = faces_of(fonts) else {
+        return TextLayout { parts: Vec::new(), ink: None, missing: Vec::new(), scale: 1.0, lines: 0, paragraph_ink: Vec::new(), line_ink: Vec::new() };
+    };
+    let Arranged { shaped, placed, scale, shift } = arrange(layer, fonts, &faces);
 
     let mut builders: Vec<(Color, tiny_skia::PathBuilder)> = Vec::new();
     for (line, &(x0, y0)) in placed.lines.iter().zip(&placed.origins) {
@@ -468,6 +506,107 @@ pub fn layout_text(layer: &TextLayer, fonts: &Fonts) -> TextLayout {
         }
         None => layout,
     }
+}
+
+/// One line of laid-out text, for drawing a caret or a selection on it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CaretLine {
+    /// The top and bottom of the line's caret, and its baseline, in document pixels.
+    pub top: f64,
+    pub bottom: f64,
+    pub baseline: f64,
+}
+
+/// Where a caret goes before each character of a text layer, and after the last: the text
+/// typed on the canvas is edited by these. Characters are counted over all the layer's runs as
+/// one text, paragraphs joined by "\n", in Unicode scalar values.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Carets {
+    /// Across, in document pixels, before the text is turned; one more than there are characters.
+    pub x: Vec<f64>,
+    /// Which line each caret is on.
+    pub line: Vec<usize>,
+    pub lines: Vec<CaretLine>,
+    /// The text is turned by this many degrees (clockwise) about this point, after placing.
+    pub turn: Option<(f64, f64, f64)>,
+}
+
+/// The caret positions of a text layer as it is drawn (wrapped, aligned and fitted).
+pub fn text_carets(layer: &TextLayer, fonts: &Fonts) -> Carets {
+    let start = layer.origin.map_or((layer.bounds.x, layer.bounds.y + layer.style.size), |o| (o.x, o.y));
+    let turn = layer.turn.filter(|t| t.abs() > 1e-9).map(|t| {
+        let anchor = layer.origin.map_or((layer.bounds.x, layer.bounds.y), |o| (o.x, o.y));
+        (t, anchor.0, anchor.1)
+    });
+    let line_of = |baseline: f64, size: f64| CaretLine { top: baseline - size * 0.8, bottom: baseline + size * 0.25, baseline };
+    let Some(faces) = faces_of(fonts) else {
+        return Carets { x: vec![start.0], line: vec![0], lines: vec![line_of(start.1, layer.style.size)], turn };
+    };
+    let Arranged { shaped, placed, scale, shift } = arrange(layer, fonts, &faces);
+    let g = &shaped.glyphs;
+    let n = shaped.chars;
+    let mut x = vec![f64::NAN; n + 1];
+    let mut line = vec![usize::MAX; n + 1];
+    let mut lines = Vec::with_capacity(placed.lines.len());
+    for (k, (l, &(x0, y0))) in placed.lines.iter().zip(&placed.origins).enumerate() {
+        lines.push(line_of(y0 + shift, l.size * scale));
+        let (para_start, para_end) = shaped.paragraph_chars[l.paragraph];
+        let glyph_end = shaped.paragraphs[l.paragraph].1;
+        // The characters this line holds: up to the next line's first, or the paragraph's end.
+        let first = if l.start < l.end { g[l.start].at } else { para_start };
+        let end = if l.end < glyph_end { g[l.end].at } else { para_end };
+        let mut put = |c: usize, at: f64| {
+            if c <= n {
+                x[c] = at;
+                line[c] = k;
+            }
+        };
+        if first > para_start || l.start == l.end {
+            // Characters with no glyphs (an empty paragraph, a font that is missing) sit at the line's start.
+            let from = if l.start == l.end { para_start } else { first };
+            for c in from..=first.min(end) {
+                put(c, x0);
+            }
+        }
+        let mut pen = x0;
+        let mut j = l.start;
+        while j < l.end {
+            // A cluster: glyphs that start at the same character, drawn as one.
+            let at = g[j].at;
+            let from = pen;
+            while j < l.end && g[j].at == at {
+                pen += g[j].advance * scale;
+                j += 1;
+            }
+            let next = if j < l.end { g[j].at } else { end };
+            if next > at {
+                // A ligature's characters share its width.
+                for c in at..next {
+                    put(c, from + (pen - from) * (c - at) as f64 / (next - at) as f64);
+                }
+            } else {
+                put(at, from);
+            }
+        }
+        // After the line's last glyph; the next line puts its own first caret here when it wraps.
+        if l.start < l.end {
+            put(end, pen);
+        }
+    }
+    // Anything still without a place takes its neighbour's.
+    let (mut last_x, mut last_line) = (start.0, 0);
+    for c in 0..=n {
+        if x[c].is_nan() {
+            x[c] = last_x;
+            line[c] = last_line;
+        } else {
+            (last_x, last_line) = (x[c], line[c]);
+        }
+    }
+    if lines.is_empty() {
+        lines.push(line_of(start.1, layer.style.size));
+    }
+    Carets { x, line, lines, turn }
 }
 
 /// A layout turned about a point: its outlines, and its ink boxes as the boxes around the turned ones.

@@ -5,7 +5,8 @@
 import type { Effect, Layer } from "@cardsmith/doc";
 import type { Edit } from "../lib/core";
 import { hasNative, native } from "../lib/native";
-import { artMoved, loadImages } from "./card-panel.svelte";
+import { changeOf, caretAt, spliceRuns } from "../lib/textedit";
+import { artMoved, edit, editPt, loadImages } from "./card-panel.svelte";
 import { base, ed, find, live, newId } from "./editor.svelte";
 import { fx } from "./effects.svelte";
 import { fit, prepareSoon } from "./view";
@@ -241,44 +242,66 @@ export function setProp(props: Record<string, unknown>, label: string) {
   run(label, () => ed.core!.execute({ type: "setLayerProps", id, props }, label));
 }
 
-/** Set the selected layer's effects, as one step of history. */
-export async function setEffects(effects: Effect[], label = "Layer effects") {
-  const id = ed.active;
-  if (!id || !ed.core) return;
-  const edit: Edit = { type: "setLayerProps", id, props: { effects } };
-  if (!trying) return run(label, () => ed.core!.execute(edit, label));
-  // A slider was being dragged: its last value, and everything it showed, become one step.
-  trying = null;
+// ---- edits tried before they are kept ---------------------------------------------------------
+
+let trying = false;
+let latest: { edit: Edit; then?: () => unknown; sharp?: boolean } | null = null;
+let pumping = false;
+
+/**
+ * Show an edit without a step of history (a slider being dragged, words being typed); `keepTried`
+ * makes the step, `dropTried` takes it back. While the core is drawing one, only the newest of
+ * those asked for meanwhile is drawn next. `then` runs after it is drawn.
+ */
+export function tryEdit(edit: Edit, then?: () => unknown, sharp = false) {
+  if (!ed.core) return;
+  latest = { edit, then, sharp };
+  trying = true;
+  if (pumping) return;
+  pumping = true;
+  void (async () => {
+    while (latest) {
+      const now = latest;
+      latest = null;
+      await ed.core!.tryEdit(now.edit, !now.sharp).catch(() => {});
+      await now.then?.();
+    }
+    pumping = false;
+  })();
+}
+
+/** Keep `edit` as one step of history, along with everything tried before it. */
+export async function keepTried(edit: Edit, label: string) {
+  if (!ed.core) return;
+  const tried = trying;
+  trying = false;
   latest = null;
+  if (!tried) return run(label, () => ed.core!.execute(edit, label));
   await run(label, async () => {
-    await ed.core!.tryEdit(edit);
+    await ed.core!.tryEdit(edit, false);
     await ed.core!.dragEnd(true, label);
   });
 }
 
-let trying: string | null = null;
-let latest: Effect[] | null = null;
+/** Take back what was being tried. */
+export async function dropTried() {
+  latest = null;
+  if (!trying || !ed.core) return;
+  trying = false;
+  await ed.core.dragEnd(false);
+  await refresh();
+}
 
-/**
- * Show the selected layer with these effects while a slider is dragged, without a step of
- * history (`setEffects` makes the step when it is let go). While the core is drawing one, only
- * the newest of those asked for meanwhile is drawn next.
- */
+/** Set the selected layer's effects, as one step of history (with what sliders showed before it). */
+export async function setEffects(effects: Effect[], label = "Layer effects") {
+  const id = ed.active;
+  if (id) await keepTried({ type: "setLayerProps", id, props: { effects } }, label);
+}
+
+/** Show the selected layer with these effects while a slider is dragged, without a step of history. */
 export function tryEffects(effects: Effect[]) {
   const id = ed.active;
-  if (!id || !ed.core) return;
-  const busy = latest !== null;
-  latest = effects;
-  trying = id;
-  if (busy) return;
-  const next = async () => {
-    while (latest && trying === id) {
-      const now = latest;
-      await ed.core!.tryEdit({ type: "setLayerProps", id, props: { effects: now } }).catch(() => {});
-      if (latest === now) latest = null;
-    }
-  };
-  void next();
+  if (id) tryEdit({ type: "setLayerProps", id, props: { effects } });
 }
 
 /** Copy the selected layer's effects, to paste onto others. */
@@ -330,27 +353,61 @@ export function groupsAround(id: string): string[] {
 
 const CARD_FIELDS: Record<string, string> = { "card.name": "name", "card.mana": "mana_cost", "card.type": "type_line", "card.rules": "oracle_text", "card.pt": "pt", "card.collector": "line:card.collector", "card.legal": "line:card.legal", "card.artist": "line:card.artist", "card.set": "line:card.set" };
 
-/** Start typing into a text layer: a card's own text in the card panel, any other where it sits. */
-export async function editText(id: string) {
+/** A card's text that is typed on the canvas as it shows, written back to its box in the card form when done. */
+const CARD_TYPED: Record<string, string> = { "card.name": "name", "card.type": "type_line", "card.pt": "pt" };
+
+/**
+ * Start typing into a text layer where it sits: a caret at `at` (a document point), or with all
+ * of it selected. A card's rules, cost and credit lines are typed in the card panel instead.
+ */
+export async function editText(id: string, at?: { x: number; y: number }) {
   const layer = find(id)?.layer;
   if (!layer || layer.kind !== "text" || !ed.core) return;
+  if (ed.typing) await commitText(true);
   select(id);
-  const field = layer.role ? CARD_FIELDS[layer.role] : undefined;
-  if (field && ed.doc?.card) {
+  const role = layer.role;
+  const field = role ? CARD_FIELDS[role] : undefined;
+  if (field && ed.doc?.card && !(role && CARD_TYPED[role])) {
     ed.focusField = field;
     return;
   }
-  const b = (await ed.core.layerBox(id)) ?? { x: layer.box.x, y: layer.box.y, width: layer.box.w, height: layer.box.h };
-  ed.typing = { id, text: layer.content.runs.map((r) => r.text).join(""), box: { x: Math.min(b.x, layer.box.x), y: Math.min(b.y, layer.box.y), width: Math.max(b.width, layer.box.w), height: Math.max(b.height, layer.box.h) }, size: layer.style.size };
+  const text = layer.content.runs.map((r) => r.text).join("");
+  const end = [...text].length;
+  ed.typing = { id, name: layer.name, field: role && ed.doc?.card ? CARD_TYPED[role] : undefined, content: layer.content, text, carets: null, anchor: 0, focus: end, changed: false };
+  const carets = await ed.core.textCarets(id);
+  if (ed.typing?.id !== id) return;
+  ed.typing.carets = carets;
+  if (at && carets) ed.typing.anchor = ed.typing.focus = caretAt(carets, at.x, at.y);
 }
 
-export function commitText(keep: boolean) {
+/** The words typed so far: shown on the card at once (not yet a step of history), and the carets read again. */
+export function typed(text: string) {
+  const t = ed.typing;
+  const change = t && changeOf(t.text, text);
+  if (!t || !change) return;
+  t.content = spliceRuns(t.content, change.start, change.end, change.insert);
+  t.text = text;
+  t.changed = true;
+  const id = t.id;
+  tryEdit({ type: "setLayerProps", id, props: { content: JSON.parse(JSON.stringify(t.content)) } }, async () => {
+    const carets = await ed.core!.textCarets(id);
+    if (ed.typing?.id === id) ed.typing.carets = carets;
+  }, true);
+}
+
+/** Stop typing: keep the words as one step of history, or put back what was there. */
+export async function commitText(keep: boolean) {
   const done = ed.typing;
+  if (!done) return;
   ed.typing = null;
-  const layer = done && find(done.id)?.layer;
-  if (!keep || !done || !layer || layer.kind !== "text") return;
-  if (done.text === layer.content.runs.map((r) => r.text).join("")) return;
-  // The new words take the look of the first run; each line is a paragraph.
-  const { text: _, ...look } = layer.content.runs[0] ?? { text: "" };
-  run("Edit text", () => ed.core!.execute({ type: "setLayerProps", id: done.id, props: { content: { runs: [{ ...look, text: done.text }] } } }, `Edit ${layer.name}`));
+  if (!done.changed) return;
+  if (!keep) return dropTried();
+  if (done.field) {
+    // A card's own text: written into the card, which is built again with it.
+    await dropTried();
+    if (done.field === "pt") editPt(done.text);
+    else edit(done.field, done.text);
+    return;
+  }
+  await keepTried({ type: "setLayerProps", id: done.id, props: { content: JSON.parse(JSON.stringify(done.content)) } }, `Edit ${done.name}`);
 }

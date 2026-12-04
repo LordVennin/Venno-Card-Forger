@@ -29,7 +29,7 @@
         {#each ["left", "center", "right"] as align}<option value={align}>{align}</option>{/each}
       </select>
     </label>
-    <button class="small" onclick={() => editText(text.id)}>Edit the text…</button>
+    <button class="small" onclick={() => editText(text.id)}>Type on the canvas</button>
   {/if}
   {#if selected.kind === "shape" && selected.fill.type === "solid"}
     {@const shape = selected}

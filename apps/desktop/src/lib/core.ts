@@ -31,7 +31,8 @@ type Exports = {
   cs_layer_box(ptr: number, len: number): number;
   cs_drag(ptr: number, len: number, scale: number, turn: number, tx: number, ty: number): number;
   cs_drag_end(keep: number, labelPtr: number, labelLen: number): number;
-  cs_try(ptr: number, len: number): number;
+  cs_try(ptr: number, len: number, small: number): number;
+  cs_text_carets(ptr: number, len: number): number;
   cs_magic_erase(ptr: number, len: number, x: number, y: number, tolerance: number, contiguous: number): number;
   cs_erase_area(ptr: number, len: number, pathPtr: number, pathLen: number, outside: number): number;
   cs_duplicate(ptr: number, len: number): number;
@@ -112,6 +113,17 @@ export type CoreState = { canUndo: boolean; canRedo: boolean; labels: string[]; 
 export type View = { scale: number; x: number; y: number; width: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 /** A selection: how much of each document pixel from (x, y), `w` × `h`, is selected (0..255, row by row). */
+/** Caret positions in a text layer, in document pixels (see `Core.textCarets`). */
+export type Carets = {
+  /** Across, before the text is turned: one per character, and one after the last. */
+  x: number[];
+  /** Which line each caret is on. */
+  line: number[];
+  lines: { top: number; bottom: number; baseline: number }[];
+  /** Turned by this many degrees clockwise about (x, y), after placing. */
+  turn: [number, number, number] | null;
+};
+
 export type Selection = { x: number; y: number; w: number; h: number; mask: Uint8Array };
 
 export type Brush = {
@@ -325,10 +337,20 @@ export class Core {
 
   /**
    * Show an edit without making it a step of history yet (a slider being dragged). Each call
-   * replaces the one before; `dragEnd` keeps the last as one step, or takes it back.
+   * replaces the one before; `dragEnd` keeps the last as one step, or takes it back. `small`: draw
+   * the screen from the smaller, quicker copy a drag uses meanwhile (false keeps it sharp).
    */
-  tryEdit(edit: Edit): void {
-    this.check(this.passText(JSON.stringify(edit), (ptr, len) => this.x.cs_try(ptr, len)));
+  tryEdit(edit: Edit, small = true): void {
+    this.check(this.passText(JSON.stringify(edit), (ptr, len) => this.x.cs_try(ptr, len, small ? 1 : 0)));
+  }
+
+  /**
+   * Where a caret goes before each character of a text layer (all its runs as one text, counted
+   * in code points, paragraphs joined by "\n"), and after the last; null if it is not text.
+   */
+  textCarets(id: string): Carets | null {
+    this.check(this.passText(id, (ptr, len) => this.x.cs_text_carets(ptr, len)));
+    return JSON.parse(decoder.decode(this.out()));
   }
 
   undo(): boolean {

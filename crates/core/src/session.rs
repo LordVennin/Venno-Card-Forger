@@ -1079,13 +1079,19 @@ impl Session {
     /// document as it was when the first was made. [`Session::commit_preview`]
     /// keeps it as one step; [`Session::cancel_preview`] takes it back.
     pub fn preview(&mut self, edit: Edit) -> Result<()> {
+        self.preview_as(edit, true)
+    }
+
+    /// As [`Session::preview`]; with `small` false the screen stays sharp instead of being drawn
+    /// from the smaller copy a drag uses (for words being typed, which change little at a time).
+    pub fn preview_as(&mut self, edit: Edit, small: bool) -> Result<()> {
         if self.stroke.is_some() {
             return Err(err!("Finish the brush stroke first"));
         }
         let Some((_, back)) = self.preview.take() else {
             // The smaller copy takes over first, so even the first step is drawn small.
-            self.dragging = true;
-            let switched = self.viewing && self.use_level(self.wanted_level());
+            self.dragging = small;
+            let switched = small && self.viewing && self.use_level(self.wanted_level());
             let back = match self.apply_and_redraw_in(&edit, Some(Reach::of(&edit))) {
                 Ok(back) => back,
                 Err(e) => {
@@ -1169,6 +1175,16 @@ impl Session {
     /// A layer's bounds (left, top, width, height) without the reach of its effects.
     pub fn layer_box(&mut self, id: &str) -> Option<Region> {
         self.renderer.layer_box(&self.doc, &self.assets, id)
+    }
+
+    /// Where a caret goes before each character of a text layer, as it is drawn now (including
+    /// an edit being tried). None if there is no text layer with this id.
+    pub fn text_carets(&self, id: &str) -> Option<crate::text::Carets> {
+        let path = crate::tree::locate(&self.doc, id)?;
+        match crate::tree::layer_at(&self.doc, &path) {
+            Layer::Text(text) => Some(crate::text::text_carets(text, self.renderer.fonts())),
+            _ => None,
+        }
     }
 
     /// Make a copy of a layer (and everything in it, if it is a group) just
