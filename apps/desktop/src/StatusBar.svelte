@@ -22,7 +22,7 @@
 <footer>
   <span>{ed.status}</span>
   {#each ed.history.warnings as warning}<span class="warning">{warning}</span>{/each}
-  <span class="hint">{HINTS[ed.hand]} · wheel zooms · Space-drag pans · Ctrl+Z undoes</span>
+  <span class="hint">{HINTS[ed.hand]} · wheel zooms · Alt+wheel sizes the brush · Space-drag pans · Ctrl+Z undoes</span>
 </footer>
 
 <style>

@@ -47,11 +47,15 @@
     if (start?.length) run();
   });
 
-  // Keep the template being worked on in view.
+  // Bring each template into view as its download starts (once: progress updates come many times
+  // a second, and scrolling back each time would fight the user scrolling the list meanwhile).
   let list = $state<HTMLElement>();
+  let shown = "";
   $effect(() => {
     const file = current?.file;
-    if (file) list?.querySelector(`[data-file="${CSS.escape(file)}"]`)?.scrollIntoView({ block: "nearest" });
+    if (!file || file === shown) return;
+    shown = file;
+    list?.querySelector(`[data-file="${CSS.escape(file)}"]`)?.scrollIntoView({ block: "nearest" });
   });
 
   let unlisten: (() => void) | null = null;
@@ -122,7 +126,7 @@
         <label>
           <input type="checkbox" bind:checked={chosen[t.file]} disabled={running} />
           <span class="name">{t.file}</span>
-          <span class="size">{mb(t.bytes)}</span>
+          <span class="size" title={t.bytes ? undefined : "A plugin template: its size is known once it is downloaded"}>{t.bytes ? mb(t.bytes) : "?"}</span>
           {#if t.installed}<span class="badge">in library</span>{/if}
         </label>
         <div class="about">{t.draws.join(" · ")}{t.about ? ` — ${t.about}` : ""}</div>

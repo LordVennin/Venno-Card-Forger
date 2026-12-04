@@ -317,9 +317,17 @@ export function typed() {
   clearTimeout(typing);
   const text = card.search;
   // Not while typing every letter: Scryfall asks apps to be sparing.
+  // The card just shown: no more suggestions (they would keep the list open).
+  if (card.raw && text.trim().toLowerCase() === String(card.raw.name ?? "").toLowerCase()) {
+    card.names = [];
+    return;
+  }
   typing = setTimeout(async () => {
-    card.names = await native.autocomplete(text).catch(() => []);
-    if (card.names.some((n) => n.toLowerCase() === text.trim().toLowerCase())) find();
+    const names = await native.autocomplete(text).catch(() => []);
+    const exact = names.some((n) => n.toLowerCase() === text.trim().toLowerCase());
+    // A whole name chosen from the list: look it up, and let the list close.
+    card.names = exact ? [] : names;
+    if (exact) find();
   }, 250);
 }
 

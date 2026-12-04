@@ -384,8 +384,11 @@ fn sets_are_listed_newest_first_for_choosing_by_name() {
 fn a_template_is_downloaded_from_drive_and_its_psd_taken_out() {
     use cardsmith_scryfall::templates::{drive_url, entry, extract_psd, CATALOG};
     // Proxyshop's whole list, with sizes, and each id is a Drive id.
-    assert_eq!(CATALOG.len(), 37);
-    assert!(CATALOG.iter().all(|e| e.bytes > 0 && e.drive.len() > 20));
+    // Proxyshop's own 37, with sizes, then its two plugins' 9.
+    assert_eq!(CATALOG.len(), 46);
+    assert!(CATALOG.iter().all(|e| e.drive.len() > 20));
+    assert!(CATALOG[..37].iter().all(|e| e.bytes > 0));
+    assert!(CATALOG.iter().filter(|e| e.about.contains("plugin")).count() == 9);
     let normal = entry("normal").expect("the normal template is listed");
 
     // The archive (here a tiny made-up one, packed with LZMA as Proxyshop's are) comes from Drive's download address.

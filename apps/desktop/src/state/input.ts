@@ -527,6 +527,15 @@ export async function pointerUp(e?: PointerEvent) {
 export function wheel(e: WheelEvent) {
   e.preventDefault();
   if (!ed.core) return;
+  // Alt+scroll (or Ctrl+Shift+scroll, where the desktop keeps Alt for itself) sizes the brush.
+  // Some desktops turn Alt+scroll sideways, so either direction counts.
+  if (e.altKey || (e.ctrlKey && e.shiftKey)) {
+    const delta = e.deltaY || e.deltaX;
+    if (!delta) return;
+    ed.size = Math.round(Math.min(1000, Math.max(1, ed.size * Math.exp(-delta * 0.0025))));
+    ed.status = `Brush size ${ed.size} px`;
+    return;
+  }
   // Zoom about the pointer: the document point under it stays put.
   const before = toDoc(e);
   const scale = Math.min(16, Math.max(0.02, ed.view.scale * Math.exp(-e.deltaY * 0.0015)));

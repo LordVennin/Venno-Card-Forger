@@ -21,6 +21,11 @@
   function typed() {
     clearTimeout(waiting);
     const text = name;
+    // The name just chosen: no more suggestions (they would keep the list open).
+    if (found && text.trim().toLowerCase() === found.toLowerCase()) {
+      names = [];
+      return;
+    }
     waiting = setTimeout(async () => {
       names = await native.autocomplete(text).catch(() => []);
       const exact = names.find((n) => n.toLowerCase() === text.trim().toLowerCase());
@@ -35,6 +40,8 @@
       prints = await native.printings(which);
       found = which;
       name = which;
+      // A name was chosen: the suggestions close.
+      names = [];
       printing = prints[0] ? `${prints[0].set}/${prints[0].number}` : "";
       looking = prints.length ? "" : "No printings found; the card is made from its newest.";
     } catch (err) {

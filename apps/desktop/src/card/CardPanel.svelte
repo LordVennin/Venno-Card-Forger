@@ -36,10 +36,7 @@
         <TemplateChoice />
         <h3>Card</h3>
         <CardSearch />
-        <div class="links">
-          {#if card.raw.custom}<button class="quiet" onclick={() => (card.showCustom = true)} title="Change what this card says, in the list it was written in">Edit the custom card…</button>{/if}
-          <button class="quiet" onclick={() => (card.showText = true)} title="All of the card's text in one place, for what is not typed on the card">All of the card's text…</button>
-        </div>
+        <button class="edit" onclick={() => (card.raw?.custom ? (card.showCustom = true) : (card.showText = true))} title="All of the card's text in one place (most of it can also be typed straight on the card)">Edit text…</button>
         <h3>Art</h3>
         <ArtSection />
         {#if card.side}
@@ -73,7 +70,7 @@
     font-size: 13px;
   }
   .card.closed { border-right: none; }
-  .links { display: flex; flex-direction: column; align-items: flex-start; }
+  .edit { align-self: flex-start; }
   .scroll { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; }
   h3:not(:first-child) { margin-top: 8px; }
   h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-label); }

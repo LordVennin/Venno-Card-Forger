@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Ported from Proxyshop src/data/manifest.yml (the templates its downloader
-// offers and their Google Drive ids) and src/_loader.py (url_google_drive).
+// Ported from Proxyshop src/data/manifest.yml and plugins/*/manifest.yml (the
+// templates its downloader offers and their Google Drive ids) and
+// src/_loader.py (url_google_drive).
 
 //! Proxyshop's templates, downloaded as its own downloader does: each is a 7z
 //! archive with one PSD in it, kept on Google Drive by Proxyshop's authors.
@@ -28,7 +29,7 @@ pub struct Entry {
     pub bytes: u64,
 }
 
-/// Every template in Proxyshop's downloader, in its order.
+/// Every template in Proxyshop's downloader, in its order, then its plugins' (whose sizes are 0: not known).
 pub const CATALOG: &[Entry] = &[
     Entry { file: "normal", drive: "1t0vFPIKctuGmLMvWd3UG8k_mC-_W8LYe", about: "Normal M15-style frame, with additional support for Fullart and Stargazing treatments.", bytes: 176172154 },
     Entry { file: "normal-classic", drive: "1y5_W7Fr-TrRBIVaTdUmpa24Q9p-nPtg0", about: "Classic frame based on 1997-era MTG cards.", bytes: 113810338 },
@@ -67,6 +68,18 @@ pub const CATALOG: &[Entry] = &[
     Entry { file: "pw-mdfc-back-extended", drive: "1BwX6vwoH-HNnAjz8408_PujankJceFox", about: "", bytes: 13967418 },
     Entry { file: "token", drive: "1oWzk6MSv5wQMVJJE3VossKWs1BylBvKP", about: "", bytes: 2522238 },
     Entry { file: "planar", drive: "1MGSgSkvUGe6M8-TEI8cMby_eU3i1uR_E", about: "", bytes: 4064980 },
+    // Proxyshop's plugins (plugins/*/manifest.yml): their templates are drawn by the plugins' own
+    // classes, which the card engine does not have; they are imported and edited as layers, and
+    // build cards as the frames they resemble. Their sizes are not in the manifests.
+    Entry { file: "silvan-extended", drive: "1RloUNFCkOJE1QUwJ0YDtfysCDBYlY9kn", about: "SilvanMTG plugin: Silvan's original Extended template.", bytes: 0 },
+    Entry { file: "silvan-extended-mdfc-front", drive: "17ONVdUMGAv-lj0od_iNjgWT7mmW9725M", about: "SilvanMTG plugin: Silvan's Extended template, in MDFC (Front) treatment.", bytes: 0 },
+    Entry { file: "silvan-extended-mdfc-back", drive: "10sx3CLO7det1oQl3gfuBoD016bHkPQEa", about: "SilvanMTG plugin: Silvan's Extended template, in MDFC (Back) treatment.", bytes: 0 },
+    Entry { file: "investigamer-sketch", drive: "1uFfDl5VUYiu77ct6rsDPBRJK0-9ap8Zb", about: "Investigamer plugin: based on the Sketch showcase frame introduced in Modern Horizons.", bytes: 0 },
+    Entry { file: "investigamer-kaldheim", drive: "16XtBeZT_teePRDvythLu8JvHKjSND5TW", about: "Investigamer plugin: based on the Legendary Viking showcase frame introduced in Kaldheim.", bytes: 0 },
+    Entry { file: "investigamer-phyrexian", drive: "1mEb4BXZI1v0dqwGOwgmrHFOaytVoJlkQ", about: "Investigamer plugin: based on the Phyrexian showcase Secret Lair.", bytes: 0 },
+    Entry { file: "investigamer-colorshifted", drive: "14-DkMK2PEoU4aNHWPxsoau_t_xAKhgb7", about: "Investigamer plugin: based on the Colorshifted frame introduced in Planar Chaos.", bytes: 0 },
+    Entry { file: "investigamer-double-feature", drive: "1D88pzyudnGnUglWL7H-K5AlWjLPcaHfE", about: "Investigamer plugin: based on the showcase frame of the Double Feature promo set.", bytes: 0 },
+    Entry { file: "investigamer-crimson-fang", drive: "1scPZCVzKezjrjfvGso3IejJgFBYDMvfn", about: "Investigamer plugin: based on the Crimson Fang showcase frame introduced in Crimson Vow.", bytes: 0 },
 ];
 
 /// A template in the catalog by its file name.

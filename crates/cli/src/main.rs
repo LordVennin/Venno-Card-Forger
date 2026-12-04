@@ -24,7 +24,21 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out.png> [--fonts <dir>]\n       cardsmith samples <dir>\n       cardsmith hashes\n       cardsmith bench\n       cardsmith compare <actual.png> <reference.png> [--ignore x,y,w,h]... [--heatmap <out.png>]\n       cardsmith text <suite.json> -o <dir> --fonts <dir>\n       cardsmith card <name> [--set <code>] [--number <n>] [--cache <dir>] [--raw]\n       cardsmith bulk <oracle | default> [--cache <dir>]\n       cardsmith build <template-dir> <name | card.json> -o <out.png | out.cardsmith> [--fonts <dir>] [--art <image>] [--cache <dir>] [--no-symbol] [--fill auto|sd|lama|patchmatch|none] [--seed <n>] [--prompt <text>] [--sd-cli <path>] [--sd-model <path>] [--sd-arg <arg>]... [--text-shadows on|off] [--style <look>]\n       cardsmith symbols [--cache <dir>]\n       cardsmith models [sd | upscale [fast | best]] [--cache <dir>]\n       cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]";
+const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out.png> [--fonts <dir>]\n       cardsmith samples <dir>\n       cardsmith hashes\n       cardsmith bench\n       cardsmith compare <actual.png> <reference.png> [--ignore x,y,w,h]... [--heatmap <out.png>]\n       cardsmith text <suite.json> -o <dir> --fonts <dir>\n       cardsmith card <name> [--set <code>] [--number <n>] [--cache <dir>] [--raw]\n       cardsmith bulk <oracle | default> [--cache <dir>]\n       cardsmith build <template-dir> <name | card.json> -o <out.png | out.cardsmith> [--fonts <dir>] [--art <image>] [--cache <dir>] [--no-symbol] [--fill auto|sd|lama|patchmatch|none] [--seed <n>] [--prompt <text>] [--sd-cli <path>] [--sd-model <path>] [--sd-arg <arg>]... [--text-shadows on|off] [--style <look>]\n       cardsmith symbols [--cache <dir>]\n       cardsmith models [sd | upscale [fast | best]] [--cache <dir>]\n       cardsmith templates list\n       cardsmith templates download <name... | all> --out <dir> [--psd]\n       cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]";
+
+/// Whether a file is a 7-Zip archive (and not, say, the web page Google Drive sends when it refuses).
+fn is_7z(file: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 6];
+    std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == *b"7z\xBC\xAF\x27\x1C"
+}
+
+/// Whether a file is a Photoshop document.
+fn is_psd(file: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == *b"8BPS"
+}
 
 fn load(file: &Path) -> Result<(Doc, AssetBytes), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -230,6 +244,114 @@ fn run(args: &[String]) -> Result<(), String> {
             let runtime = client.onnx_runtime(RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
             eprintln!("model:   {}\nruntime: {}", model.display(), runtime.display());
             Ok(())
+        }
+        Some("templates") => {
+            // cardsmith templates list
+            // cardsmith templates download <name... | all> --out <dir> [--psd]: Proxyshop's templates as
+            // their archives in <dir>/templates (and with --psd, unpacked into <dir>/psd), skipping
+            // what is already there, for keeping a copy in case the links stop working.
+            use cardsmith_scryfall::templates::{entry, extract_psd, CATALOG};
+            match args.get(1).map(String::as_str) {
+                Some("list") => {
+                    for t in CATALOG {
+                        let size = if t.bytes > 0 { format!("{:>6.1} MB", t.bytes as f64 / 1e6) } else { "     ? MB".into() };
+                        println!("{:<34} {size}  {}  {}", t.file, t.drive, t.about);
+                    }
+                    Ok(())
+                }
+                Some("download") => {
+                    let (mut names, mut out, mut psd) = (Vec::new(), None, false);
+                    let mut rest = args[2..].iter();
+                    while let Some(arg) = rest.next() {
+                        match arg.as_str() {
+                            "--out" | "-o" => out = Some(PathBuf::from(rest.next().ok_or(USAGE)?)),
+                            "--psd" => psd = true,
+                            _ => names.push(arg.clone()),
+                        }
+                    }
+                    let out = out.ok_or(USAGE)?;
+                    let chosen: Vec<_> = if names.iter().any(|n| n == "all") {
+                        CATALOG.iter().collect()
+                    } else {
+                        names.iter().map(|n| entry(n).ok_or(format!("{n} is not in the list; see `cardsmith templates list`"))).collect::<Result<_, _>>()?
+                    };
+                    if chosen.is_empty() {
+                        return Err(USAGE.into());
+                    }
+                    let mut client = cardsmith_scryfall::Client::new(&out);
+                    let mut failed = Vec::new();
+                    for (n, t) in chosen.iter().enumerate() {
+                        let archive = out.join("templates").join(format!("{}.7z", t.file));
+                        let head = format!("[{}/{}] {}", n + 1, chosen.len(), t.file);
+                        if is_7z(&archive) || is_psd(&out.join("psd").join(format!("{}.psd", t.file))) {
+                            eprintln!("{head}: already there");
+                        } else {
+                            let mut shown = 0u64;
+                            let result = client.template_archive(t, &mut |done, total| {
+                                let total = total.or((t.bytes > 0).then_some(t.bytes));
+                                if done >= shown + 20_000_000 {
+                                    shown = done;
+                                    match total {
+                                        Some(total) => eprint!("\r{head}: {} of {} MB   ", done / 1_000_000, total / 1_000_000),
+                                        None => eprint!("\r{head}: {} MB   ", done / 1_000_000),
+                                    }
+                                }
+                                true
+                            });
+                            eprint!("\r");
+                            match result {
+                                // Drive answers with a web page, not the file, when it refuses (too many downloads today, the file gone).
+                                Ok(_) if is_psd(&archive) => {
+                                    // A few are a PSD as it is, not packed.
+                                    let dir = out.join("psd");
+                                    let target = dir.join(format!("{}.psd", t.file));
+                                    let moved = std::fs::create_dir_all(&dir).and_then(|_| std::fs::rename(&archive, &target));
+                                    match moved {
+                                        Ok(()) => eprintln!("{head}: {}", target.display()),
+                                        Err(e) => {
+                                            eprintln!("{head}: {e}");
+                                            failed.push(t.file);
+                                        }
+                                    }
+                                    continue;
+                                }
+                                Ok(_) if !is_7z(&archive) => {
+                                    let _ = std::fs::remove_file(&archive);
+                                    eprintln!("{head}: Google Drive sent a web page instead of the archive (often its daily download limit); try again later");
+                                    failed.push(t.file);
+                                    continue;
+                                }
+                                Ok(_) => eprintln!("{head}: {:.1} MB", std::fs::metadata(&archive).map(|m| m.len()).unwrap_or(0) as f64 / 1e6),
+                                Err(e) => {
+                                    eprintln!("{head}: {e}");
+                                    failed.push(t.file);
+                                    continue;
+                                }
+                            }
+                        }
+                        if psd && is_7z(&archive) {
+                            let dir = out.join("psd");
+                            let done = std::fs::read_dir(&dir).ok().is_some_and(|mut d| d.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().to_ascii_lowercase().starts_with(&t.file.to_ascii_lowercase()))));
+                            if !done {
+                                match extract_psd(&archive, &dir, &mut |_, _| true) {
+                                    Ok(file) => eprintln!("{head}: unpacked {}", file.display()),
+                                    Err(e) => {
+                                        eprintln!("{head}: {e}");
+                                        failed.push(t.file);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if failed.is_empty() {
+                        eprintln!("All {} in {}.", chosen.len(), out.display());
+                        Ok(())
+                    } else {
+                        Err(format!("{} of {} did not download: {}", failed.len(), chosen.len(), failed.join(", ")))
+                    }
+                }
+                _ => Err(USAGE.into()),
+            }
         }
         Some("symbols") => {
             // cardsmith symbols [--cache <dir>]: download the set symbols and set data for offline use.

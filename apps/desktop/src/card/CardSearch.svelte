@@ -1,9 +1,9 @@
 <script lang="ts">
   import { card } from "../state/card.svelte";
-  import { blank, find, pickPrinting, typed } from "../state/card-panel.svelte";
+  import { find, pickPrinting, typed } from "../state/card-panel.svelte";
 </script>
 
-<!-- Finding a card by name, and choosing its printing; or starting one from nothing. -->
+<!-- Another card by name, and its printing. (New cards are started from File.) -->
 <div class="row">
   <input id="card-search" class="grow" list="card-names" placeholder="Find a card by name (Ctrl+F)" bind:value={card.search} oninput={typed} onkeydown={(e) => e.key === "Enter" && find()} />
   <datalist id="card-names">{#each card.names as name}<option value={name}></option>{/each}</datalist>
@@ -27,7 +27,6 @@
     {/each}
   </div>
 {/if}
-<button class="quiet" onclick={blank} title="File › Custom card…: fill out a card's details from nothing">…or write a card from nothing</button>
 
 <style>
   .prints { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
