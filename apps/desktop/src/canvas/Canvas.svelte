@@ -3,8 +3,11 @@
   import { doubleClick, pointerDown, pointerMove, pointerUp, wheel } from "../state/input";
   import { applyView, prepareSoon } from "../state/view";
   import BrushOverlay from "./BrushOverlay.svelte";
+  import DrawingOverlay from "./DrawingOverlay.svelte";
   import EmptyState from "./EmptyState.svelte";
   import MoveHandles from "./MoveHandles.svelte";
+  import PrintGuides from "./PrintGuides.svelte";
+  import { panels } from "../state/panels.svelte";
   import SelectionOverlay from "./SelectionOverlay.svelte";
   import TextBox from "./TextBox.svelte";
   import ZoomControl from "./ZoomControl.svelte";
@@ -43,7 +46,9 @@
     oncontextmenu={(e) => e.preventDefault()}
   ></canvas>
   {#if ed.tool === "move" && ed.box && !ed.typing}<MoveHandles box={ed.box} />{/if}
+  {#if panels.guides && !ed.nothingOpen}<PrintGuides />{/if}
   <SelectionOverlay />
+  {#if ed.drawing}<DrawingOverlay />{/if}
   {#if ed.typing}<TextBox />{/if}
   <BrushOverlay />
   {#if !ed.nothingOpen}<ZoomControl />{/if}

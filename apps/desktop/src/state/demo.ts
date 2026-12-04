@@ -6,7 +6,7 @@ import type { Layer } from "@cardsmith/doc";
 import { tick } from "svelte";
 import { commitText, editText, newText, select } from "./document";
 import { panels } from "./panels.svelte";
-import { ed, live } from "./editor.svelte";
+import { dpr, ed, live, type Tool } from "./editor.svelte";
 import { dragging } from "./input";
 import { fillSelected, heal } from "./pictures";
 import { copySelection, eraseSelection, featherSelection, invertSelection, wandAt } from "./selecting";
@@ -169,4 +169,32 @@ export async function demoType(want: { layer: string; keys: string; keep?: boole
   }
   await new Promise((r) => setTimeout(r, 500));
   if (want.keep !== false) await commitText(true);
+}
+
+/**
+ * Drag on the canvas with a tool, as a hand would: from one point to another, given as fractions
+ * of the card's width and height (for the shape and gradient tools, or any other).
+ */
+export async function demoDraw(want: { tool: Tool; from: [number, number]; to: [number, number] }[]) {
+  const canvas = ed.canvas;
+  const doc = ed.doc;
+  if (!canvas || !doc) return;
+  for (const step of want) {
+    // Not while the card is still being built: the canvas takes no input then.
+    while (ed.busy) await new Promise((r) => setTimeout(r, 100));
+    ed.tool = step.tool;
+    await tick();
+    const c = canvas.getBoundingClientRect();
+    // A document point to the window's: through the view, then the canvas's place.
+    const at = ([u, v]: [number, number]) => ({ x: c.left + ((u * doc.width - ed.view.x) * ed.view.scale) / dpr(), y: c.top + ((v * doc.height - ed.view.y) * ed.view.scale) / dpr() });
+    const [from, to] = [at(step.from), at(step.to)];
+    const ev = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 9, pointerType: "mouse" });
+    canvas.dispatchEvent(new PointerEvent("pointerdown", ev(from.x, from.y)));
+    for (let i = 1; i <= 10; i++) {
+      canvas.dispatchEvent(new PointerEvent("pointermove", ev(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10)));
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    canvas.dispatchEvent(new PointerEvent("pointerup", ev(to.x, to.y)));
+    await new Promise((r) => setTimeout(r, 600));
+  }
 }

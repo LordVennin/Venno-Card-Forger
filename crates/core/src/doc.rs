@@ -415,6 +415,15 @@ pub struct PixelLayer {
 pub enum Fill {
     /// The only fill the survey found.
     Solid { color: Color },
+    /// A gradient from `start` to `end`, in document pixels (made by the gradient tool); radial
+    /// runs from `start` out to as far as `end` is. It moves and scales with the shape.
+    Gradient {
+        gradient: Gradient,
+        start: Vec2,
+        end: Vec2,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        radial: Option<bool>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

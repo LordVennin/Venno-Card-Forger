@@ -1177,6 +1177,16 @@ impl Session {
         self.renderer.layer_box(&self.doc, &self.assets, id)
     }
 
+    /// Flip a layer left for right (`across`) or top for bottom, about the middle of its box, as one
+    /// step of history. Text and layers with pixel masks cannot be flipped yet.
+    pub fn flip(&mut self, id: &str, across: bool) -> Result<()> {
+        let b = self.layer_box(id).ok_or_else(|| err!("Nothing to flip"))?;
+        let to = crate::arrange::Placement::flip_about(across, b.x as f64 + b.w as f64 / 2.0, b.y as f64 + b.h as f64 / 2.0);
+        let edit = crate::arrange::place_edit(&self.doc, id, &to)?;
+        let name = crate::tree::find(&self.doc, id).map_or_else(String::new, |l| l.base().name.clone());
+        self.execute(edit, &format!("Flip {name} {}", if across { "left to right" } else { "upside down" }))
+    }
+
     /// Where a caret goes before each character of a text layer, as it is drawn now (including
     /// an edit being tried). None if there is no text layer with this id.
     pub fn text_carets(&self, id: &str) -> Option<crate::text::Carets> {

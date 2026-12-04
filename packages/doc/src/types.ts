@@ -194,7 +194,8 @@ export type GroupLayer = LayerBase & {
 
 export type PixelLayer = LayerBase & { kind: "pixel"; asset: AssetId; transform: Mat3 };
 
-export type Fill = { type: "solid"; color: Color };
+/** A gradient fill runs from `start` to `end` in document pixels (radial: out from `start`), and moves with its shape. */
+export type Fill = { type: "solid"; color: Color } | { type: "gradient"; gradient: Gradient; start: Vec2; end: Vec2; radial?: boolean };
 export type Stroke = { color: Color; width: number; align: "center" | "inside" };
 
 export type ShapeLayer = LayerBase & { kind: "shape"; path: Path; fill: Fill; stroke?: Stroke };

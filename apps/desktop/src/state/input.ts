@@ -4,7 +4,8 @@
  */
 import type { Brush } from "../lib/core";
 import type * as Sel from "../lib/selection";
-import { artWasMoved, commitText, editText, refresh, run, select } from "./document";
+import { artWasMoved, commitText, editText, finishDrawing, refresh, run, select } from "./document";
+import { snapAngle } from "../lib/shapes";
 import { capture, dpr, ed, find, live, type Drag, type Hand, type Tool } from "./editor.svelte";
 import { heal, healable } from "./pictures";
 import { deselect, finishShape, wandAt } from "./selecting";
@@ -341,6 +342,11 @@ export function pointerDown(e: PointerEvent) {
     ed.outline = ed.selectMode === "lasso" ? [selecting] : null;
     return;
   }
+  if (tool === "shape" || tool === "gradient") {
+    const p = toDoc(e);
+    ed.drawing = { from: p, to: p };
+    return;
+  }
   if (tool === "move") {
     if (ed.typing) void commitText(true);
     // Drag moves the selected layer wherever the pointer is; with none selected, or with Ctrl, what is under it.
@@ -434,6 +440,9 @@ export function pointerMove(e: PointerEvent) {
     const [x, y] = [Math.max(0, Math.min(selecting.x, p.x)), Math.max(0, Math.min(selecting.y, p.y))];
     const [x1, y1] = [Math.min(doc!.width, Math.max(selecting.x, p.x)), Math.min(doc!.height, Math.max(selecting.y, p.y))];
     ed.selection = x1 - x > 1 && y1 - y > 1 ? { x: Math.round(x), y: Math.round(y), width: Math.round(x1 - x), height: Math.round(y1 - y) } : null;
+  } else if (ed.drawing) {
+    const p = toDoc(e);
+    ed.drawing = { from: ed.drawing.from, to: e.shiftKey && ed.tool === "gradient" ? snapAngle(ed.drawing.from, p) : p, square: e.shiftKey };
   } else if (live.drag) {
     // Only the latest position matters; it is acted on once a frame.
     dragPoint = e;
@@ -453,6 +462,12 @@ export async function pointerUp(e?: PointerEvent) {
     return;
   }
   panning = null;
+  if (ed.drawing) {
+    const { from, to, square } = ed.drawing;
+    ed.drawing = null;
+    void finishDrawing(from, to, !!square);
+    return;
+  }
   if (selecting) {
     if (ed.selection) finishShape();
     // A click without a drag lets go of the selection.

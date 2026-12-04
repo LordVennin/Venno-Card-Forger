@@ -14,6 +14,8 @@
     heal: "M4.5 13.5l9-9a3.5 3.5 0 0 1 5 5l-9 9a3.5 3.5 0 0 1-5-5zM9 9l6 6M11 12h.01M13 10h.01M12 14h.01M14 12h.01",
     pick: "M14.5 5.5l4 4M17 3.5a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3zM15 8L5.5 17.5 5 20l2.5-.5L17 10",
     text: "M5 6V4h14v2M12 4v16M9 20h6",
+    shape: "M3 9h9v12H3zM17 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+    gradient: "M4 4h16v16H4zM8 4v16M11.5 4v16M14.5 4v16M17 4v16M19 4v16",
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

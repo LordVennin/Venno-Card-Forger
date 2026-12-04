@@ -7,7 +7,8 @@ import type { Edit } from "../lib/core";
 import { hasNative, native } from "../lib/native";
 import { changeOf, caretAt, spliceRuns } from "../lib/textedit";
 import { artMoved, edit, editPt, loadImages } from "./card-panel.svelte";
-import { base, ed, find, live, newId } from "./editor.svelte";
+import { base, ed, find, live, newId, rgb } from "./editor.svelte";
+import { dragBox, ellipsePath, rectPath } from "../lib/shapes";
 import { fx } from "./effects.svelte";
 import { fit, prepareSoon } from "./view";
 
@@ -166,6 +167,28 @@ export function setAdjustment(adjustment: Adjustment, label = "Adjust") {
   if (ed.active) return keepTried({ type: "setLayerProps", id: ed.active, props: { adjustment } }, label);
 }
 
+/** A shape or gradient dragged out on the canvas, made into a layer just above the selected one. */
+export function finishDrawing(from: { x: number; y: number }, to: { x: number; y: number }, square: boolean) {
+  const { doc } = ed;
+  if (!doc) return;
+  if (ed.tool === "shape") {
+    const b = dragBox(from, to, square);
+    if (b.width < 2 || b.height < 2) return;
+    const name = ed.shapeKind === "ellipse" ? "Ellipse" : "Rectangle";
+    const d = ed.shapeKind === "ellipse" ? ellipsePath(b.x, b.y, b.width, b.height) : rectPath(b.x, b.y, b.width, b.height, ed.corner);
+    return addLayer({ ...base(newId("shape"), name), kind: "shape", path: { d }, fill: { type: "solid", color: rgb(ed.color) } }, `New ${name.toLowerCase()}`);
+  }
+  if (Math.hypot(to.x - from.x, to.y - from.y) < 2) return;
+  // Over the selection's box if there is one, the whole card if not.
+  const area = ed.sel ? { x: ed.sel.x, y: ed.sel.y, width: ed.sel.w, height: ed.sel.h } : { x: 0, y: 0, width: doc.width, height: doc.height };
+  const stops = [
+    { offset: 0, color: rgb(ed.color, 1) },
+    { offset: 1, color: ed.gradientToClear ? rgb(ed.color, 0) : rgb(ed.gradientColor, 1) },
+  ];
+  const fill = { type: "gradient", gradient: { stops }, start: { x: from.x, y: from.y }, end: { x: to.x, y: to.y }, ...(ed.gradientRadial ? { radial: true } : {}) };
+  return addLayer({ ...base(newId("gradient"), "Gradient"), kind: "shape", path: { d: rectPath(area.x, area.y, area.width, area.height) }, fill }, "New gradient");
+}
+
 export function newShape() {
   const { doc } = ed;
   if (!doc) return;
@@ -242,6 +265,13 @@ export function moveLayer(id: string, to: string, where: "above" | "below" | "in
   }
   run("Reorder", () => ed.core!.execute({ type: "moveLayer", id, parent, index }, `Reorder ${from.layer.name}`));
   select(id);
+}
+
+/** Flip the selected layer left for right (`across`) or upside down, in place. */
+export function flipSelected(across: boolean) {
+  const id = ed.active;
+  if (!id) return;
+  return run(across ? "Flip left to right" : "Flip upside down", () => ed.core!.flip(id, across)).then(() => artWasMoved(id));
 }
 
 export function duplicateSelected() {

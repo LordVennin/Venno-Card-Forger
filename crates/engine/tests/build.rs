@@ -787,7 +787,7 @@ fn moving_or_scaling_the_art_by_hand_fills_whatever_it_leaves_uncovered() {
     assert_eq!(bench.fit_fill(&mut session).unwrap().unwrap().fill, None);
 
     // Made half the size about the middle of the window, the art no longer covers it: what it leaves is filled.
-    let shrink = place_edit(session.doc(), "card-art", &Placement { scale: 0.5, turn: 0.0, tx: 500.0, ty: 450.0 }).unwrap();
+    let shrink = place_edit(session.doc(), "card-art", &Placement::new(0.5, 0.0, 500.0, 450.0)).unwrap();
     session.execute(shrink, "Scale art").unwrap();
     let report = bench.fit_fill(&mut session).unwrap().unwrap();
     let fill = report.fill.clone().expect("the window shows past the art");
@@ -822,7 +822,7 @@ fn moving_or_scaling_the_art_by_hand_fills_whatever_it_leaves_uncovered() {
     assert_frame_is_exact(&mut session, &[("card-art-1", picture(400, 300)), (fill_asset.as_str(), picture(500, 750))]);
 
     // Made big enough to cover the window again: the fill and the mask go, as one step.
-    let grow = place_edit(session.doc(), "card-art", &Placement { scale: 2.0, turn: 0.0, tx: -1200.0, ty: -900.0 }).unwrap();
+    let grow = place_edit(session.doc(), "card-art", &Placement::new(2.0, 0.0, -1200.0, -900.0)).unwrap();
     session.execute(grow, "Scale art").unwrap();
     let covered = bench.fit_fill(&mut session).unwrap().unwrap();
     assert!(covered.fill.is_none());
@@ -833,7 +833,7 @@ fn moving_or_scaling_the_art_by_hand_fills_whatever_it_leaves_uncovered() {
 
     // Turned art is left as it is.
     assert!(session.redo());
-    let turn = place_edit(session.doc(), "card-art", &Placement { scale: 1.0, turn: 0.1, tx: 0.0, ty: 0.0 }).unwrap();
+    let turn = place_edit(session.doc(), "card-art", &Placement::new(1.0, 0.1, 0.0, 0.0)).unwrap();
     session.execute(turn, "Turn art").unwrap();
     assert!(bench.fit_fill(&mut session).unwrap().is_none());
 }

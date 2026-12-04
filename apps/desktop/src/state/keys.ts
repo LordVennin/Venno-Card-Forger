@@ -76,6 +76,8 @@ export function key(e: KeyboardEvent) {
   } else if (e.key.toLowerCase() === "v") ed.tool = "move";
   else if (e.key.toLowerCase() === "i") ed.tool = "pick";
   else if (e.key.toLowerCase() === "m") ed.tool = "select";
+  else if (e.key.toLowerCase() === "u" && !mod) ed.tool = "shape";
+  else if (e.key.toLowerCase() === "g" && !mod) ed.tool = "gradient";
   else if (e.key.toLowerCase() === "w") ed.tool = "magic";
   else if (e.key === "Escape" && (sel || ed.selection)) deselect();
   else if (e.key.toLowerCase() === "t" && !mod) newText();
@@ -88,6 +90,7 @@ export function key(e: KeyboardEvent) {
   else if (e.key.toLowerCase() === "j" && hasNative) ed.tool = "heal";
   else if (e.key === "0") fit();
   else if (e.key.toLowerCase() === "l" && !mod) panels.toggleLayers();
+  else if (e.key === ";" && mod) panels.toggleGuides();
 }
 
 /** A key let go: Space stops panning. */

@@ -20,7 +20,7 @@
 use crate::doc::{BlendMode, Color, Doc, Effect, Fill, FillRule, GroupLayer, Layer, Outside, Path, ShapeLayer, StrokeAlign, TextLayer};
 use crate::effects::{effect_extent, ordered, EffectContext, Shape};
 use crate::field::blur;
-use crate::raster::{composite, cross_fade, multiply_alpha, place_image, resample, stamp, Cover, Image, Ink, Raster, Region};
+use crate::raster::{composite, cross_fade, multiply_alpha, place_image, resample, stamp, Cover, GradientInk, Image, Ink, Raster, Region};
 use crate::serialize::AssetBytes;
 use crate::text::{layout_text, Fonts, TextLayout};
 use std::collections::{HashMap, HashSet};
@@ -656,9 +656,17 @@ impl<'a> RenderPass<'a> {
         let area = region.intersect(&self.shape_bounds(layer, 1.0)?)?;
         let stroke = layer.stroke.as_ref().filter(|s| s.width > 0.0);
         let mut out = Raster::new(area);
-        let Fill::Solid { color } = &layer.fill;
         let fill = self.fill_coverage(&layer.path, &area)?;
-        ink(&mut out, &fill, color);
+        match &layer.fill {
+            Fill::Solid { color } => ink(&mut out, &fill, color),
+            Fill::Gradient { gradient, start, end, radial } => {
+                let stops: Vec<(f64, [f64; 4])> = gradient.stops.iter().map(|s| (s.offset, s.color)).collect();
+                if !stops.is_empty() {
+                    let ink = Ink::Gradient(std::rc::Rc::new(GradientInk::new(&stops, *radial == Some(true), (start.x, start.y), (end.x, end.y))));
+                    stamp(&mut out, &area, &Cover::Map(&fill), &ink, 1.0, BlendMode::Normal);
+                }
+            }
+        }
         if let Some(stroke) = stroke {
             let inside = stroke.align == StrokeAlign::Inside;
             // An inside stroke is a double-width stroke with the outer half clipped away.

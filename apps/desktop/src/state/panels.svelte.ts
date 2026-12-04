@@ -6,8 +6,8 @@
  */
 const KEY = "cardsmith.panels";
 
-type Saved = { layersOpen: boolean; tab: "properties" | "history" | "timings"; lowerHeight: number; lowerFolded: boolean; folded: Record<string, boolean> };
-const DEFAULTS: Saved = { layersOpen: true, tab: "properties", lowerHeight: 260, lowerFolded: false, folded: {} };
+type Saved = { layersOpen: boolean; tab: "properties" | "history" | "timings"; lowerHeight: number; lowerFolded: boolean; folded: Record<string, boolean>; guides: boolean };
+const DEFAULTS: Saved = { layersOpen: true, tab: "properties", lowerHeight: 260, lowerFolded: false, folded: {}, guides: false };
 
 function load(): Saved {
   try {
@@ -25,6 +25,8 @@ class Panels {
   lowerFolded = $state(DEFAULTS.lowerFolded);
   /** The card panel's sections that are folded, by id. */
   folded = $state<Record<string, boolean>>({});
+  /** Print guides over the card: where it is cut, and the area kept clear of the cut. */
+  guides = $state(DEFAULTS.guides);
 
   constructor() {
     const saved = load();
@@ -33,11 +35,12 @@ class Panels {
     this.lowerHeight = saved.lowerHeight;
     this.lowerFolded = saved.lowerFolded;
     this.folded = saved.folded;
+    this.guides = saved.guides;
   }
 
   save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ layersOpen: this.layersOpen, tab: this.tab, lowerHeight: this.lowerHeight, lowerFolded: this.lowerFolded, folded: $state.snapshot(this.folded) }));
+      localStorage.setItem(KEY, JSON.stringify({ layersOpen: this.layersOpen, tab: this.tab, lowerHeight: this.lowerHeight, lowerFolded: this.lowerFolded, folded: $state.snapshot(this.folded), guides: this.guides }));
     } catch {
       // Nothing is lost but the layout.
     }
@@ -52,6 +55,11 @@ class Panels {
   /** Hide or show the layers panel (its folder tab, and L). */
   toggleLayers() {
     this.layersOpen = !this.layersOpen;
+    this.save();
+  }
+
+  toggleGuides() {
+    this.guides = !this.guides;
     this.save();
   }
 

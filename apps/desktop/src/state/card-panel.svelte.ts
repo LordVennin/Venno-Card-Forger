@@ -10,9 +10,9 @@ import type { BuildReport } from "../lib/core";
 import { importPsds } from "../lib/importing";
 import { native } from "../lib/native";
 import { card, fileName, TIER_NAMES } from "./card.svelte";
-import { demoDrag, demoFill, demoHeal, demoReorder, demoSelect, demoType } from "./demo";
+import { demoDraw, demoDrag, demoFill, demoHeal, demoReorder, demoSelect, demoType } from "./demo";
 import { cardChanged as changed, cardOpened as opened } from "./document";
-import { ed } from "./editor.svelte";
+import { ed, type Tool } from "./editor.svelte";
 
 const core = () => ed.core!;
 const say = (text: string) => (ed.status = text);
@@ -42,7 +42,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean } };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; draw?: { tool: Tool; from: [number, number]; to: [number, number] }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
   if (want.settings) {
     card.showSettings = true;
@@ -98,6 +98,9 @@ async function demo() {
   if (want.heal) await demoHeal(want.heal.path, want.heal.size);
   if (want.select) await demoSelect(want.select.at, want.select.then);
   if (want.type) await demoType(want.type);
+  // Tool settings for what follows (e.g. { "shapeKind": "ellipse", "color": "#2060ff" }).
+  if (want.set) Object.assign(ed, want.set);
+  if (want.draw) await demoDraw(want.draw);
   if (want.save) await native.writeFile(want.save, await core().saveAvailable());
   if (want.export) {
     await native.writeFile(want.export, await core().exportPng());

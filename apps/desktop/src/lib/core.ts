@@ -33,6 +33,7 @@ type Exports = {
   cs_drag_end(keep: number, labelPtr: number, labelLen: number): number;
   cs_try(ptr: number, len: number, small: number): number;
   cs_text_carets(ptr: number, len: number): number;
+  cs_flip(ptr: number, len: number, across: number): number;
   cs_magic_erase(ptr: number, len: number, x: number, y: number, tolerance: number, contiguous: number): number;
   cs_erase_area(ptr: number, len: number, pathPtr: number, pathLen: number, outside: number): number;
   cs_duplicate(ptr: number, len: number): number;
@@ -351,6 +352,11 @@ export class Core {
   textCarets(id: string): Carets | null {
     this.check(this.passText(id, (ptr, len) => this.x.cs_text_carets(ptr, len)));
     return JSON.parse(decoder.decode(this.out()));
+  }
+
+  /** Flip a layer left for right (`across`) or top for bottom, about the middle of its box, as one step. */
+  flip(id: string, across: boolean): void {
+    this.check(this.passText(id, (ptr, len) => this.x.cs_flip(ptr, len, across ? 1 : 0)));
   }
 
   undo(): boolean {

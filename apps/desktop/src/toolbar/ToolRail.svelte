@@ -25,6 +25,10 @@
       { hand: "heal", name: "Heal", icon: "heal", native: true, title: "Spot healing (J): brush over a mark, a signature or a speck on the selected picture, and it is made again from what is around it, on a layer of its own" },
       { hand: "pick", name: "Eyedropper", icon: "pick", title: "Take the brush color from the picture (I)" },
     ],
+    [
+      { hand: "shape", name: "Shape", icon: "shape", title: "Shape (U): drag out a rectangle or an ellipse in the brush color, as a layer of its own. Shift: a square or a circle." },
+      { hand: "gradient", name: "Gradient", icon: "gradient", title: "Gradient (G): drag from where the brush color starts to where it ends, over the selection or the whole card, as a layer of its own. Shift keeps to eighths of a turn." },
+    ],
   ];
 </script>
 

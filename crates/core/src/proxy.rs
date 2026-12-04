@@ -138,6 +138,11 @@ fn scale_group(group: &mut GroupLayer, s: f64, fonts: &Fonts, texts: &mut TextOu
                 if let Some(stroke) = &mut l.stroke {
                     stroke.width *= s;
                 }
+                if let Fill::Gradient { start, end, .. } = &mut l.fill {
+                    for p in [start, end] {
+                        *p = Vec2 { x: p.x * s, y: p.y * s };
+                    }
+                }
             }
             Layer::Text(l) => {
                 // Laid out at full size, as the real document does, then its outlines scaled:

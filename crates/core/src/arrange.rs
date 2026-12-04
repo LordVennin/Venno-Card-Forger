@@ -10,38 +10,61 @@ use crate::doc::*;
 use crate::{err, tree, Result};
 use serde_json::{Map, Value};
 
-/// Move every point `p` of a layer to `scale * R(turn) * p + (tx, ty)`, where
-/// `R` turns clockwise on screen by `turn` radians.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Move every point `p` of a layer to `scale * R(turn) * M p + (tx, ty)`, where
+/// `R` turns clockwise on screen by `turn` radians and `M` mirrors left and right
+/// when `mirror` is set.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Placement {
     pub scale: f64,
     pub turn: f64,
     pub tx: f64,
     pub ty: f64,
+    pub mirror: bool,
 }
 
 impl Placement {
+    pub fn new(scale: f64, turn: f64, tx: f64, ty: f64) -> Placement {
+        Placement { scale, turn, tx, ty, mirror: false }
+    }
+
     pub fn shift(dx: f64, dy: f64) -> Placement {
-        Placement { scale: 1.0, turn: 0.0, tx: dx, ty: dy }
+        Placement::new(1.0, 0.0, dx, dy)
     }
 
     /// Turn about a point that stays where it is.
     pub fn turn_about(turn: f64, x: f64, y: f64) -> Placement {
-        let mut to = Placement { scale: 1.0, turn, tx: 0.0, ty: 0.0 };
-        let (px, py) = to.point(x, y);
-        (to.tx, to.ty) = (x - px, y - py);
-        to
+        Placement::new(1.0, turn, 0.0, 0.0).keeping(x, y)
+    }
+
+    /// Flip left for right (`across` true) or top for bottom, about a point that stays where it is.
+    pub fn flip_about(across: bool, x: f64, y: f64) -> Placement {
+        // Top for bottom is left for right, turned half way round.
+        Placement { scale: 1.0, turn: if across { 0.0 } else { std::f64::consts::PI }, tx: 0.0, ty: 0.0, mirror: true }.keeping(x, y)
+    }
+
+    /// The same placement, moved so that (x, y) stays where it is.
+    fn keeping(mut self, x: f64, y: f64) -> Placement {
+        (self.tx, self.ty) = (0.0, 0.0);
+        let (px, py) = self.point(x, y);
+        (self.tx, self.ty) = (x - px, y - py);
+        self
     }
 
     /// The linear part: [a, b, c, d] with x' = a x + b y, y' = c x + d y.
     fn linear(&self) -> [f64; 4] {
         let (sin, cos) = self.turn.sin_cos();
-        [self.scale * cos, -self.scale * sin, self.scale * sin, self.scale * cos]
+        let m = if self.mirror { -1.0 } else { 1.0 };
+        [m * self.scale * cos, -self.scale * sin, m * self.scale * sin, self.scale * cos]
+    }
+
+    /// Whether it turns or mirrors anything (which text and pixel masks cannot follow yet).
+    fn reorients(&self) -> bool {
+        self.turn != 0.0 || self.mirror
     }
 
     /// Scale about a point that stays where it is.
     pub fn scale_about(scale: f64, x: f64, y: f64) -> Placement {
-        Placement { scale, turn: 0.0, tx: x * (1.0 - scale), ty: y * (1.0 - scale) }
+        Placement::new(scale, 0.0, x * (1.0 - scale), y * (1.0 - scale))
     }
 
     fn point(&self, x: f64, y: f64) -> (f64, f64) {
@@ -77,8 +100,8 @@ fn place(layer: &mut Layer, to: &Placement) -> Result<()> {
             Layer::Adjustment(l) => &mut l.base,
         };
         if let Some(mask) = &mut base.mask {
-            if to.turn != 0.0 {
-                return Err(err!("\"{name}\" has a pixel mask, which cannot be turned yet. It can be moved and scaled."));
+            if to.reorients() {
+                return Err(err!("\"{name}\" has a pixel mask, which cannot be turned or flipped yet. It can be moved and scaled."));
             }
             let (x, y) = to.point(mask.offset.x, mask.offset.y);
             mask.offset = Vec2 { x, y };
@@ -99,13 +122,19 @@ fn place(layer: &mut Layer, to: &Placement) -> Result<()> {
         Layer::Art(l) => l.transform = to.matrix(&l.transform),
         Layer::Shape(l) => {
             l.path.d = to.path(&l.path.d)?;
+            if let Fill::Gradient { start, end, .. } = &mut l.fill {
+                for p in [start, end] {
+                    let (x, y) = to.point(p.x, p.y);
+                    *p = Vec2 { x, y };
+                }
+            }
             if let Some(stroke) = &mut l.stroke {
                 stroke.width *= s;
             }
         }
         Layer::Text(l) => {
-            if to.turn != 0.0 {
-                return Err(err!("\"{name}\" is text, which cannot be turned yet. It can be moved and scaled."));
+            if to.reorients() {
+                return Err(err!("\"{name}\" is text, which cannot be turned or flipped yet. It can be moved and scaled."));
             }
             let (x, y) = to.point(l.bounds.x, l.bounds.y);
             l.bounds = Rect { x, y, w: l.bounds.w * s, h: l.bounds.h * s };

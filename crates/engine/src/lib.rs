@@ -516,6 +516,12 @@ impl Builder<'_> {
                     path["d"] = json!(d);
                     props["path"] = path;
                 }
+                if let cardsmith_core::doc::Fill::Gradient { start, end, .. } = &shape.fill {
+                    let mut fill = serde_json::to_value(&shape.fill).unwrap_or_default();
+                    fill["start"] = json!({ "x": start.x + dx, "y": start.y + dy });
+                    fill["end"] = json!({ "x": end.x + dx, "y": end.y + dy });
+                    props["fill"] = fill;
+                }
             }
             Layer::Text(text) => {
                 props["box"] = json!({ "x": text.bounds.x + dx, "y": text.bounds.y + dy, "w": text.bounds.w, "h": text.bounds.h });

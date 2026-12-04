@@ -115,6 +115,33 @@ fn a_drag_shows_each_position_and_becomes_one_step_or_none() {
 }
 
 #[test]
+fn flipping_mirrors_pictures_shapes_and_their_masks_about_their_middle() {
+    let (mut doc, _) = scene();
+    // The picture: 10 px wide at x 70, flipped about x 75.
+    place(&mut doc, "dot", &Placement::flip_about(true, 75.0, 35.0));
+    let Layer::Pixel(dot) = tree::find(&doc, "dot").unwrap() else { panic!() };
+    assert_eq!(dot.transform, [-1.0, 0.0, 80.0, 0.0, 1.0, 30.0]);
+    place(&mut doc, "dot", &Placement::flip_about(false, 75.0, 35.0));
+    let Layer::Pixel(dot) = tree::find(&doc, "dot").unwrap() else { panic!() };
+    let rounded = dot.transform.map(|v| (v * 1e9).round() / 1e9 + 0.0);
+    assert_eq!(rounded, [-1.0, 0.0, 80.0, 0.0, -1.0, 40.0]);
+    // Text cannot be flipped yet, and says so.
+    assert!(place_edit(&doc, "words", &Placement::flip_about(true, 50.0, 90.0)).is_err());
+
+    // A group of a square (x 20..60) and a red dot (x 70..80): flipped about x 50, the dot is at the left.
+    let mut s = session();
+    assert_eq!((px(&mut s, 25, 35), px(&mut s, 75, 35)), ([128, 128, 128, 255], [255, 0, 0, 255]));
+    s.flip("pair", true).unwrap();
+    assert_eq!((px(&mut s, 25, 35), px(&mut s, 75, 35)), ([255, 0, 0, 255], [128, 128, 128, 255]));
+    assert_eq!(s.labels(), ["Flip pair left to right"]);
+    // A vector mask is flipped with its shape: the masked shape still shows only its visible part, mirrored in place.
+    s.flip("masked", true).unwrap();
+    assert_eq!((px(&mut s, 160, 20), px(&mut s, 180, 20)), ([128, 128, 128, 255], [255, 255, 255, 255]));
+    assert!(s.flip("words", false).is_err());
+    assert_eq!(s.labels().len(), 2);
+}
+
+#[test]
 fn an_edit_can_be_tried_with_the_screen_kept_sharp_and_kept_as_one_step() {
     let mut s = session();
     s.set_view(View { scale: 1.0, x: 0.0, y: 0.0, w: 200, h: 120 });

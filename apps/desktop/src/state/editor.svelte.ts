@@ -12,9 +12,9 @@ import type { Carets, CoreState, Rect, Selection } from "../lib/core";
 import type { RemoteCore } from "../lib/remote";
 import * as Sel from "../lib/selection";
 
-export type Tool = "move" | "paint" | "pick" | "select" | "magic" | "heal";
+export type Tool = "move" | "paint" | "pick" | "select" | "magic" | "heal" | "shape" | "gradient";
 /** The tool in hand as the tool column shows it: the paint tool is one of four. */
-export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "eraser" | "magic" | "heal" | "pick";
+export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "eraser" | "magic" | "heal" | "pick" | "shape" | "gradient";
 
 /** A layer being moved, scaled or turned on the canvas. */
 export type Drag = {
@@ -69,6 +69,15 @@ class Editor {
   fillTier = $state("auto");
   /** How spot healing fills: PatchMatch by default, a tenth of a second where the LaMa model takes seconds. */
   healTier = $state("patchmatch");
+  /** The shape tool draws rectangles or ellipses, rounded by `corner` document pixels. */
+  shapeKind = $state<"rect" | "ellipse">("rect");
+  corner = $state(0);
+  /** The gradient tool: linear or radial, from the brush color to clear or to a second color. */
+  gradientRadial = $state(false);
+  gradientToClear = $state(true);
+  gradientColor = $state("#ffffff");
+  /** A shape or gradient being dragged out on the canvas, in document pixels. */
+  drawing = $state<{ from: { x: number; y: number }; to: { x: number; y: number }; square?: boolean } | null>(null);
   /** The selected layer's box, in document pixels, for the outline and handles. */
   box = $state.raw<Rect | null>(null);
   /** A text layer being typed into on the canvas. */

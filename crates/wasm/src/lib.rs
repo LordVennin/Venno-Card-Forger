@@ -357,6 +357,16 @@ pub unsafe extern "C" fn cs_layer_box(ptr: *const u8, len: usize) -> u32 {
     })
 }
 
+/// Flip a layer left for right (`across` 1) or top for bottom (0), about the middle of its box.
+///
+/// # Safety
+/// `(ptr, len)` must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_flip(ptr: *const u8, len: usize, across: u32) -> u32 {
+    let id = text(ptr, len);
+    attempt(|s| s.session.flip(id?, across == 1).map_err(|e| e.to_string()))
+}
+
 /// Where a caret goes before each character of a text layer, as JSON (`Carets`), or `null`.
 ///
 /// # Safety
@@ -383,7 +393,7 @@ pub unsafe extern "C" fn cs_drag(ptr: *const u8, len: usize, scale: f64, turn: f
     let id = text(ptr, len);
     attempt(|s| {
         let from = s.drag_from.get_or_insert_with(|| s.session.doc().clone());
-        let edit = place_edit(from, id?, &Placement { scale, turn, tx, ty }).map_err(|e| e.to_string())?;
+        let edit = place_edit(from, id?, &Placement::new(scale, turn, tx, ty)).map_err(|e| e.to_string())?;
         s.session.preview(edit).map_err(|e| e.to_string())
     })
 }

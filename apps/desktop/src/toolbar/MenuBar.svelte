@@ -5,7 +5,7 @@
   import { hasNative, native } from "../lib/native";
   import { card } from "../state/card.svelte";
   import { fail, importTemplates, openDocument, saveDocument } from "../state/card-panel.svelte";
-  import { duplicateSelected, exportPng, loadFonts, newImage, newPaintLayer, newShape, newText, removeSelected, run } from "../state/document";
+  import { duplicateSelected, exportPng, flipSelected, loadFonts, newImage, newPaintLayer, newShape, newText, removeSelected, run } from "../state/document";
   import { ed } from "../state/editor.svelte";
   import { panels } from "../state/panels.svelte";
   import { copySelection, deselect, eraseSelection, invertSelection, selectAll } from "../state/selecting";
@@ -60,6 +60,8 @@
       <MenuItem onclick={act(() => run("Redo", () => ed.core!.redo()))} keys="Ctrl+Shift+Z" disabled={!ed.history.canRedo}>Redo</MenuItem>
       <MenuSeparator />
       <MenuItem onclick={act(duplicateSelected)} keys="Ctrl+J" disabled={ed.busy || !ed.active}>Duplicate layer</MenuItem>
+      <MenuItem onclick={act(() => flipSelected(true))} disabled={ed.busy || !ed.active} title="Mirror the selected layer in place (pictures, shapes, groups; not text)">Flip left to right</MenuItem>
+      <MenuItem onclick={act(() => flipSelected(false))} disabled={ed.busy || !ed.active}>Flip upside down</MenuItem>
       <MenuItem onclick={act(removeSelected)} keys="Del" disabled={ed.busy || !ed.active}>Delete layer</MenuItem>
       <MenuSeparator />
       <MenuItem onclick={act(newText)} keys="T" disabled={ed.busy || ed.nothingOpen}>New text layer</MenuItem>
@@ -86,6 +88,7 @@
       <MenuItem onclick={act(fit)} keys="0" disabled={ed.nothingOpen}>Fit to window</MenuItem>
       <MenuItem onclick={act(actualSize)} keys="Ctrl+1" disabled={ed.nothingOpen}>Actual pixels</MenuItem>
       <MenuSeparator />
+      <MenuItem onclick={act(() => panels.toggleGuides())} keys="Ctrl+;" title="Where the card is cut, with its rounded corners, and the area an eighth of an inch inside it to keep text in">{panels.guides ? "Hide print guides" : "Show print guides"}</MenuItem>
       <MenuItem onclick={act(() => panels.toggleLayers())} keys="L">{panels.layersOpen ? "Hide the layers" : "Show the layers"}</MenuItem>
     {/if}
   </Menu>

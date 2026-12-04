@@ -412,3 +412,27 @@ fn a_knockout_layer_shows_what_was_under_its_group_where_it_covers() {
     let r = render8(vec![full("page", WHITE), group("g", true, vec![full("sheet", RED), bands])]);
     assert_eq!((px(&r, 1, 4), px(&r, 6, 4)), ([255, 255, 255, 255], [255, 0, 0, 255]));
 }
+
+#[test]
+fn a_shape_can_be_filled_with_a_gradient_that_moves_with_it() {
+    let gradient = |start: f64| {
+        patch(rect("g", start, 0.0, 100.0, 10.0, WHITE), serde_json::json!({ "fill": {
+            "type": "gradient", "gradient": { "stops": [{ "offset": 0, "color": [0, 0, 0, 1] }, { "offset": 1, "color": [1, 1, 1, 0] }] },
+            "start": { "x": start, "y": 0 }, "end": { "x": start + 100.0, "y": 0 }
+        } }))
+    };
+    let r = scene(200, 10, vec![gradient(0.0)], &[]);
+    let (left, middle, right) = (px(&r, 0, 5), px(&r, 50, 5), px(&r, 99, 5));
+    assert!(left[0] < 3 && left[3] > 250, "{left:?}");
+    assert!((middle[0] as i32 - 128).abs() < 4 && (middle[3] as i32 - 128).abs() < 4, "{middle:?}");
+    assert!(right[3] < 4, "{right:?}");
+    assert_eq!(px(&r, 150, 5), [0, 0, 0, 0]);
+
+    // Moved with the shape, the gradient goes along.
+    let mut doc = Doc::empty(200, 10, 72.0);
+    doc.root.children = vec![gradient(0.0)];
+    let edit = cardsmith_core::arrange::place_edit(&doc, "g", &cardsmith_core::arrange::Placement::shift(100.0, 0.0)).unwrap();
+    cardsmith_core::commands::apply(&mut doc, &edit).unwrap();
+    let moved = cardsmith_core::render::render(&doc, &cardsmith_core::serialize::AssetBytes::new());
+    assert_eq!(px(&moved, 150, 5), middle);
+}
