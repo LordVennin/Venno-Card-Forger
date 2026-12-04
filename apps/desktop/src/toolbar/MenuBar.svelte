@@ -85,6 +85,7 @@
     {:else if open.name === "Templates"}
       <MenuItem onclick={act(() => importTemplates())} disabled={ed.busy || !!card.importing} title="Convert Proxyshop template PSDs into templates this app can use. Several can be chosen at once.">Import PSDs…</MenuItem>
       <MenuItem onclick={act(() => (card.showDownloads = true))} disabled={ed.busy || !!card.importing} title="Download templates from Proxyshop's list and import them, as many as you like at once">Download templates…</MenuItem>
+      <MenuItem onclick={act(() => (card.showSymbols = true))} title="Browse every set's symbol, and download them for use offline">Set symbols…</MenuItem>
       <MenuItem onclick={act(() => native.showTemplates().catch(fail("The folder could not be opened")))}>Show the library folder</MenuItem>
       <MenuSeparator />
       <MenuItem onclick={act(() => (card.showSettings = true))} title="Where templates are kept, and where fonts are read from">Settings…</MenuItem>

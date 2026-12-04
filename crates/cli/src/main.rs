@@ -30,21 +30,28 @@ const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out
 fn is_7z(file: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 6];
-    std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == *b"7z\xBC\xAF\x27\x1C"
+    std::fs::File::open(file)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && head == *b"7z\xBC\xAF\x27\x1C"
 }
 
 /// Whether a file is a Photoshop document.
 fn is_psd(file: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 4];
-    std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == *b"8BPS"
+    std::fs::File::open(file)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && head == *b"8BPS"
 }
 
 fn load(file: &Path) -> Result<(Doc, AssetBytes), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
     if is_zip(&bytes) {
         // A card saved from the app holds only the images it shows; a layer whose image is absent draws nothing and says so.
-        return cardsmith_core::serialize::load_cardsmith_available(&bytes).map_err(|e| e.to_string());
+        return cardsmith_core::serialize::load_cardsmith_available(&bytes)
+            .map_err(|e| e.to_string());
     }
     let doc = parse_doc(&String::from_utf8_lossy(&bytes)).map_err(|e| e.to_string())?;
     let dir = file.parent().unwrap_or(Path::new("."));
@@ -64,7 +71,10 @@ fn load_fonts(renderer: &mut cardsmith_core::render::Renderer, dir: &str) -> Res
     let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
     paths.sort();
     for path in paths {
-        let is_font = path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc"));
+        let is_font = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc"));
         if is_font {
             if let Ok(bytes) = std::fs::read(&path) {
                 // A file that will not parse is reported by the renderer as a missing font, by name.
@@ -88,9 +98,21 @@ fn run(args: &[String]) -> Result<(), String> {
             let dir = PathBuf::from(args.get(1).ok_or(USAGE)?);
             for sample in samples() {
                 let r = render(&sample.doc, &sample.assets);
-                write(&dir.join(format!("{}.cardsmith", sample.name)), &save_cardsmith(&sample.doc, &sample.assets).map_err(|e| e.to_string())?)?;
-                write(&dir.join(format!("{}.png", sample.name)), &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?)?;
-                eprintln!("{}: {}×{} -> {}", sample.name, r.width, r.height, dir.join(sample.name).display());
+                write(
+                    &dir.join(format!("{}.cardsmith", sample.name)),
+                    &save_cardsmith(&sample.doc, &sample.assets).map_err(|e| e.to_string())?,
+                )?;
+                write(
+                    &dir.join(format!("{}.png", sample.name)),
+                    &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?,
+                )?;
+                eprintln!(
+                    "{}: {}×{} -> {}",
+                    sample.name,
+                    r.width,
+                    r.height,
+                    dir.join(sample.name).display()
+                );
             }
             Ok(())
         }
@@ -98,9 +120,18 @@ fn run(args: &[String]) -> Result<(), String> {
             // One line per sample: "<name> <width>x<height> <hash>". Used to check that
             // the WebAssembly build renders the same bytes as this native one.
             // The card-sized sample is included: it is the one that matters in practice.
-            for sample in samples().into_iter().chain([cardsmith_core::samples::card()]) {
+            for sample in samples()
+                .into_iter()
+                .chain([cardsmith_core::samples::card()])
+            {
                 let r = render(&sample.doc, &sample.assets);
-                println!("{} {}x{} {:016x}", sample.name, r.width, r.height, cardsmith_core::render::hash(&r.pixels));
+                println!(
+                    "{} {}x{} {:016x}",
+                    sample.name,
+                    r.width,
+                    r.height,
+                    cardsmith_core::render::hash(&r.pixels)
+                );
             }
             Ok(())
         }
@@ -118,26 +149,40 @@ fn run(args: &[String]) -> Result<(), String> {
                 match arg.as_str() {
                     "--ignore" => {
                         let value = rest.next().ok_or(USAGE)?;
-                        let n: Vec<i32> = value.split(',').filter_map(|v| v.trim().parse().ok()).collect();
-                        let [x, y, w, h] = n[..] else { return Err(format!("--ignore takes x,y,w,h, not \"{value}\"")) };
+                        let n: Vec<i32> = value
+                            .split(',')
+                            .filter_map(|v| v.trim().parse().ok())
+                            .collect();
+                        let [x, y, w, h] = n[..] else {
+                            return Err(format!("--ignore takes x,y,w,h, not \"{value}\""));
+                        };
                         ignore.push(Region::new(x, y, w, h));
                     }
                     "--heatmap" => heatmap = rest.next(),
                     _ => files.push(arg),
                 }
             }
-            let [actual, reference] = files[..] else { return Err(USAGE.into()) };
+            let [actual, reference] = files[..] else {
+                return Err(USAGE.into());
+            };
             let load = |file: &String| -> Result<_, String> {
                 let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
                 decode_image(&bytes).ok_or_else(|| format!("{file}: not a readable image"))
             };
             let (a, r) = (load(actual)?, load(reference)?);
             if (a.w, a.h) != (r.w, r.h) {
-                return Err(format!("the images differ in size: {}×{} and {}×{}", a.w, a.h, r.w, r.h));
+                return Err(format!(
+                    "the images differ in size: {}×{} and {}×{}",
+                    a.w, a.h, r.w, r.h
+                ));
             }
-            let (c, heat) = cardsmith_core::compare::compare(a.w as u32, a.h as u32, &a.data, &r.data, &ignore);
+            let (c, heat) =
+                cardsmith_core::compare::compare(a.w as u32, a.h as u32, &a.data, &r.data, &ignore);
             if let Some(out) = heatmap {
-                write(Path::new(out), &encode_png(a.w as u32, a.h as u32, &heat).map_err(|e| e.to_string())?)?;
+                write(
+                    Path::new(out),
+                    &encode_png(a.w as u32, a.h as u32, &heat).map_err(|e| e.to_string())?,
+                )?;
             }
             println!(
                 "{}",
@@ -174,7 +219,9 @@ fn run(args: &[String]) -> Result<(), String> {
                     _ => input = Some(arg),
                 }
             }
-            let (Some(input), Some(out)) = (input, out) else { return Err(USAGE.into()) };
+            let (Some(input), Some(out)) = (input, out) else {
+                return Err(USAGE.into());
+            };
             let (doc, assets) = load(Path::new(input))?;
             let mut renderer = cardsmith_core::render::Renderer::new();
             if let Some(dir) = fonts {
@@ -182,17 +229,40 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             let started = Instant::now();
             if let Some(level) = preview {
-                let (width, height, pixels) = cardsmith_core::proxy::render_small(&doc, &assets, renderer.fonts(), level.min(3));
-                eprintln!("{input} -> {out} ({width}x{height} preview, {} ms)", started.elapsed().as_millis());
-                return write(Path::new(out), &encode_png(width, height, &pixels).map_err(|e| e.to_string())?);
+                let (width, height, pixels) = cardsmith_core::proxy::render_small(
+                    &doc,
+                    &assets,
+                    renderer.fonts(),
+                    level.min(3),
+                );
+                eprintln!(
+                    "{input} -> {out} ({width}x{height} preview, {} ms)",
+                    started.elapsed().as_millis()
+                );
+                return write(
+                    Path::new(out),
+                    &encode_png(width, height, &pixels).map_err(|e| e.to_string())?,
+                );
             }
             let r = renderer.render(&doc, &assets);
             let elapsed = started.elapsed().as_millis();
             if let Some(file) = text_bounds {
-                let bounds: serde_json::Map<String, serde_json::Value> = renderer.text_ink_bounds(&doc).into_iter().map(|(id, ink)| (id, serde_json::json!(ink))).collect();
-                write(Path::new(file), serde_json::to_string(&bounds).unwrap_or_default().as_bytes())?;
+                let bounds: serde_json::Map<String, serde_json::Value> = renderer
+                    .text_ink_bounds(&doc)
+                    .into_iter()
+                    .map(|(id, ink)| (id, serde_json::json!(ink)))
+                    .collect();
+                write(
+                    Path::new(file),
+                    serde_json::to_string(&bounds)
+                        .unwrap_or_default()
+                        .as_bytes(),
+                )?;
             }
-            write(Path::new(out), &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?)?;
+            write(
+                Path::new(out),
+                &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?,
+            )?;
             if let Some(raw) = raw {
                 write(Path::new(raw), &r.pixels)?;
             }
@@ -223,26 +293,44 @@ fn run(args: &[String]) -> Result<(), String> {
                 use cardsmith_fill::upscale::{model, model_folder};
                 let m = model(id).ok_or(USAGE)?;
                 eprintln!("{} is {} MB and ONNX Runtime about 30 MB. Downloading what is missing into {} ...", m.name, m.zip_bytes / 1_000_000, cache.display());
-                let folder = client.zipped_model(m.url, m.zip_bytes, &model_folder(m), &[m.onnx, m.data]).map_err(|e| e.to_string())?;
+                let folder = client
+                    .zipped_model(m.url, m.zip_bytes, &model_folder(m), &[m.onnx, m.data])
+                    .map_err(|e| e.to_string())?;
                 let (platform, machine) = cardsmith_fill::tiers::runtime_build();
-                let runtime = client.onnx_runtime(RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
-                eprintln!("model:   {}\nruntime: {}", folder.display(), runtime.display());
+                let runtime = client
+                    .onnx_runtime(RUNTIME_FILE, platform, machine)
+                    .map_err(|e| e.to_string())?;
+                eprintln!(
+                    "model:   {}\nruntime: {}",
+                    folder.display(),
+                    runtime.display()
+                );
                 return Ok(());
             }
             if sd {
                 use cardsmith_fill::sdcpp::{MODEL_BYTES, MODEL_FILE, MODEL_URL};
                 eprintln!("The Stable Diffusion 1.5 inpainting model is {:.1} GB. Downloading it into {} unless it is there ...", MODEL_BYTES as f64 / 1e9, cache.display());
-                let model = client.fetch_file(MODEL_URL, "models", MODEL_FILE, Some(MODEL_BYTES)).map_err(|e| e.to_string())?;
+                let model = client
+                    .fetch_file(MODEL_URL, "models", MODEL_FILE, Some(MODEL_BYTES))
+                    .map_err(|e| e.to_string())?;
                 eprintln!("model: {}", model.display());
                 eprintln!("The sd-cli program of stable-diffusion.cpp is not downloaded: get or build one for your graphics card and give its path with --sd-cli, or put it at {}.", cache.join("sdcpp").join(SD_CLI_FILE).display());
                 return Ok(());
             }
             use cardsmith_fill::lama::{MODEL_BYTES, MODEL_FILE, MODEL_URL};
             eprintln!("The LaMa fill model is {} MB and ONNX Runtime about 30 MB. Downloading what is missing into {} ...", MODEL_BYTES / 1_000_000, cache.display());
-            let model = client.fetch_file(MODEL_URL, "models", MODEL_FILE, Some(MODEL_BYTES)).map_err(|e| e.to_string())?;
+            let model = client
+                .fetch_file(MODEL_URL, "models", MODEL_FILE, Some(MODEL_BYTES))
+                .map_err(|e| e.to_string())?;
             let (platform, machine) = cardsmith_fill::tiers::runtime_build();
-            let runtime = client.onnx_runtime(RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
-            eprintln!("model:   {}\nruntime: {}", model.display(), runtime.display());
+            let runtime = client
+                .onnx_runtime(RUNTIME_FILE, platform, machine)
+                .map_err(|e| e.to_string())?;
+            eprintln!(
+                "model:   {}\nruntime: {}",
+                model.display(),
+                runtime.display()
+            );
             Ok(())
         }
         Some("templates") => {
@@ -254,7 +342,11 @@ fn run(args: &[String]) -> Result<(), String> {
             match args.get(1).map(String::as_str) {
                 Some("list") => {
                     for t in CATALOG {
-                        let size = if t.bytes > 0 { format!("{:>6.1} MB", t.bytes as f64 / 1e6) } else { "     ? MB".into() };
+                        let size = if t.bytes > 0 {
+                            format!("{:>6.1} MB", t.bytes as f64 / 1e6)
+                        } else {
+                            "     ? MB".into()
+                        };
                         println!("{:<34} {size}  {}  {}", t.file, t.drive, t.about);
                     }
                     Ok(())
@@ -273,7 +365,14 @@ fn run(args: &[String]) -> Result<(), String> {
                     let chosen: Vec<_> = if names.iter().any(|n| n == "all") {
                         CATALOG.iter().collect()
                     } else {
-                        names.iter().map(|n| entry(n).ok_or(format!("{n} is not in the list; see `cardsmith templates list`"))).collect::<Result<_, _>>()?
+                        names
+                            .iter()
+                            .map(|n| {
+                                entry(n).ok_or(format!(
+                                    "{n} is not in the list; see `cardsmith templates list`"
+                                ))
+                            })
+                            .collect::<Result<_, _>>()?
                     };
                     if chosen.is_empty() {
                         return Err(USAGE.into());
@@ -283,7 +382,9 @@ fn run(args: &[String]) -> Result<(), String> {
                     for (n, t) in chosen.iter().enumerate() {
                         let archive = out.join("templates").join(format!("{}.7z", t.file));
                         let head = format!("[{}/{}] {}", n + 1, chosen.len(), t.file);
-                        if is_7z(&archive) || is_psd(&out.join("psd").join(format!("{}.psd", t.file))) {
+                        if is_7z(&archive)
+                            || is_psd(&out.join("psd").join(format!("{}.psd", t.file)))
+                        {
                             eprintln!("{head}: already there");
                         } else {
                             let mut shown = 0u64;
@@ -292,7 +393,11 @@ fn run(args: &[String]) -> Result<(), String> {
                                 if done >= shown + 20_000_000 {
                                     shown = done;
                                     match total {
-                                        Some(total) => eprint!("\r{head}: {} of {} MB   ", done / 1_000_000, total / 1_000_000),
+                                        Some(total) => eprint!(
+                                            "\r{head}: {} of {} MB   ",
+                                            done / 1_000_000,
+                                            total / 1_000_000
+                                        ),
                                         None => eprint!("\r{head}: {} MB   ", done / 1_000_000),
                                     }
                                 }
@@ -305,7 +410,8 @@ fn run(args: &[String]) -> Result<(), String> {
                                     // A few are a PSD as it is, not packed.
                                     let dir = out.join("psd");
                                     let target = dir.join(format!("{}.psd", t.file));
-                                    let moved = std::fs::create_dir_all(&dir).and_then(|_| std::fs::rename(&archive, &target));
+                                    let moved = std::fs::create_dir_all(&dir)
+                                        .and_then(|_| std::fs::rename(&archive, &target));
                                     match moved {
                                         Ok(()) => eprintln!("{head}: {}", target.display()),
                                         Err(e) => {
@@ -321,7 +427,12 @@ fn run(args: &[String]) -> Result<(), String> {
                                     failed.push(t.file);
                                     continue;
                                 }
-                                Ok(_) => eprintln!("{head}: {:.1} MB", std::fs::metadata(&archive).map(|m| m.len()).unwrap_or(0) as f64 / 1e6),
+                                Ok(_) => eprintln!(
+                                    "{head}: {:.1} MB",
+                                    std::fs::metadata(&archive).map(|m| m.len()).unwrap_or(0)
+                                        as f64
+                                        / 1e6
+                                ),
                                 Err(e) => {
                                     eprintln!("{head}: {e}");
                                     failed.push(t.file);
@@ -331,7 +442,16 @@ fn run(args: &[String]) -> Result<(), String> {
                         }
                         if psd && is_7z(&archive) {
                             let dir = out.join("psd");
-                            let done = std::fs::read_dir(&dir).ok().is_some_and(|mut d| d.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().to_ascii_lowercase().starts_with(&t.file.to_ascii_lowercase()))));
+                            let done = std::fs::read_dir(&dir).ok().is_some_and(|mut d| {
+                                d.any(|e| {
+                                    e.is_ok_and(|e| {
+                                        e.file_name()
+                                            .to_string_lossy()
+                                            .to_ascii_lowercase()
+                                            .starts_with(&t.file.to_ascii_lowercase())
+                                    })
+                                })
+                            });
                             if !done {
                                 match extract_psd(&archive, &dir, &mut |_, _| true) {
                                     Ok(file) => eprintln!("{head}: unpacked {}", file.display()),
@@ -347,7 +467,12 @@ fn run(args: &[String]) -> Result<(), String> {
                         eprintln!("All {} in {}.", chosen.len(), out.display());
                         Ok(())
                     } else {
-                        Err(format!("{} of {} did not download: {}", failed.len(), chosen.len(), failed.join(", ")))
+                        Err(format!(
+                            "{} of {} did not download: {}",
+                            failed.len(),
+                            chosen.len(),
+                            failed.join(", ")
+                        ))
                     }
                 }
                 _ => Err(USAGE.into()),
@@ -362,16 +487,30 @@ fn run(args: &[String]) -> Result<(), String> {
             };
             let mut client = cardsmith_scryfall::Client::new(&cache);
             let dir = client.symbols().map_err(|e| e.to_string())?;
-            let sets = std::fs::read_dir(dir.join("set")).map(|d| d.count()).unwrap_or(0);
+            let sets = std::fs::read_dir(dir.join("set"))
+                .map(|d| d.count())
+                .unwrap_or(0);
             let known = client.set_info("lea").size.is_some();
-            eprintln!("Symbols for {sets} sets in {}; set data {}.", dir.display(), if known { "downloaded" } else { "could not be downloaded" });
+            eprintln!(
+                "Symbols for {sets} sets in {}; set data {}.",
+                dir.display(),
+                if known {
+                    "downloaded"
+                } else {
+                    "could not be downloaded"
+                }
+            );
             Ok(())
         }
         Some("card") | Some("bulk") => {
             let mut what = None;
             let (mut set, mut number, mut raw) = (None, None, false);
             // Like other apps' caches, under the user's cache folder unless told otherwise.
-            let mut cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))).unwrap_or_else(|| PathBuf::from(".cache")).join("cardsmith/scryfall");
+            let mut cache = std::env::var_os("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+                .unwrap_or_else(|| PathBuf::from(".cache"))
+                .join("cardsmith/scryfall");
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
                 match arg.as_str() {
@@ -404,16 +543,20 @@ fn run(args: &[String]) -> Result<(), String> {
                 info.number = number.clone();
             }
             let out = if raw {
-                client.card(&info.name, Some(&info.set), Some(&info.number)).map_err(|e| e.to_string())?
+                client
+                    .card(&info.name, Some(&info.set), Some(&info.number))
+                    .map_err(|e| e.to_string())?
             } else {
-                serde_json::to_value(client.card_data(&info).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?
+                serde_json::to_value(client.card_data(&info).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())?
             };
             println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
             Ok(())
         }
         Some("upscale") => {
             // cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]
-            let (mut input, mut out, mut id, mut cache) = (None, None, "fast".to_string(), scryfall_cache());
+            let (mut input, mut out, mut id, mut cache) =
+                (None, None, "fast".to_string(), scryfall_cache());
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
                 match arg.as_str() {
@@ -425,19 +568,40 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             let (input, out) = (input.ok_or(USAGE)?, out.ok_or(USAGE)?);
             let m = cardsmith_fill::upscale::model(&id).ok_or(USAGE)?;
-            let image = cardsmith_core::render::decode_image(&std::fs::read(input).map_err(|e| format!("{input}: {e}"))?).ok_or(format!("{input} is not a picture this can read"))?;
+            let image = cardsmith_core::render::decode_image(
+                &std::fs::read(input).map_err(|e| format!("{input}: {e}"))?,
+            )
+            .ok_or(format!("{input} is not a picture this can read"))?;
             let mut upscaler = cardsmith_fill::upscale::upscaler(&cache, m);
             if let Some(why) = upscaler.unavailable() {
-                return Err(format!("{} cannot run: {why}. Run `cardsmith models upscale {id}` first.", m.name));
+                return Err(format!(
+                    "{} cannot run: {why}. Run `cardsmith models upscale {id}` first.",
+                    m.name
+                ));
             }
             let started = std::time::Instant::now();
-            let (w, h, rgba) = upscaler.upscale(image.w as u32, image.h as u32, &image.data, &mut |done, all| {
-                eprint!("\r{done}/{all} tiles");
-                true
-            })?;
+            let (w, h, rgba) = upscaler.upscale(
+                image.w as u32,
+                image.h as u32,
+                &image.data,
+                &mut |done, all| {
+                    eprint!("\r{done}/{all} tiles");
+                    true
+                },
+            )?;
             eprintln!();
-            std::fs::write(out, cardsmith_core::render::encode_png(w, h, &rgba).map_err(|e| e.to_string())?).map_err(|e| format!("{out}: {e}"))?;
-            eprintln!("{input} ({}x{}) -> {out} ({w}x{h}) with {} in {:.1} s", image.w, image.h, m.name, started.elapsed().as_secs_f64());
+            std::fs::write(
+                out,
+                cardsmith_core::render::encode_png(w, h, &rgba).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("{out}: {e}"))?;
+            eprintln!(
+                "{input} ({}x{}) -> {out} ({w}x{h}) with {} in {:.1} s",
+                image.w,
+                image.h,
+                m.name,
+                started.elapsed().as_secs_f64()
+            );
             Ok(())
         }
         Some("sheet") => {
@@ -448,8 +612,20 @@ fn run(args: &[String]) -> Result<(), String> {
             while let Some(arg) = rest.next() {
                 match arg.as_str() {
                     "-o" | "--out" => out = rest.next(),
-                    "--across" => across = rest.next().and_then(|n| n.parse().ok()).filter(|n| *n > 0).ok_or(USAGE)?,
-                    "--shrink" => shrink = rest.next().and_then(|n| n.parse().ok()).filter(|n| *n > 0).ok_or(USAGE)?,
+                    "--across" => {
+                        across = rest
+                            .next()
+                            .and_then(|n| n.parse().ok())
+                            .filter(|n| *n > 0)
+                            .ok_or(USAGE)?
+                    }
+                    "--shrink" => {
+                        shrink = rest
+                            .next()
+                            .and_then(|n| n.parse().ok())
+                            .filter(|n| *n > 0)
+                            .ok_or(USAGE)?
+                    }
                     _ => files.push(arg),
                 }
             }
@@ -457,8 +633,14 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut images = Vec::new();
             for file in files {
                 let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-                let image = cardsmith_core::render::decode_image(&bytes).ok_or(format!("{file}: not a readable image"))?;
-                images.push(cardsmith_core::render::RenderResult { width: image.w as u32, height: image.h as u32, pixels: image.data, warnings: Vec::new() });
+                let image = cardsmith_core::render::decode_image(&bytes)
+                    .ok_or(format!("{file}: not a readable image"))?;
+                images.push(cardsmith_core::render::RenderResult {
+                    width: image.w as u32,
+                    height: image.h as u32,
+                    pixels: image.data,
+                    warnings: Vec::new(),
+                });
             }
             write(Path::new(out), &contact_sheet(&images, across, shrink)?)
         }
@@ -478,25 +660,43 @@ fn run(args: &[String]) -> Result<(), String> {
                     // Leave the set symbol off, and make no request for it.
                     "--no-symbol" => symbol = false,
                     // How the space around the art is filled: "patchmatch" (the default) or "none".
-                    "--fill" => fill = match rest.next().map(String::as_str) {
-                        Some("none") => None,
-                        Some(tier @ ("auto" | "sd" | "lama" | "patchmatch")) => Some(tier.to_string()),
-                        _ => return Err(USAGE.into()),
-                    },
+                    "--fill" => {
+                        fill = match rest.next().map(String::as_str) {
+                            Some("none") => None,
+                            Some(tier @ ("auto" | "sd" | "lama" | "patchmatch")) => {
+                                Some(tier.to_string())
+                            }
+                            _ => return Err(USAGE.into()),
+                        }
+                    }
                     // A different seed gives a different fill.
                     "--seed" => seed = rest.next().and_then(|n| n.parse().ok()).ok_or(USAGE)?,
                     // For --fill sd: where the sd-cli program and its model are, what to paint, and extra arguments for sd-cli.
                     "--sd-cli" => sd.program = Some(PathBuf::from(rest.next().ok_or(USAGE)?)),
                     "--sd-model" => sd.model = Some(PathBuf::from(rest.next().ok_or(USAGE)?)),
                     "--prompt" => sd.prompt = Some(rest.next().ok_or(USAGE)?.clone()),
-                    "--text-shadows" => sd.text_shadows = Some(rest.next().is_some_and(|v| v != "off")),
+                    "--text-shadows" => {
+                        sd.text_shadows = Some(rest.next().is_some_and(|v| v != "off"))
+                    }
                     "--style" => sd.style = Some(rest.next().ok_or(USAGE)?.clone()),
                     "--sd-arg" => sd.extra.push(rest.next().ok_or(USAGE)?.clone()),
                     _ => plain.push(arg),
                 }
             }
-            let (Some(dir), Some(what), Some(out)) = (plain.first(), plain.get(1), out) else { return Err(USAGE.into()) };
-            build_card(Path::new(dir), what, Path::new(out), fonts.map(String::as_str), art.map(String::as_str), cache.map(PathBuf::from), symbol, fill.map(|tier| (tier, seed)), sd)
+            let (Some(dir), Some(what), Some(out)) = (plain.first(), plain.get(1), out) else {
+                return Err(USAGE.into());
+            };
+            build_card(
+                Path::new(dir),
+                what,
+                Path::new(out),
+                fonts.map(String::as_str),
+                art.map(String::as_str),
+                cache.map(PathBuf::from),
+                symbol,
+                fill.map(|tier| (tier, seed)),
+                sd,
+            )
         }
         Some("text") => {
             let mut input = None;
@@ -510,7 +710,9 @@ fn run(args: &[String]) -> Result<(), String> {
                     _ => input = Some(arg),
                 }
             }
-            let (Some(input), Some(out), Some(fonts)) = (input, out, fonts) else { return Err(USAGE.into()) };
+            let (Some(input), Some(out), Some(fonts)) = (input, out, fonts) else {
+                return Err(USAGE.into());
+            };
             text_suite(Path::new(input), Path::new(out), fonts)
         }
         _ => Err(USAGE.into()),
@@ -518,8 +720,15 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// Many renders on one image, `across` to a row, each shrunk by a whole factor, over grey so transparent corners show.
-fn contact_sheet(images: &[cardsmith_core::render::RenderResult], across: u32, shrink: u32) -> Result<Vec<u8>, String> {
-    let (width, height) = (images.iter().map(|i| i.width).max().unwrap_or(1), images.iter().map(|i| i.height).max().unwrap_or(1));
+fn contact_sheet(
+    images: &[cardsmith_core::render::RenderResult],
+    across: u32,
+    shrink: u32,
+) -> Result<Vec<u8>, String> {
+    let (width, height) = (
+        images.iter().map(|i| i.width).max().unwrap_or(1),
+        images.iter().map(|i| i.height).max().unwrap_or(1),
+    );
     let (cw, ch) = (width / shrink, height / shrink);
     let rows = (images.len() as u32).div_ceil(across);
     let (sw, sh) = (cw * across + (across + 1) * 8, ch * rows + (rows + 1) * 8);
@@ -527,7 +736,10 @@ fn contact_sheet(images: &[cardsmith_core::render::RenderResult], across: u32, s
     let mut sheet = vec![GREY as u8; (sw * sh * 4) as usize];
     sheet.chunks_exact_mut(4).for_each(|p| p[3] = 255);
     for (n, image) in images.iter().enumerate() {
-        let (ox, oy) = (8 + (n as u32 % across) * (cw + 8), 8 + (n as u32 / across) * (ch + 8));
+        let (ox, oy) = (
+            8 + (n as u32 % across) * (cw + 8),
+            8 + (n as u32 / across) * (ch + 8),
+        );
         for y in 0..image.height / shrink {
             for x in 0..image.width / shrink {
                 // Average the block, over the grey.
@@ -571,7 +783,11 @@ struct SdOptions {
 
 fn scryfall_cache() -> PathBuf {
     // Like other apps' caches, under the user's cache folder.
-    std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))).unwrap_or_else(|| PathBuf::from(".cache")).join("cardsmith/scryfall")
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(|| PathBuf::from(".cache"))
+        .join("cardsmith/scryfall")
 }
 
 /// Build a card from a template package and write it as an image or a document.
@@ -579,17 +795,33 @@ fn scryfall_cache() -> PathBuf {
 /// `what` is a card name (with Proxyshop's art file tags if wanted), looked up
 /// on Scryfall through the cache, or a JSON file holding card data as
 /// `cardsmith card` prints it, for custom cards and for tests.
-fn build_card(dir: &Path, what: &str, out: &Path, fonts: Option<&str>, art: Option<&str>, cache: Option<PathBuf>, symbol: bool, fill: Option<(String, u64)>, sd: SdOptions) -> Result<(), String> {
+fn build_card(
+    dir: &Path,
+    what: &str,
+    out: &Path,
+    fonts: Option<&str>,
+    art: Option<&str>,
+    cache: Option<PathBuf>,
+    symbol: bool,
+    fill: Option<(String, u64)>,
+    sd: SdOptions,
+) -> Result<(), String> {
     use cardsmith_engine::{Art, Options, Template};
-    let read = |name: &str| std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{}: {e}", dir.join(name).display()));
+    let read = |name: &str| {
+        std::fs::read_to_string(dir.join(name))
+            .map_err(|e| format!("{}: {e}", dir.join(name).display()))
+    };
     let template = Template::from_json(&read("doc.json")?, &read("manifest.json")?)?;
     let (_, mut assets) = load(&dir.join("doc.json"))?;
 
     let card: cardsmith_cards::layout::CardData = if what.ends_with(".json") {
-        serde_json::from_str(&std::fs::read_to_string(what).map_err(|e| format!("{what}: {e}"))?).map_err(|e| format!("{what}: {e}"))?
+        serde_json::from_str(&std::fs::read_to_string(what).map_err(|e| format!("{what}: {e}"))?)
+            .map_err(|e| format!("{what}: {e}"))?
     } else {
         let info = cardsmith_cards::file_name::parse_card_info(what);
-        cardsmith_scryfall::Client::new(cache.clone().unwrap_or_else(scryfall_cache)).card_data(&info).map_err(|e| e.to_string())?
+        cardsmith_scryfall::Client::new(cache.clone().unwrap_or_else(scryfall_cache))
+            .card_data(&info)
+            .map_err(|e| e.to_string())?
     };
 
     let mut options = Options::default();
@@ -598,12 +830,22 @@ fn build_card(dir: &Path, what: &str, out: &Path, fonts: Option<&str>, art: Opti
     let mut art_pixels = None;
     if symbol {
         // The set's symbol in this card's rarity, and the set's size for the collector line, from hexproof.io through the cache.
-        let mut client = cardsmith_scryfall::Client::new(cache.clone().unwrap_or_else(scryfall_cache));
+        let mut client =
+            cardsmith_scryfall::Client::new(cache.clone().unwrap_or_else(scryfall_cache));
         options.set_size = client.set_info(&card.set).size;
-        match client.symbol_svg(&card.set, &card.rarity_letter()).map(|svg| cardsmith_engine::svg::parse_svg(&svg)) {
+        match client
+            .symbol_svg(&card.set, &card.rarity_letter())
+            .map(|svg| cardsmith_engine::svg::parse_svg(&svg))
+        {
             Some(Ok(art)) => options.symbol = Some(art),
-            Some(Err(e)) => eprintln!("warning: The set symbol for {} could not be read: {e}", card.set),
-            None => eprintln!("warning: No set symbol for {} could be found; the card is built without one.", card.set),
+            Some(Err(e)) => eprintln!(
+                "warning: The set symbol for {} could not be read: {e}",
+                card.set
+            ),
+            None => eprintln!(
+                "warning: No set symbol for {} could be found; the card is built without one.",
+                card.set
+            ),
         }
         // A basic land's textbox shows its land type's symbol.
         if card.is_basic_land {
@@ -615,13 +857,21 @@ fn build_card(dir: &Path, what: &str, out: &Path, fonts: Option<&str>, art: Opti
                 "G" => "forest",
                 _ => "wastes",
             };
-            options.basic_watermark = client.watermark_svg(name).and_then(|svg| cardsmith_engine::svg::parse_svg(&svg).ok());
+            options.basic_watermark = client
+                .watermark_svg(name)
+                .and_then(|svg| cardsmith_engine::svg::parse_svg(&svg).ok());
         }
     }
     if let Some(file) = art {
         let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-        let image = cardsmith_core::render::decode_image(&bytes).ok_or(format!("{file}: not a readable image"))?;
-        options.art = Some(Art { asset: "card-art".into(), path: "assets/card-art.png".into(), width: image.w as u32, height: image.h as u32 });
+        let image = cardsmith_core::render::decode_image(&bytes)
+            .ok_or(format!("{file}: not a readable image"))?;
+        options.art = Some(Art {
+            asset: "card-art".into(),
+            path: "assets/card-art.png".into(),
+            width: image.w as u32,
+            height: image.h as u32,
+        });
         assets.insert("card-art".into(), bytes);
         art_pixels = Some(image);
     }
@@ -640,13 +890,27 @@ fn build_card(dir: &Path, what: &str, out: &Path, fonts: Option<&str>, art: Opti
     // Fill the space the art leaves, on a layer of its own beneath it.
     if let (Some(plan), Some((tier, seed)), Some(image)) = (&built.fill, fill, &art_pixels) {
         let started = Instant::now();
-        let placed = cardsmith_fill::Placed { width: image.w as u32, height: image.h as u32, rgba: &image.data, x: plan.art_position.0, y: plan.art_position.1, scale: plan.art_scale };
+        let placed = cardsmith_fill::Placed {
+            width: image.w as u32,
+            height: image.h as u32,
+            rgba: &image.data,
+            x: plan.art_position.0,
+            y: plan.art_position.1,
+            scale: plan.art_scale,
+        };
         // A quarter of the card's size is plenty for made-up background, and quick.
         let work_width = plan.canvas.0 / 4;
-        let request = cardsmith_fill::FillRequest { art: placed, canvas: plan.canvas, keep: plan.keep, seed, prompt: sd.prompt.as_deref() };
+        let request = cardsmith_fill::FillRequest {
+            art: placed,
+            canvas: plan.canvas,
+            keep: plan.keep,
+            seed,
+            prompt: sd.prompt.as_deref(),
+        };
         // Best first: the tier asked for, then each simpler one; PatchMatch always can.
         let mut tiers = cardsmith_fill::tiers::Tiers::new(cache.unwrap_or_else(scryfall_cache));
-        (tiers.sd_program, tiers.sd_model, tiers.sd_args) = (sd.program.clone(), sd.model.clone(), sd.extra.clone());
+        (tiers.sd_program, tiers.sd_model, tiers.sd_args) =
+            (sd.program.clone(), sd.model.clone(), sd.extra.clone());
         let outcome = tiers.fill(&tier, &request, work_width)?;
         // Falling back is only worth a word when a better tier was asked for by name.
         if tier == "lama" || tier == "sd" {
@@ -655,22 +919,43 @@ fn build_card(dir: &Path, what: &str, out: &Path, fonts: Option<&str>, art: Opti
             }
         }
         if let Some(filled) = outcome.filled {
-            let png = encode_png(filled.width, filled.height, &filled.rgba).map_err(|e| e.to_string())?;
-            let edit = plan.edit("card-fill", "assets/card-fill.png", filled.width, filled.height, filled.scale, outcome.provider, serde_json::json!({ "seed": seed, "workWidth": work_width }))?;
+            let png =
+                encode_png(filled.width, filled.height, &filled.rgba).map_err(|e| e.to_string())?;
+            let edit = plan.edit(
+                "card-fill",
+                "assets/card-fill.png",
+                filled.width,
+                filled.height,
+                filled.scale,
+                outcome.provider,
+                serde_json::json!({ "seed": seed, "workWidth": work_width }),
+            )?;
             assets.insert("card-fill".into(), png);
             cardsmith_core::commands::apply(&mut doc, &edit).map_err(|e| e.to_string())?;
-            eprintln!("filled around the art with {} in {} ms ({}×{})", outcome.provider, started.elapsed().as_millis(), filled.width, filled.height);
+            eprintln!(
+                "filled around the art with {} in {} ms ({}×{})",
+                outcome.provider,
+                started.elapsed().as_millis(),
+                filled.width,
+                filled.height
+            );
         }
     }
 
     if out.extension().is_some_and(|e| e == "cardsmith") {
-        write(out, &save_cardsmith(&doc, &assets).map_err(|e| e.to_string())?)?;
+        write(
+            out,
+            &save_cardsmith(&doc, &assets).map_err(|e| e.to_string())?,
+        )?;
     } else {
         let r = renderer.render(&doc, &assets);
         for warning in &r.warnings {
             eprintln!("warning: {warning}");
         }
-        write(out, &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?)?;
+        write(
+            out,
+            &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?,
+        )?;
     }
     eprintln!("{} ({}) -> {}", card.name, template.id, out.display());
     Ok(())
@@ -690,9 +975,18 @@ fn text_suite(input: &Path, out: &Path, fonts: &str) -> Result<(), String> {
     use cardsmith_core::text::layout_text;
     use serde_json::{json, Value};
 
-    let suite: Value = serde_json::from_str(&std::fs::read_to_string(input).map_err(|e| format!("{}: {e}", input.display()))?).map_err(|e| format!("{}: {e}", input.display()))?;
-    let number = |v: &Value, what: &str| v.as_f64().ok_or(format!("{}: {what} must be a number", input.display()));
-    let (w, h) = (number(&suite["box"]["w"], "box.w")?, number(&suite["box"]["h"], "box.h")?);
+    let suite: Value = serde_json::from_str(
+        &std::fs::read_to_string(input).map_err(|e| format!("{}: {e}", input.display()))?,
+    )
+    .map_err(|e| format!("{}: {e}", input.display()))?;
+    let number = |v: &Value, what: &str| {
+        v.as_f64()
+            .ok_or(format!("{}: {what} must be a number", input.display()))
+    };
+    let (w, h) = (
+        number(&suite["box"]["w"], "box.w")?,
+        number(&suite["box"]["h"], "box.h")?,
+    );
     let size = number(&suite["size"], "size")?;
     let dpi = number(&suite["dpi"], "dpi")?;
     let font = suite["font"].as_str().ok_or("font must be a string")?;
@@ -706,9 +1000,23 @@ fn text_suite(input: &Path, out: &Path, fonts: &str) -> Result<(), String> {
     let mut images = Vec::new();
     for card in cards {
         let name = card["name"].as_str().ok_or("every card needs a name")?;
-        let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>().split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
-        let (rules, flavor) = (card["rules"].as_str().unwrap_or(""), card["flavor"].as_str().unwrap_or(""));
-        let format = RulesFormat { divider: !rules.is_empty() && !flavor.is_empty(), ..RulesFormat::for_dpi(dpi) };
+        let slug: String = name
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>()
+            .split('-')
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        let (rules, flavor) = (
+            card["rules"].as_str().unwrap_or(""),
+            card["flavor"].as_str().unwrap_or(""),
+        );
+        let format = RulesFormat {
+            divider: !rules.is_empty() && !flavor.is_empty(),
+            ..RulesFormat::for_dpi(dpi)
+        };
         let formatted = format_rules_text(rules, flavor, &format);
         let layer: Layer = serde_json::from_value(json!({
             "kind": "text", "id": "rules", "name": "Rules Text", "visible": true, "opacity": 1, "blend": "normal", "clip": false,
@@ -718,11 +1026,17 @@ fn text_suite(input: &Path, out: &Path, fonts: &str) -> Result<(), String> {
             "fit": "shrinkHeight", "fitStep": 0.4 * dpi / 72.0, "verticalAlign": "center"
         }))
         .map_err(|e| e.to_string())?;
-        let Layer::Text(text) = &layer else { unreachable!() };
+        let Layer::Text(text) = &layer else {
+            unreachable!()
+        };
         let layout = layout_text(text, renderer.fonts());
 
         let mut doc = Doc::empty(width, height, dpi);
-        doc.root.children.push(shape("paper", &format!("M0 0H{width}V{height}H0Z"), [1.0, 1.0, 1.0, 1.0]));
+        doc.root.children.push(shape(
+            "paper",
+            &format!("M0 0H{width}V{height}H0Z"),
+            [1.0, 1.0, 1.0, 1.0],
+        ));
         // Stands in for the flavor divider: a line midway between the rules and the flavor text.
         let mut divider = None;
         if let Some(at) = formatted.flavor_paragraph {
@@ -730,22 +1044,39 @@ fn text_suite(input: &Path, out: &Path, fonts: &str) -> Result<(), String> {
             let below = layout.paragraph_ink[at..].iter().flatten().next();
             if let (Some(above), Some(below)) = (above, below) {
                 let y = ((above[3] + below[1]) / 2.0).round();
-                doc.root.children.push(shape("divider", &format!("M{PAD} {}H{}V{}H{PAD}Z", y - 2.0, PAD + w, y + 2.0), [0.0, 0.0, 0.0, 0.35]));
+                doc.root.children.push(shape(
+                    "divider",
+                    &format!("M{PAD} {}H{}V{}H{PAD}Z", y - 2.0, PAD + w, y + 2.0),
+                    [0.0, 0.0, 0.0, 0.35],
+                ));
                 divider = Some(y);
             }
         }
         doc.root.children.push(layer.clone());
         let r = renderer.render(&doc, &AssetBytes::new());
-        write(&out.join(format!("{slug}.png")), &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?)?;
+        write(
+            &out.join(format!("{slug}.png")),
+            &encode_png(r.width, r.height, &r.pixels).map_err(|e| e.to_string())?,
+        )?;
 
         // Fits when it is no taller than the box. Sideways, a glyph may overhang a little, as an italic "f" does.
         let overhang = size * 0.2;
-        let fits = layout.ink.is_none_or(|i| i[0] >= PAD - overhang && i[2] <= PAD + w + overhang && i[1] >= PAD - 1.0 && i[3] <= PAD + h + 1.0);
+        let fits = layout.ink.is_none_or(|i| {
+            i[0] >= PAD - overhang
+                && i[2] <= PAD + w + overhang
+                && i[1] >= PAD - 1.0
+                && i[3] <= PAD + h + 1.0
+        });
         results.push(json!({
             "name": name, "file": format!("{slug}.png"), "scale": layout.scale, "size": size * layout.scale, "lines": layout.lines,
             "ink": layout.ink, "fits": fits, "divider": divider, "unknownSymbols": formatted.unknown_symbols, "missingFonts": layout.missing,
         }));
-        eprintln!("{name}: {} lines at {:.1} px{}", layout.lines, size * layout.scale, if fits { "" } else { " — DOES NOT FIT" });
+        eprintln!(
+            "{name}: {} lines at {:.1} px{}",
+            layout.lines,
+            size * layout.scale,
+            if fits { "" } else { " — DOES NOT FIT" }
+        );
         images.push(r);
     }
 
@@ -753,7 +1084,12 @@ fn text_suite(input: &Path, out: &Path, fonts: &str) -> Result<(), String> {
     if !images.is_empty() {
         write(&out.join("sheet.png"), &contact_sheet(&images, 4, 4)?)?;
     }
-    write(&out.join("results.json"), serde_json::to_string_pretty(&results).unwrap_or_default().as_bytes())
+    write(
+        &out.join("results.json"),
+        serde_json::to_string_pretty(&results)
+            .unwrap_or_default()
+            .as_bytes(),
+    )
 }
 
 /// Time the operations that matter for editing, on the card-sized sample.
@@ -763,20 +1099,47 @@ fn bench() -> Result<(), String> {
     let timed = |label: &str, f: &mut dyn FnMut()| {
         let started = Instant::now();
         f();
-        println!("{label:<52} {:>8.1} ms", started.elapsed().as_secs_f64() * 1000.0);
+        println!(
+            "{label:<52} {:>8.1} ms",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
     };
     let sample = cardsmith_core::samples::card();
-    let layers = { let mut n = 0; cardsmith_core::tree::walk(&sample.doc.root, &mut |_| n += 1); n };
-    println!("card sample: {}×{}, {layers} layers", sample.doc.width, sample.doc.height);
+    let layers = {
+        let mut n = 0;
+        cardsmith_core::tree::walk(&sample.doc.root, &mut |_| n += 1);
+        n
+    };
+    println!(
+        "card sample: {}×{}, {layers} layers",
+        sample.doc.width, sample.doc.height
+    );
     let mut session = None;
-    timed("open and render everything", &mut || session = Some(Session::new(sample.doc.clone(), sample.assets.clone())));
+    timed("open and render everything", &mut || {
+        session = Some(Session::new(sample.doc.clone(), sample.assets.clone()))
+    });
     let mut s = session.unwrap();
-    timed("fit-to-window view (980×1333)", &mut || s.set_view(View { scale: 0.3, x: 0.0, y: 0.0, w: 980, h: 1333 }));
+    timed("fit-to-window view (980×1333)", &mut || {
+        s.set_view(View {
+            scale: 0.3,
+            x: 0.0,
+            y: 0.0,
+            w: 980,
+            h: 1333,
+        })
+    });
     let mut layer = String::new();
-    timed("add a paint layer (full redraw)", &mut || layer = s.add_paint_layer("Paint").unwrap());
+    timed("add a paint layer (full redraw)", &mut || {
+        layer = s.add_paint_layer("Paint").unwrap()
+    });
 
     for (size, hardness) in [(32.0, 1.0), (128.0, 0.8), (256.0, 0.5), (600.0, 0.0)] {
-        let brush = Brush { size, hardness, color: [200, 30, 30], ..Brush::default() };
+        let brush = Brush {
+            size,
+            hardness,
+            color: [200, 30, 30],
+            ..Brush::default()
+        };
         let begin = Instant::now();
         s.stroke_begin(&layer, brush).map_err(|e| e.to_string())?;
         let begin = begin.elapsed().as_secs_f64() * 1000.0;
@@ -794,11 +1157,25 @@ fn bench() -> Result<(), String> {
             times[times.len() / 2], times[times.len() * 95 / 100], times[times.len() - 1]
         );
     }
-    timed("undo last stroke", &mut || { s.undo(); });
-    timed("redo", &mut || { s.redo(); });
+    timed("undo last stroke", &mut || {
+        s.undo();
+    });
+    timed("redo", &mut || {
+        s.redo();
+    });
     timed("toggle a layer (full redraw)", &mut || {
-        let props = serde_json::json!({ "visible": false }).as_object().unwrap().clone();
-        s.execute(cardsmith_core::commands::Edit::SetLayerProps { id: "art-shade".into(), props }, "Hide").unwrap();
+        let props = serde_json::json!({ "visible": false })
+            .as_object()
+            .unwrap()
+            .clone();
+        s.execute(
+            cardsmith_core::commands::Edit::SetLayerProps {
+                id: "art-shade".into(),
+                props,
+            },
+            "Hide",
+        )
+        .unwrap();
     });
     Ok(())
 }
@@ -808,7 +1185,14 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("{}{message}", if message.starts_with("usage") { "" } else { "error: " });
+            eprintln!(
+                "{}{message}",
+                if message.starts_with("usage") {
+                    ""
+                } else {
+                    "error: "
+                }
+            );
             ExitCode::from(if message.starts_with("usage") { 2 } else { 1 })
         }
     }

@@ -26,7 +26,7 @@ mod models;
 pub mod templates;
 
 pub use bulk::{BulkCards, BulkKind};
-pub use hexproof::{SetEntry, SetInfo};
+pub use hexproof::{SetEntry, SetInfo, SymbolEntry};
 
 use cardsmith_cards::file_name::CardInfo;
 use cardsmith_cards::layout::{card_data, process_card_data, CardData, CardInput};
@@ -55,7 +55,10 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::NotFound(what) => write!(f, "Scryfall has no card for {what}"),
-            Error::Offline(why) => write!(f, "Scryfall could not be reached and the card is not cached ({why})"),
+            Error::Offline(why) => write!(
+                f,
+                "Scryfall could not be reached and the card is not cached ({why})"
+            ),
             Error::Other(why) => write!(f, "{why}"),
         }
     }
@@ -80,7 +83,12 @@ pub trait Transport {
     fn download(&mut self, url: &str, to: &Path) -> Result<(), FetchError>;
     /// The same, telling `progress` how many bytes have come of how many (when the server says),
     /// and stopping, with nothing left behind, when it returns false.
-    fn download_progress(&mut self, url: &str, to: &Path, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), FetchError> {
+    fn download_progress(
+        &mut self,
+        url: &str,
+        to: &Path,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<(), FetchError> {
         self.download(url, to)?;
         let size = std::fs::metadata(to).map(|m| m.len()).unwrap_or(0);
         progress(size, Some(size));
@@ -102,15 +110,31 @@ impl Default for Http {
 
 impl Http {
     pub fn new() -> Http {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(60)).user_agent(concat!("Cardsmith/", env!("CARGO_PKG_VERSION"), " (desktop card editor)")).build();
+        let agent = ureq::AgentBuilder::new()
+            .try_proxy_from_env(true)
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(60))
+            .user_agent(concat!(
+                "Cardsmith/",
+                env!("CARGO_PKG_VERSION"),
+                " (desktop card editor)"
+            ))
+            .build();
         Http { agent, last: None }
     }
 
     fn request(&mut self, url: &str) -> Result<ureq::Response, FetchError> {
-        if let Some(wait) = self.last.and_then(|last| SPACING.checked_sub(last.elapsed())) {
+        if let Some(wait) = self
+            .last
+            .and_then(|last| SPACING.checked_sub(last.elapsed()))
+        {
             std::thread::sleep(wait);
         }
-        let result = self.agent.get(url).set("Accept", "application/json;q=0.9,*/*;q=0.8").call();
+        let result = self
+            .agent
+            .get(url)
+            .set("Accept", "application/json;q=0.9,*/*;q=0.8")
+            .call();
         self.last = Some(Instant::now());
         match result {
             Ok(response) => Ok(response),
@@ -119,7 +143,9 @@ impl Http {
                 let _ = std::io::Read::read_to_end(&mut response.into_reader(), &mut body);
                 Err(FetchError::NotFound(body))
             }
-            Err(ureq::Error::Status(code, _)) => Err(FetchError::Other(format!("{url} answered {code}"))),
+            Err(ureq::Error::Status(code, _)) => {
+                Err(FetchError::Other(format!("{url} answered {code}")))
+            }
             Err(ureq::Error::Transport(t)) => Err(FetchError::Unreachable(t.to_string())),
         }
     }
@@ -128,7 +154,8 @@ impl Http {
 impl Transport for Http {
     fn get(&mut self, url: &str) -> Result<Vec<u8>, FetchError> {
         let mut body = Vec::new();
-        std::io::Read::read_to_end(&mut self.request(url)?.into_reader(), &mut body).map_err(|e| FetchError::Unreachable(e.to_string()))?;
+        std::io::Read::read_to_end(&mut self.request(url)?.into_reader(), &mut body)
+            .map_err(|e| FetchError::Unreachable(e.to_string()))?;
         Ok(body)
     }
 
@@ -136,13 +163,21 @@ impl Transport for Http {
         self.download_progress(url, to, &mut |_, _| true)
     }
 
-    fn download_progress(&mut self, url: &str, to: &Path, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), FetchError> {
+    fn download_progress(
+        &mut self,
+        url: &str,
+        to: &Path,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<(), FetchError> {
         use std::io::{Read, Write};
         let response = self.request(url)?;
-        let total = response.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
+        let total = response
+            .header("Content-Length")
+            .and_then(|v| v.parse::<u64>().ok());
         // Written beside the target and renamed, so a broken download never looks complete.
         let partial = to.with_extension("partial");
-        let mut file = std::fs::File::create(&partial).map_err(|e| FetchError::Other(format!("{}: {e}", partial.display())))?;
+        let mut file = std::fs::File::create(&partial)
+            .map_err(|e| FetchError::Other(format!("{}: {e}", partial.display())))?;
         let mut reader = response.into_reader();
         let (mut buffer, mut done) = (vec![0u8; 1 << 20], 0u64);
         loop {
@@ -154,7 +189,8 @@ impl Transport for Http {
                     return Err(FetchError::Unreachable(e.to_string()));
                 }
             };
-            file.write_all(&buffer[..n]).map_err(|e| FetchError::Other(format!("{}: {e}", partial.display())))?;
+            file.write_all(&buffer[..n])
+                .map_err(|e| FetchError::Other(format!("{}: {e}", partial.display())))?;
             done += n as u64;
             if !progress(done, total) {
                 drop(file);
@@ -163,7 +199,8 @@ impl Transport for Http {
             }
         }
         drop(file);
-        std::fs::rename(&partial, to).map_err(|e| FetchError::Other(format!("{}: {e}", to.display())))
+        std::fs::rename(&partial, to)
+            .map_err(|e| FetchError::Other(format!("{}: {e}", to.display())))
     }
 }
 
@@ -183,7 +220,13 @@ pub struct SearchOptions {
 
 impl Default for SearchOptions {
     fn default() -> SearchOptions {
-        SearchOptions { unique: "arts".into(), order: "released".into(), ascending: false, extras: false, lang: "en".into() }
+        SearchOptions {
+            unique: "arts".into(),
+            order: "released".into(),
+            ascending: false,
+            extras: false,
+            lang: "en".into(),
+        }
     }
 }
 
@@ -192,7 +235,9 @@ fn encode(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
             _ => out.push_str(&format!("%{byte:02X}")),
         }
     }
@@ -202,7 +247,9 @@ fn encode(text: &str) -> String {
 /// Not a game piece Proxyshop would render: minigame inserts, art cards, reversible cards, theme inserts.
 fn is_playable(card: &Value) -> bool {
     let text = |key: &str| card[key].as_str().unwrap_or("");
-    !(text("set_type") == "minigame" || matches!(text("layout"), "art_series" | "reversible_card") || text("set_type") == "memorabilia" && text("name").contains("(Theme)"))
+    !(text("set_type") == "minigame"
+        || matches!(text("layout"), "art_series" | "reversible_card")
+        || text("set_type") == "memorabilia" && text("name").contains("(Theme)"))
 }
 
 /// Which search result to use: the first game piece that is the card itself,
@@ -213,12 +260,18 @@ fn is_playable(card: &Value) -> bool {
 /// would return the new one.
 fn pick<'a>(cards: &'a [Value], name: &str) -> Option<&'a Value> {
     let mut playable = cards.iter().filter(|c| is_playable(c));
-    let whole = playable.clone().find(|c| c["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)));
+    let whole = playable.clone().find(|c| {
+        c["name"]
+            .as_str()
+            .is_some_and(|n| n.eq_ignore_ascii_case(name))
+    });
     whole.or_else(|| playable.next())
 }
 
 fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+    text.bytes().fold(0xcbf29ce484222325, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x100000001b3)
+    })
 }
 
 /// One printing of a card, for choosing between them.
@@ -251,7 +304,11 @@ impl Client<Http> {
 
 impl<T: Transport> Client<T> {
     pub fn with_transport(transport: T, cache_dir: impl Into<PathBuf>) -> Client<T> {
-        Client { transport, cache: cache_dir.into(), search: SearchOptions::default() }
+        Client {
+            transport,
+            cache: cache_dir.into(),
+            search: SearchOptions::default(),
+        }
     }
 
     pub fn cache_dir(&self) -> &Path {
@@ -260,19 +317,60 @@ impl<T: Transport> Client<T> {
 
     /// The cache file for a URL: a readable hint plus a hash of the whole URL.
     fn cache_file(&self, url: &str) -> PathBuf {
-        let hint: String = url.trim_start_matches(API).chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-        let hint: String = hint.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-").chars().take(60).collect();
-        self.cache.join("api").join(format!("{hint}-{:016x}.json", fnv(url)))
+        let hint: String = url
+            .trim_start_matches(API)
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let hint: String = hint
+            .split('-')
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
+            .chars()
+            .take(60)
+            .collect();
+        self.cache
+            .join("api")
+            .join(format!("{hint}-{:016x}.json", fnv(url)))
     }
 
     /// GET a JSON document through the cache.
     pub fn get_json(&mut self, url: &str) -> Result<Value, Error> {
+        self.json(url, false)
+    }
+
+    /// [`Client::get_json`], asking again even when the cached answer is recent.
+    pub(crate) fn get_json_again(&mut self, url: &str) -> Result<Value, Error> {
+        self.json(url, true)
+    }
+
+    fn json(&mut self, url: &str, again: bool) -> Result<Value, Error> {
         let file = self.cache_file(url);
-        let cached = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-        let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|at| SystemTime::now().duration_since(at).ok());
-        let answer = |value: Value| if value["object"] == "error" { Err(Error::NotFound(value["details"].as_str().unwrap_or(url).to_string())) } else { Ok(value) };
+        let cached = std::fs::read(&file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let age = std::fs::metadata(&file)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|at| SystemTime::now().duration_since(at).ok());
+        let answer = |value: Value| {
+            if value["object"] == "error" {
+                Err(Error::NotFound(
+                    value["details"].as_str().unwrap_or(url).to_string(),
+                ))
+            } else {
+                Ok(value)
+            }
+        };
         if let (Some(value), Some(age)) = (&cached, age) {
-            if age < FRESH {
+            if age < FRESH && !again {
                 return answer(value.clone());
             }
         }
@@ -280,18 +378,25 @@ impl<T: Transport> Client<T> {
             Ok(body) => body,
             // Not cached: a card that does not exist today may be printed tomorrow.
             Err(FetchError::NotFound(body)) => {
-                let details = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["details"].as_str().map(str::to_string));
+                let details = serde_json::from_slice::<Value>(&body)
+                    .ok()
+                    .and_then(|v| v["details"].as_str().map(str::to_string));
                 return Err(Error::NotFound(details.unwrap_or_else(|| url.to_string())));
             }
             // Stale is better than nothing when the network is down.
-            Err(FetchError::Unreachable(why)) => return cached.map_or(Err(Error::Offline(why)), answer),
+            Err(FetchError::Unreachable(why)) => {
+                return cached.map_or(Err(Error::Offline(why)), answer)
+            }
             Err(FetchError::Other(why)) => return cached.map_or(Err(Error::Other(why)), answer),
         };
-        let value: Value = serde_json::from_slice(&fetched).map_err(|e| Error::Other(format!("{url}: not JSON ({e})")))?;
+        let value: Value = serde_json::from_slice(&fetched)
+            .map_err(|e| Error::Other(format!("{url}: not JSON ({e})")))?;
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
+            std::fs::create_dir_all(dir)
+                .map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
         }
-        std::fs::write(&file, &fetched).map_err(|e| Error::Other(format!("{}: {e}", file.display())))?;
+        std::fs::write(&file, &fetched)
+            .map_err(|e| Error::Other(format!("{}: {e}", file.display())))?;
         answer(value)
     }
 
@@ -300,10 +405,21 @@ impl<T: Transport> Client<T> {
     /// card itself over a card that has it as a face (see [`pick`]). If nothing
     /// is found, the search is repeated with extras (planes, tokens) included.
     pub fn card_by_name(&mut self, name: &str, set: Option<&str>) -> Result<Value, Error> {
-        let what = || format!("\"{name}\"{}", set.map(|s| format!(" in set {}", s.to_uppercase())).unwrap_or_default());
+        let what = || {
+            format!(
+                "\"{name}\"{}",
+                set.map(|s| format!(" in set {}", s.to_uppercase()))
+                    .unwrap_or_default()
+            )
+        };
         let mut extras = self.search.extras;
         loop {
-            let query = format!("!\"{name}\" lang:{}{}", self.search.lang, set.map(|s| format!(" set:{}", s.to_lowercase())).unwrap_or_default());
+            let query = format!(
+                "!\"{name}\" lang:{}{}",
+                self.search.lang,
+                set.map(|s| format!(" set:{}", s.to_lowercase()))
+                    .unwrap_or_default()
+            );
             let url = format!(
                 "{API}/cards/search?q={}&unique={}&order={}&dir={}&include_extras={}",
                 encode(&query),
@@ -313,7 +429,9 @@ impl<T: Transport> Client<T> {
                 extras
             );
             let found = match self.get_json(&url) {
-                Ok(list) => list["data"].as_array().and_then(|cards| pick(cards, name).cloned()),
+                Ok(list) => list["data"]
+                    .as_array()
+                    .and_then(|cards| pick(cards, name).cloned()),
                 Err(Error::NotFound(_)) => None,
                 Err(other) => return Err(other),
             };
@@ -329,9 +447,21 @@ impl<T: Transport> Client<T> {
     pub fn card_by_number(&mut self, set: &str, number: &str) -> Result<Value, Error> {
         // Collector numbers are written without leading zeros, except "0" itself.
         let trimmed = number.trim().trim_start_matches('0');
-        let number = if trimmed.is_empty() && !number.trim().is_empty() { "0" } else { trimmed };
-        let lang = if self.search.lang == "en" { String::new() } else { format!("/{}", encode(&self.search.lang)) };
-        let url = format!("{API}/cards/{}/{}{lang}", encode(&set.to_lowercase()), encode(number));
+        let number = if trimmed.is_empty() && !number.trim().is_empty() {
+            "0"
+        } else {
+            trimmed
+        };
+        let lang = if self.search.lang == "en" {
+            String::new()
+        } else {
+            format!("/{}", encode(&self.search.lang))
+        };
+        let url = format!(
+            "{API}/cards/{}/{}{lang}",
+            encode(&set.to_lowercase()),
+            encode(number)
+        );
         self.get_json(&url).map_err(|e| match e {
             Error::NotFound(_) => Error::NotFound(format!("{} #{number}", set.to_uppercase())),
             other => other,
@@ -346,13 +476,24 @@ impl<T: Transport> Client<T> {
             return Ok(Vec::new());
         }
         let found = self.get_json(&format!("{API}/cards/autocomplete?q={}", encode(typed)))?;
-        Ok(found["data"].as_array().map(|names| names.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()).unwrap_or_default())
+        Ok(found["data"]
+            .as_array()
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(|n| n.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     /// Every paper printing of a card, newest first (the first page: up to 175).
     pub fn printings(&mut self, name: &str) -> Result<Vec<Printing>, Error> {
         let query = format!("!\"{name}\" game:paper");
-        let found = self.get_json(&format!("{API}/cards/search?q={}&unique=prints&order=released&dir=desc", encode(&query)))?;
+        let found = self.get_json(&format!(
+            "{API}/cards/search?q={}&unique=prints&order=released&dir=desc",
+            encode(&query)
+        ))?;
         let text = |card: &Value, key: &str| card[key].as_str().unwrap_or_default().to_string();
         Ok(found["data"]
             .as_array()
@@ -367,7 +508,10 @@ impl<T: Transport> Client<T> {
                         rarity: text(card, "rarity"),
                         artist: text(card, "artist"),
                         // A two-faced card keeps its pictures on its faces.
-                        thumbnail: card["image_uris"]["small"].as_str().or(card["card_faces"][0]["image_uris"]["small"].as_str()).map(str::to_string),
+                        thumbnail: card["image_uris"]["small"]
+                            .as_str()
+                            .or(card["card_faces"][0]["image_uris"]["small"].as_str())
+                            .map(str::to_string),
                     })
                     .collect()
             })
@@ -380,13 +524,23 @@ impl<T: Transport> Client<T> {
     /// When Scryfall cannot be reached and the card was never fetched, bulk
     /// data already on disk is searched: every printing first, then the
     /// one-per-card file.
-    pub fn card(&mut self, name: &str, set: Option<&str>, number: Option<&str>) -> Result<Value, Error> {
-        let (set, number) = (set.filter(|s| !s.is_empty()), number.filter(|n| !n.is_empty()));
+    pub fn card(
+        &mut self,
+        name: &str,
+        set: Option<&str>,
+        number: Option<&str>,
+    ) -> Result<Value, Error> {
+        let (set, number) = (
+            set.filter(|s| !s.is_empty()),
+            number.filter(|n| !n.is_empty()),
+        );
         let online = match (set, number) {
             (Some(set), Some(number)) => self.card_by_number(set, number),
             (set, _) => self.card_by_name(name, set),
         };
-        let Err(Error::Offline(why)) = online else { return online };
+        let Err(Error::Offline(why)) = online else {
+            return online;
+        };
         [BulkKind::DefaultCards, BulkKind::OracleCards]
             .into_iter()
             .filter_map(|kind| bulk::on_disk(&self.cache, kind))
@@ -403,7 +557,14 @@ impl<T: Transport> Client<T> {
     /// call works offline afterwards.
     pub fn card_data(&mut self, info: &CardInfo) -> Result<CardData, Error> {
         let (data, name) = self.card_settled(info)?;
-        Ok(card_data(&data, &CardInput { name, artist: info.artist.clone(), creator: info.creator.clone() }))
+        Ok(card_data(
+            &data,
+            &CardInput {
+                name,
+                artist: info.artist.clone(),
+                creator: info.creator.clone(),
+            },
+        ))
     }
 
     /// The same lookup, stopping before the fields are read: Scryfall's JSON
@@ -413,9 +574,22 @@ impl<T: Transport> Client<T> {
     pub fn card_settled(&mut self, info: &CardInfo) -> Result<(Value, String), Error> {
         let mut data = self.card(&info.name, Some(&info.set), Some(&info.number))?;
         // Looked up by number, the name may be missing: the card's own name says which face is meant.
-        let name = if info.name.is_empty() { data["name"].as_str().unwrap_or("").split(" // ").next().unwrap_or("").to_string() } else { info.name.clone() };
+        let name = if info.name.is_empty() {
+            data["name"]
+                .as_str()
+                .unwrap_or("")
+                .split(" // ")
+                .next()
+                .unwrap_or("")
+                .to_string()
+        } else {
+            info.name.clone()
+        };
         let mut failure = None;
-        process_card_data(&mut data, &name, &mut |part| match part["uri"].as_str().map(|uri| self.get_json(uri)) {
+        process_card_data(&mut data, &name, &mut |part| match part["uri"]
+            .as_str()
+            .map(|uri| self.get_json(uri))
+        {
             Some(Ok(face)) => Some(face),
             Some(Err(e)) => {
                 failure = Some(e);

@@ -12,6 +12,7 @@
   import CustomCard from "./CustomCard.svelte";
   import SetFields from "./SetFields.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
+  import SymbolBrowser from "./SymbolBrowser.svelte";
   import TemplateDownloads from "./TemplateDownloads.svelte";
 
   // The card's side of the window, there only while a card is being worked on: its template (and
@@ -56,6 +57,7 @@
   <TemplateDownloads start={card.downloadNow} say={(text) => (ed.status = text)} close={() => ((card.showDownloads = false), (card.downloadNow = undefined))} imported={downloaded} />
 {/if}
 {#if card.showSettings}<SettingsDialog />{/if}
+{#if card.showSymbols}<SymbolBrowser />{/if}
 
 <style>
   .card {

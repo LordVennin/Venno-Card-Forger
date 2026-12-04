@@ -21,6 +21,7 @@
   </div>
   <span></span>
   <div class="row">
+    <button class="small" onclick={() => (card.showSymbols = true)} title="Every set's symbol, to choose one for the card">Browse…</button>
     <label class="file">Use an SVG… <input type="file" accept=".svg,image/svg+xml" onchange={ownSymbolChosen} /></label>
     {#if card.ownSymbol}<button class="quiet" onclick={setsSymbolAgain}>Use the set's</button>{/if}
   </div>

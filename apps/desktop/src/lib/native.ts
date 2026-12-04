@@ -21,6 +21,8 @@ export type Extras = { setSize: number | null; symbolSvg: string | null; waterma
 /** Scryfall's JSON for a card with its layout settled, the face wanted, and what goes with its set. */
 export type Found = { scryfall: Record<string, any>; name: string; extras: Extras };
 export type SetEntry = { code: string; name: string; released: string; kind: string };
+/** A symbol of the symbols package (its folder) and the sets that use it, newest first. */
+export type SymbolEntry = { symbol: string; sets: SetEntry[] };
 export type TierState = { id: "sd" | "lama" | "patchmatch"; ok: boolean; reason: string | null };
 /** A patch for a picture: where it goes in the picture's pixels, and how many of them one of its pixels covers. */
 export type PatchResult = { ticket: number; provider: string; notices: string[]; ms: number; x: number; y: number; width: number; height: number; scale: number };
@@ -45,6 +47,12 @@ export const native = {
   card: (name: string, set?: string, number?: string) => invoke<Found>("card", { name, set, number }),
   setSymbol: (set: string, rarity: string, typeLine: string) => invoke<Extras>("set_symbol", { set, rarity, typeLine }),
   sets: () => invoke<SetEntry[]>("sets"),
+  /** Every symbol of the downloaded symbols package with the sets that use it; `downloaded` is when (seconds since 1970), or null. */
+  symbolCatalog: () => invoke<{ downloaded: number | null; symbols: SymbolEntry[] }>("symbol_catalog"),
+  /** Some symbols' drawings (SVG text) in a rarity letter (C, U, R, M, T, S); null where there is none. */
+  symbolSvgs: (symbols: string[], rarity: string) => invoke<(string | null)[]>("symbol_svgs", { symbols, rarity }),
+  /** Download the symbols package and set data from hexproof.io again. */
+  downloadSymbols: () => invoke<void>("download_symbols"),
   fillTiers: () => invoke<TierState[]>("fill_tiers"),
   /** Download the LaMa model and ONNX Runtime (about 240 MB), unless they are there. Progress as `onModelProgress`. */
   installLama: () => invoke<void>("install_lama"),

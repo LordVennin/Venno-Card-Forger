@@ -42,7 +42,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
   const proxy = want.proxy;
   if (proxy) {
@@ -102,6 +102,17 @@ async function demo() {
   if (want.custom) {
     card.showCustom = true;
     await new Promise((r) => setTimeout(r, 800));
+  }
+  if (want.symbols !== undefined) {
+    // The symbol browser, open on what `symbols` finds.
+    card.showSymbols = true;
+    await new Promise((r) => setTimeout(r, 400));
+    const box = document.querySelector<HTMLInputElement>("[aria-label='Find a set']");
+    if (box && want.symbols) {
+      box.value = want.symbols;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    for (let i = 0; i < 50 && !document.querySelector(".grid .tile img"); i++) await new Promise((r) => setTimeout(r, 100));
   }
   // Click these, one after another, as a person would (CSS selectors; the first match of each).
   for (const selector of want.click ?? []) {
@@ -506,6 +517,24 @@ export async function ownSymbolChosen(event: Event) {
   card.extras = { ...card.extras, symbolSvg: await file.text() };
   card.ownSymbol = true;
   rebuild();
+}
+
+/** A symbol from the symbol browser, as the card's own (its set stays as it is). */
+export function useSymbol(svg: string) {
+  card.extras = { ...card.extras, symbolSvg: svg };
+  card.ownSymbol = true;
+  rebuild();
+}
+
+/** A set chosen in the symbol browser: the card is from it, with its symbol and its line. */
+export function useSet(code: string) {
+  if (!card.raw) return;
+  card.raw.set = code;
+  card.setName = card.sets.find((s) => s.code === code)?.name ?? "";
+  card.ownSymbol = false;
+  symbolFor = "";
+  linesAfresh();
+  setChanged();
 }
 
 export function setsSymbolAgain() {

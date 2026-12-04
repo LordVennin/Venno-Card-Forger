@@ -95,33 +95,59 @@ pub fn drive_url(id: &str) -> String {
 impl<T: Transport> Client<T> {
     /// Download a template's archive into the cache, telling `progress` how many bytes have
     /// come of how many (when known). `progress` returns false to stop.
-    pub fn template_archive(&mut self, entry: &Entry, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<PathBuf, Error> {
+    pub fn template_archive(
+        &mut self,
+        entry: &Entry,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<PathBuf, Error> {
         let dir = self.cache.join("templates");
-        std::fs::create_dir_all(&dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
         let archive = dir.join(format!("{}.7z", entry.file));
-        self.transport.download_progress(&drive_url(entry.drive), &archive, progress).map_err(|e| match e {
-            FetchError::Unreachable(why) => Error::Offline(why),
-            FetchError::NotFound(_) => Error::Other(format!("{} is no longer where Proxyshop's list says it is.", entry.file)),
-            FetchError::Other(why) => Error::Other(why),
-        })?;
+        self.transport
+            .download_progress(&drive_url(entry.drive), &archive, progress)
+            .map_err(|e| match e {
+                FetchError::Unreachable(why) => Error::Offline(why),
+                FetchError::NotFound(_) => Error::Other(format!(
+                    "{} is no longer where Proxyshop's list says it is.",
+                    entry.file
+                )),
+                FetchError::Other(why) => Error::Other(why),
+            })?;
         Ok(archive)
     }
 }
 
 /// Take the PSD out of a template's archive into `dir`, telling `progress` how many bytes have
 /// been written of how many. Returns the PSD's path. `progress` returns false to stop.
-pub fn extract_psd(archive: &Path, dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<PathBuf, Error> {
-    let bad = |why: String| Error::Other(format!("{} could not be unpacked: {why}", archive.display()));
+pub fn extract_psd(
+    archive: &Path,
+    dir: &Path,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> Result<PathBuf, Error> {
+    let bad = |why: String| {
+        Error::Other(format!(
+            "{} could not be unpacked: {why}",
+            archive.display()
+        ))
+    };
     let file = std::fs::File::open(archive).map_err(|e| bad(e.to_string()))?;
-    let mut reader = sevenz_rust2::SevenZReader::new(file, sevenz_rust2::Password::empty()).map_err(|e| bad(e.to_string()))?;
+    let mut reader = sevenz_rust2::SevenZReader::new(file, sevenz_rust2::Password::empty())
+        .map_err(|e| bad(e.to_string()))?;
     std::fs::create_dir_all(dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
     let mut found: Option<PathBuf> = None;
     let mut stopped = false;
     let mut failure: Option<String> = None;
     reader
         .for_each_entries(|entry, data| {
-            let name = entry.name().rsplit(['/', '\\']).next().unwrap_or("").to_string();
-            let is_psd = name.to_ascii_lowercase().ends_with(".psd") || name.to_ascii_lowercase().ends_with(".psb");
+            let name = entry
+                .name()
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or("")
+                .to_string();
+            let is_psd = name.to_ascii_lowercase().ends_with(".psd")
+                || name.to_ascii_lowercase().ends_with(".psb");
             if entry.is_directory() || !is_psd || found.is_some() {
                 // Read past what is not wanted: entries of a solid archive come one after another.
                 std::io::copy(data, &mut std::io::sink())?;

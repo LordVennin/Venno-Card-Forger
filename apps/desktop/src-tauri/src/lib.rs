@@ -493,6 +493,27 @@ fn set_symbol(shared: State<Shared>, set: String, rarity: String, type_line: Str
     set_extras(&mut client, &set, &rarity, basic_land_type(&json!({ "type_line": type_line })))
 }
 
+/// The symbol browser's list: every symbol of the downloaded package with the sets that use it,
+/// and when the package was downloaded (seconds since 1970), or none.
+#[tauri::command(async)]
+fn symbol_catalog(shared: State<Shared>) -> Value {
+    let mut client = shared.client.lock().unwrap();
+    let when = client.symbols_downloaded().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
+    json!({ "downloaded": when, "symbols": client.symbol_list() })
+}
+
+/// The drawings of some symbols in a rarity letter, for the browser to show (text, not pixels).
+#[tauri::command(async)]
+fn symbol_svgs(shared: State<Shared>, symbols: Vec<String>, rarity: String) -> Vec<Option<String>> {
+    shared.client.lock().unwrap().symbol_svgs(&symbols, &rarity)
+}
+
+/// Download the symbols package and the set data again.
+#[tauri::command(async)]
+fn download_symbols(shared: State<Shared>) -> Answer<()> {
+    shared.client.lock().unwrap().refresh_symbols().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Every set, newest first, for the set picker.
 #[tauri::command(async)]
 fn sets(shared: State<Shared>) -> Answer<Vec<cardsmith_scryfall::SetEntry>> {
@@ -774,7 +795,7 @@ pub fn run() {
             app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false), stop_model: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, symbol_catalog, symbol_svgs, download_symbols, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }
