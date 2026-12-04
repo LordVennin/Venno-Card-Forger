@@ -53,6 +53,7 @@
       <MenuItem onclick={act(() => openDocument())} keys="Ctrl+O" disabled={!hasNative || ed.busy} title="Open a saved card (.cardsmith)">Open…</MenuItem>
       <MenuItem onclick={act(saveDocument)} keys="Ctrl+S" disabled={!hasNative || ed.busy || ed.nothingOpen} title="Save the card with its layers, to carry on with later">Save…</MenuItem>
       {#if hasNative}
+        <MenuItem onclick={act(() => (card.showCustom = true))} title="Write a card from nothing, with buttons for symbols, types and formatting; the card is built as you write">Custom card…</MenuItem>
         <MenuItem onclick={act(() => chooseArt())} disabled={!card.folder} title="The picture the card shows; its fill is set in the art layer's properties">Choose art…</MenuItem>
         <MenuItem onclick={act(() => (card.showText = true))} disabled={!card.raw} title="All of the card's text in one place, for what is not typed on the card">Card text…</MenuItem>
       {/if}

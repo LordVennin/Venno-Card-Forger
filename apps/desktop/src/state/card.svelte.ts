@@ -12,6 +12,8 @@ class CardState {
   showSettings = $state(false);
   /** The dialog with all of the card's text (the form), open. */
   showText = $state(false);
+  /** The custom card window (writing a card from nothing), open. */
+  showCustom = $state(false);
   /** The download dialog, and (for the app's own check) templates to download without clicking. */
   showDownloads = $state(false);
   downloadNow = $state<string[] | undefined>(undefined);

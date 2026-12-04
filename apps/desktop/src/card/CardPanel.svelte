@@ -4,6 +4,7 @@
   import { ed } from "../state/editor.svelte";
   import CardSearch from "./CardSearch.svelte";
   import CardTextDialog from "./CardTextDialog.svelte";
+  import CustomCard from "./CustomCard.svelte";
   import SetFields from "./SetFields.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import TemplateDownloads from "./TemplateDownloads.svelte";
@@ -36,6 +37,7 @@
 </aside>
 
 {#if card.showText}<CardTextDialog />{/if}
+{#if card.showCustom}<CustomCard />{/if}
 {#if card.showDownloads}
   <TemplateDownloads start={card.downloadNow} say={(text) => (ed.status = text)} close={() => ((card.showDownloads = false), (card.downloadNow = undefined))} imported={downloaded} />
 {/if}

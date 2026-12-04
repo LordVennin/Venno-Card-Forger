@@ -42,7 +42,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
   if (want.settings) {
     card.showSettings = true;
@@ -80,6 +80,10 @@ async function demo() {
   card.search = want.card;
   await find();
   if (want.reorder) say(await demoReorder());
+  if (want.custom) {
+    card.showCustom = true;
+    await new Promise((r) => setTimeout(r, 800));
+  }
   // Click these, one after another, as a person would (CSS selectors; the first match of each).
   for (const selector of want.click ?? []) {
     (document.querySelector(selector) as HTMLElement | null)?.click();
@@ -326,7 +330,8 @@ export function pickPrinting() {
 }
 
 export function blank() {
-  card.raw = { object: "card", layout: "normal", lang: "en", name: "New Card", mana_cost: "", colors: [], color_identity: [], type_line: "Creature", oracle_text: "", flavor_text: "", power: "", toughness: "", artist: "", set: "", collector_number: "", rarity: "common" };
+  // Marked as written here, so the custom card window carries on with it rather than starting another.
+  card.raw = { object: "card", layout: "normal", lang: "en", custom: true, name: "New Card", mana_cost: "", colors: [], color_identity: [], type_line: "Creature", oracle_text: "", flavor_text: "", power: "", toughness: "", artist: "", set: "", collector_number: "", rarity: "common" };
   card.face = "";
   card.prints = [];
   card.lines = {};
