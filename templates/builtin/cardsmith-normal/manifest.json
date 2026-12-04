@@ -1,0 +1,192 @@
+{
+ "id": "cardsmith-normal",
+ "name": "Cardsmith Normal",
+ "version": 1,
+ "builtIn": true,
+ "source": {
+  "file": "cardsmith-normal.psd"
+ },
+ "width": 3264,
+ "height": 4440,
+ "dpi": 1200,
+ "warnings": [],
+ "bindings": {
+  "kind": "raster",
+  "layouts": [
+   "normal"
+  ],
+  "artRefs": {
+   "normal": "s-234",
+   "fullArt": "s-233"
+  },
+  "groups": {
+   "text": "g-231",
+   "legal": "g-389",
+   "border": "g-379"
+  },
+  "text": {
+   "name": "t-230",
+   "mana": "t-229",
+   "type": "t-227",
+   "typeShift": "t-226",
+   "pt": "t-228",
+   "artist": "t-388",
+   "set": "t-387",
+   "collector": "g-386",
+   "rulesCreature": "t-224",
+   "rulesNoncreature": "t-225"
+  },
+  "textRefs": {
+   "textbox": "s-219",
+   "pt": "s-220",
+   "expansion": "s-221"
+  },
+  "toggles": {
+   "background": {
+    "Vehicle": "s-1",
+    "Gold": "s-2",
+    "Land": "s-3",
+    "Colorless": "s-4",
+    "Artifact": "s-5",
+    "W": "s-6",
+    "U": "s-7",
+    "B": "s-8",
+    "R": "s-9",
+    "G": "s-10",
+    "WU": "s-11",
+    "UB": "s-12",
+    "BR": "s-13",
+    "RG": "s-14",
+    "GW": "s-15",
+    "WB": "s-16",
+    "UR": "s-17",
+    "BG": "s-18",
+    "RW": "s-19",
+    "GU": "s-20"
+   },
+   "pinlines": {
+    "Artifact": "g-308",
+    "Colorless": "g-312",
+    "Gold": "g-316",
+    "W": "g-320",
+    "U": "g-324",
+    "B": "g-328",
+    "R": "g-332",
+    "G": "g-336",
+    "WU": "g-340",
+    "UB": "g-344",
+    "BR": "g-348",
+    "RG": "g-352",
+    "GW": "g-356",
+    "WB": "g-360",
+    "UR": "g-364",
+    "BG": "g-368",
+    "RW": "g-372",
+    "GU": "g-376"
+   },
+   "landPinlines": {
+    "Land": "g-239",
+    "Gold": "g-243",
+    "W": "g-247",
+    "U": "g-251",
+    "B": "g-255",
+    "R": "g-259",
+    "G": "g-263",
+    "WU": "g-267",
+    "UB": "g-271",
+    "BR": "g-275",
+    "RG": "g-279",
+    "GW": "g-283",
+    "WB": "g-287",
+    "UR": "g-291",
+    "BG": "g-295",
+    "RW": "g-299",
+    "GU": "g-303"
+   },
+   "twins": {
+    "Artifact": "g-23",
+    "Colorless": "g-26",
+    "Gold": "g-29",
+    "Land": "g-32",
+    "W": "g-35",
+    "U": "g-38",
+    "B": "g-41",
+    "R": "g-44",
+    "G": "g-47"
+   },
+   "ptBox": {
+    "Artifact": "s-48",
+    "Colorless": "s-49",
+    "Gold": "s-50",
+    "Land": "s-51",
+    "Vehicle": "s-52",
+    "W": "s-53",
+    "U": "s-54",
+    "B": "s-55",
+    "R": "s-56",
+    "G": "s-57"
+   },
+   "crown": {
+    "Artifact": "s-58",
+    "Colorless": "s-59",
+    "Gold": "s-60",
+    "Land": "s-61",
+    "W": "s-62",
+    "U": "s-63",
+    "B": "s-64",
+    "R": "s-65",
+    "G": "s-66",
+    "WU": "s-67",
+    "UB": "s-68",
+    "BR": "s-69",
+    "RG": "s-70",
+    "GW": "s-71",
+    "WB": "s-72",
+    "UR": "s-73",
+    "BG": "s-74",
+    "RW": "s-75",
+    "GU": "s-76"
+   },
+   "colorIndicator": {
+    "W": "g-79",
+    "U": "g-82",
+    "B": "g-85",
+    "R": "g-88",
+    "G": "g-91",
+    "WU": "g-95",
+    "UB": "g-99",
+    "BR": "g-103",
+    "RG": "g-107",
+    "GW": "g-111",
+    "WB": "g-115",
+    "UR": "g-119",
+    "BG": "g-123",
+    "RW": "g-127",
+    "GU": "g-131",
+    "WUB": "g-136",
+    "WUR": "g-141",
+    "WBR": "g-146",
+    "UBR": "g-151",
+    "WUBR": "g-157",
+    "WUG": "g-162",
+    "WBG": "g-167",
+    "UBG": "g-172",
+    "WUBG": "g-178",
+    "WRG": "g-183",
+    "URG": "g-188",
+    "WURG": "g-194",
+    "BRG": "g-199",
+    "WBRG": "g-205",
+    "UBRG": "g-211",
+    "WUBRG": "g-218"
+   },
+   "border": {
+    "Normal Border": "s-378"
+   }
+  },
+  "layers": {
+   "divider": "g-223"
+  },
+  "art": "s-232"
+ }
+}

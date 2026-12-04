@@ -83,6 +83,11 @@ pub fn styles(file: &str) -> &'static [Style] {
     match file {
         "normal" => &[Style { name: "Normal", draws: &[(L::Normal, Any, M15)] }, Style { name: "Fullart", draws: &[(L::Normal, Any, Fullart)] }, Style { name: "Stargazing", draws: &[(L::Normal, Any, Stargazing)] }],
         "normal-classic" => &[Style { name: "Classic", draws: &[(L::Normal, Any, Classic)] }],
+        // Cardsmith's own templates (`tools/builtin-templates.ts`), drawn by the same classes.
+        "cardsmith-normal" => &[Style { name: "Normal", draws: &[(L::Normal, Any, M15)] }],
+        "cardsmith-fullart" => &[Style { name: "Full art", draws: &[(L::Normal, Any, M15)] }],
+        "cardsmith-extended" => &[Style { name: "Extended", draws: &[(L::Normal, Any, Extended)] }],
+        "cardsmith-classic" | "cardsmith-classic-extended" => &[Style { name: "Classic", draws: &[(L::Normal, Any, Classic)] }],
         "classic-remastered" => &[Style { name: "Classic Remastered", draws: &[(L::Normal, Any, ClassicRemastered), (L::Transform, Any, ClassicRemastered)] }],
         "classic-modern" => &[Style { name: "Classic Modern", draws: &[(L::Normal, Any, ClassicModern), (L::Transform, Any, ClassicModern), (L::ModalDoubleFaced, Any, ClassicModern)] }],
         "normal-extended" => &[Style { name: "Extended", draws: &[(L::Normal, Any, Extended)] }],

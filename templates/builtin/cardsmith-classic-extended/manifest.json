@@ -1,0 +1,51 @@
+{
+ "id": "cardsmith-classic-extended",
+ "name": "Cardsmith Classic Extended",
+ "version": 1,
+ "builtIn": true,
+ "source": {
+  "file": "cardsmith-classic-extended.psd"
+ },
+ "width": 3264,
+ "height": 4440,
+ "dpi": 1200,
+ "warnings": [],
+ "bindings": {
+  "kind": "raster",
+  "layouts": [
+   "normal"
+  ],
+  "artRefs": {
+   "normal": "s-21",
+   "fullArt": "s-20"
+  },
+  "groups": {
+   "text": "g-13",
+   "legal": "g-18",
+   "border": "g-205"
+  },
+  "text": {
+   "name": "t-9",
+   "mana": "t-12",
+   "type": "t-11",
+   "typeShift": "t-10",
+   "pt": "t-7",
+   "artist": "t-17",
+   "set": "t-16",
+   "collector": "t-15"
+  },
+  "textRefs": {
+   "textbox": "s-2",
+   "expansion": "s-4"
+  },
+  "toggles": {
+   "border": {
+    "Normal": "s-204"
+   }
+  },
+  "layers": {
+   "divider": "g-6"
+  },
+  "art": "s-19"
+ }
+}

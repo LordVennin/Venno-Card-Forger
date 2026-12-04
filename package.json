@@ -21,7 +21,8 @@
     "import:psd": "tsx packages/importer/src/import/cli.ts",
     "test:golden": "tsx tests/golden/run.ts",
     "test:text": "tsx tests/text/run.ts",
-    "test:cards": "tsx tests/cards/run.ts"
+    "test:cards": "tsx tests/cards/run.ts",
+    "templates:builtin": "tsx tools/builtin-templates.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

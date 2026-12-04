@@ -131,10 +131,34 @@ struct TemplateEntry {
     buildable: bool,
 }
 
-/// The template packages in the templates folder, by name.
+/// Cardsmith's own templates (`templates/builtin`, made by `tools/builtin-templates.ts`): drawn
+/// in shapes only, so a card can be made with nothing downloaded. Built into the program.
+macro_rules! builtin {
+    ($name:literal) => {
+        ($name, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../templates/builtin/", $name, "/doc.json")), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../templates/builtin/", $name, "/manifest.json")))
+    };
+}
+const BUILTIN: [(&str, &str, &str); 5] = [builtin!("cardsmith-normal"), builtin!("cardsmith-fullart"), builtin!("cardsmith-extended"), builtin!("cardsmith-classic"), builtin!("cardsmith-classic-extended")];
+
+/// Put the built-in templates into the library where it lacks them, or has an older version.
+fn install_builtin(dir: &std::path::Path) {
+    let version = |text: &str| serde_json::from_str::<Value>(text).ok().and_then(|m| m["version"].as_u64());
+    for (folder, doc, manifest) in BUILTIN {
+        let path = dir.join(folder);
+        let have = std::fs::read_to_string(path.join("manifest.json")).ok().and_then(|m| version(&m));
+        if have.is_some() && have >= version(manifest) && path.join("doc.json").is_file() {
+            continue;
+        }
+        // Not being able to write here only means the built-ins are missing from the list.
+        let _ = std::fs::create_dir_all(&path).and_then(|_| std::fs::write(path.join("doc.json"), doc)).and_then(|_| std::fs::write(path.join("manifest.json"), manifest));
+    }
+}
+
+/// The template packages in the templates folder, by name (the built-in ones among them).
 #[tauri::command]
 fn templates(shared: State<Shared>) -> Answer<Vec<TemplateEntry>> {
     let dir = library_str(&shared)?;
+    install_builtin(std::path::Path::new(&dir));
     let mut found = Vec::new();
     for entry in std::fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?.filter_map(Result::ok) {
         let path = entry.path();
