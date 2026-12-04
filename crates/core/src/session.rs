@@ -799,6 +799,18 @@ impl Session {
         }
     }
 
+    /// The parts of the real frame that are not up to date, in document pixels, while it is
+    /// on display (none while a smaller copy is). A host showing the real frame zoomed in has
+    /// nothing there yet, or something old, and can show a smaller copy in those parts while
+    /// the view moves faster than the core's answers come back.
+    pub fn display_stale(&self) -> &[Region] {
+        if self.proxy.is_some() {
+            &[]
+        } else {
+            &self.stale
+        }
+    }
+
     /// The part of [`Session::display`]'s frame, in its own pixels, that has
     /// changed since this was last called. `None` if nothing has.
     pub fn take_display_dirty(&mut self) -> Option<Region> {

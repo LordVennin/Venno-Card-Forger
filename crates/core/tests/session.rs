@@ -574,3 +574,30 @@ fn zooming_out_and_in_to_another_part_hands_the_host_what_was_drawn_there() {
         take(&mut s, &mut host);
     }
 }
+
+#[test]
+fn zoomed_in_the_host_is_told_which_parts_of_the_real_frame_are_not_drawn() {
+    let mut doc = Doc::empty(480, 320, 72.0);
+    doc.root.children = vec![rect("bg", 0.0, 0.0, 480.0, 320.0, WHITE)];
+    let mut s = Session::new(doc, AssetBytes::new());
+    s.set_direct(true);
+    // Zoomed out a copy is on display, drawn whole: nothing to say.
+    s.set_view(View { scale: 0.25, x: 0.0, y: 0.0, w: 120, h: 80 });
+    assert_eq!(s.display().3, 4);
+    assert!(s.display_stale().is_empty());
+    // Zoomed in on a corner: what is on screen is drawn, the rest is listed.
+    s.set_view(View { scale: 1.0, x: 0.0, y: 0.0, w: 100, h: 100 });
+    assert_eq!(s.display().3, 1);
+    let on_screen = Region::new(0, 0, 100, 100);
+    let listed: i64 = s.display_stale().iter().map(|r| r.area() as i64).sum();
+    assert!(s.display_stale().iter().all(|r| r.intersect(&on_screen).is_none()));
+    // (With a margin drawn around what shows, ready for a small scroll.)
+    assert!(listed > 480 * 320 / 2 && listed <= 480 * 320 - 100 * 100);
+    // Scrolled to the far corner: that part is drawn and leaves the list.
+    s.set_view(View { scale: 1.0, x: 380.0, y: 220.0, w: 100, h: 100 });
+    let far = Region::new(380, 220, 100, 100);
+    assert!(s.display_stale().iter().all(|r| r.intersect(&far).is_none()));
+    // Everything drawn, nothing listed.
+    s.frame();
+    assert!(s.display_stale().is_empty());
+}

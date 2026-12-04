@@ -553,12 +553,17 @@ export class Core {
    * changed since the last call, and its pixels as a window onto the module's memory (use
    * them before calling the core again). At full size only the part on screen is up to date.
    */
-  display(): { width: number; height: number; per: number; dirty: Rect | null; pixels: Uint8ClampedArray<ArrayBuffer> } {
+  /**
+   * The frame the screen is drawn from: its size, how many document pixels one of its pixels
+   * covers, what changed in it since last asked, and (for the real frame) the parts of it, in
+   * document pixels, that are not up to date.
+   */
+  display(): { width: number; height: number; per: number; dirty: Rect | null; stale: [number, number, number, number][]; pixels: Uint8ClampedArray<ArrayBuffer> } {
     this.x.cs_display();
-    const info = JSON.parse(decoder.decode(this.out())) as { ptr: number; width: number; height: number; per: number; dirty: [number, number, number, number] | null };
+    const info = JSON.parse(decoder.decode(this.out())) as { ptr: number; width: number; height: number; per: number; dirty: [number, number, number, number] | null; stale: [number, number, number, number][] };
     const pixels = new Uint8ClampedArray(this.x.memory.buffer as ArrayBuffer, info.ptr, info.width * info.height * 4);
     const dirty = info.dirty && { x: info.dirty[0], y: info.dirty[1], width: info.dirty[2], height: info.dirty[3] };
-    return { width: info.width, height: info.height, per: info.per, dirty, pixels };
+    return { width: info.width, height: info.height, per: info.per, dirty, stale: info.stale ?? [], pixels };
   }
 
   /**

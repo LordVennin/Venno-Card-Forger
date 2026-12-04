@@ -758,13 +758,15 @@ pub extern "C" fn cs_set_direct(on: u32) {
 /// are in linear memory (straight RGBA); `per` is how many document pixels one
 /// of its pixels covers along a side; `dirty` is the part of it,
 /// `[x, y, width, height]` in its own pixels, changed since the last call, or
-/// `null`. At full size only the part on screen is kept up to date.
+/// `null`. At full size only the part on screen is kept up to date; `stale` lists the parts,
+/// `[x, y, width, height]` in document pixels, that are not (none while a smaller copy is shown).
 #[no_mangle]
 pub extern "C" fn cs_display() {
     with(|s| {
         let dirty = s.session.take_display_dirty().map(|d| [d.x, d.y, d.w, d.h]);
+        let stale: Vec<[i32; 4]> = s.session.display_stale().iter().map(|r| [r.x, r.y, r.w, r.h]).collect();
         let (pixels, width, height, per) = s.session.display();
-        let info = serde_json::json!({ "ptr": pixels.as_ptr() as usize, "width": width, "height": height, "per": per, "dirty": dirty });
+        let info = serde_json::json!({ "ptr": pixels.as_ptr() as usize, "width": width, "height": height, "per": per, "dirty": dirty, "stale": stale });
         s.out = serde_json::to_vec(&info).unwrap_or_default();
     });
 }

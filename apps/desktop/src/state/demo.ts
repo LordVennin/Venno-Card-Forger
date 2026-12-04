@@ -10,6 +10,7 @@ import { dpr, ed, live, type Tool } from "./editor.svelte";
 import { dragging } from "./input";
 import { fillSelected, heal } from "./pictures";
 import { copySelection, eraseSelection, featherSelection, invertSelection, wandAt } from "./selecting";
+import { actualSize, applyView, fit, setCopyUnder } from "./view";
 
 /** The card's art layer, wherever it is in the tree. */
 const art = () => layerBy("card.art");
@@ -205,4 +206,39 @@ export async function demoDraw(want: { tool: Tool; from: [number, number]; to: [
   // What was done, for the screenshot.
   await new Promise((r) => setTimeout(r, 3000));
   ed.status = `History: ${ed.history?.labels.join(" · ") ?? "none"}`;
+}
+
+/**
+ * Zoom to actual pixels, then jump the view sideways and keep the screen as it is drawn at the next
+ * frame, before the core's answer with what came into view is back: with the smaller copy under
+ * what is not drawn yet, and without. Returns two PNGs.
+ */
+export async function demoPan(): Promise<Uint8Array[]> {
+  const shots: Uint8Array[] = [];
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  for (const on of [true, false]) {
+    setCopyUnder(on);
+    fit();
+    await wait(800);
+    actualSize();
+    await wait(1500);
+    // Far enough that nothing now on screen was on screen before.
+    for (const step of [1, 2]) {
+      // Each run to a side the other has not drawn: right with the copy, left without.
+      const side = (on ? 1 : -1) * (step === 1 ? 1 : -1);
+      ed.view = { ...ed.view, x: ed.view.x + side * (ed.canvas!.width / ed.view.scale) * 0.9 };
+      applyView();
+      await frame();
+      await frame();
+      if (step === 1) {
+        const blob = await new Promise<Blob | null>((r) => ed.canvas!.toBlob(r, "image/png"));
+        shots.push(new Uint8Array(await blob!.arrayBuffer()));
+      }
+      await wait(1200);
+    }
+  }
+  setCopyUnder(true);
+  fit();
+  return shots;
 }

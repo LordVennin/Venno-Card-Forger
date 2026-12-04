@@ -27,6 +27,15 @@ const backings = new Map<number, HTMLCanvasElement>();
 let backing: HTMLCanvasElement | undefined;
 let per = 1;
 let painting_due = 0;
+/**
+ * The parts of the real frame the core has not drawn yet (or not since they changed), in document
+ * pixels, as of its last answer. Zoomed in, the view moves on before the core's answer with what
+ * came into view gets back: those parts show a smaller copy until then, not an empty square.
+ */
+let stale: [number, number, number, number][] = [];
+/** Whether the smaller copy shows under the undrawn parts (off only for the demo's before-and-after). */
+let copyUnder = true;
+export const setCopyUnder = (on: boolean) => (copyUnder = on);
 
 /** Take in a part of the picture the core changed, and show it. */
 function takeFrame(part: FramePart) {
@@ -46,7 +55,11 @@ function takeFrame(part: FramePart) {
  * here has to follow, or the screen keeps drawing the zoomed-in frame, which is only
  * filled in where it has been looked at.
  */
-function onDisplay(shown: number) {
+function onDisplay(shown: number, staleNow: [number, number, number, number][]) {
+  if (shown === 1 && (staleNow.length || stale.length)) {
+    stale = staleNow;
+    painting_due ||= requestAnimationFrame(paint);
+  }
   const canvasFor = backings.get(shown);
   if (!canvasFor || (backing === canvasFor && per === shown)) return;
   backing = canvasFor;
@@ -68,7 +81,33 @@ function paint() {
   ctx.imageSmoothingEnabled = zoom < 3;
   ctx.imageSmoothingQuality = "high";
   ctx.setTransform(zoom, 0, 0, zoom, -view.x * view.scale, -view.y * view.scale);
+  if (per === 1 && stale.length && copyUnder) under(ctx);
   ctx.drawImage(backing, 0, 0);
+}
+
+/** Under the real frame, where it is not drawn yet and on screen: the sharpest smaller copy this window has. */
+function under(ctx: CanvasRenderingContext2D) {
+  const { canvas, view } = ed;
+  let copy: HTMLCanvasElement | undefined;
+  let k = 0;
+  for (const [level, c] of backings) if (level > 1 && c.width && (!copy || level < k)) [copy, k] = [c, level];
+  if (!copy || !canvas) return;
+  // What is on screen, in document pixels.
+  const [x0, y0] = [view.x, view.y];
+  const [x1, y1] = [view.x + canvas.width / view.scale, view.y + canvas.height / view.scale];
+  const clip = new Path2D();
+  let any = false;
+  for (const [x, y, w, h] of stale) {
+    if (x >= x1 || y >= y1 || x + w <= x0 || y + h <= y0) continue;
+    clip.rect(x, y, w, h);
+    any = true;
+  }
+  if (!any) return;
+  ctx.save();
+  ctx.clip(clip);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(copy, 0, 0, copy.width * k, copy.height * k);
+  ctx.restore();
 }
 
 /** Tell the core what is on screen (so it knows what to draw, and at what size) and show it. */

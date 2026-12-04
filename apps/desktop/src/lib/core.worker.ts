@@ -19,7 +19,7 @@ import wasmUrl from "../wasm/cardsmith.wasm?url";
 export type FramePart = { per: number; width: number; height: number; at: Rect; pixels: ArrayBuffer };
 export type Call = { id: number; method: string; args: unknown[] };
 /** `on` says which frame is on display after the call, whether or not any of it changed. */
-export type Reply = { id: number; result?: unknown; error?: string; frame?: FramePart; on?: number };
+export type Reply = { id: number; result?: unknown; error?: string; frame?: FramePart; on?: number; stale?: [number, number, number, number][] };
 
 let core: Core | undefined;
 const ready = fetch(wasmUrl)
@@ -34,6 +34,7 @@ const ready = fetch(wasmUrl)
 function changed(core: Core, reply: Reply): FramePart | undefined {
   const shown = core.display();
   reply.on = shown.per;
+  reply.stale = shown.stale;
   const at = shown.dirty;
   if (!at || at.width <= 0 || at.height <= 0) return undefined;
   const out = new Uint8ClampedArray(at.width * at.height * 4);
