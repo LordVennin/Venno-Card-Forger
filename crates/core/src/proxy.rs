@@ -115,6 +115,7 @@ fn scale_group(group: &mut GroupLayer, s: f64, fonts: &Fonts, texts: &mut TextOu
     for layer in &mut group.children {
         match layer {
             Layer::Group(inner) => scale_group(inner, s, fonts, texts),
+            Layer::Adjustment(l) => scale_base(&mut l.base, s, texts),
             Layer::Pixel(l) => {
                 scale_base(&mut l.base, s, texts);
                 l.transform[2] *= s;

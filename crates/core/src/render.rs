@@ -389,6 +389,14 @@ impl<'a> RenderPass<'a> {
     /// Draw one layer with the layers clipped to it. Opacity and blend mode are
     /// passed in so a clipped layer can be drawn "on its own" first.
     fn draw_layer(&mut self, target: &mut Raster, layer: &Layer, clipped: &[&Layer], opacity: f32, blend: BlendMode) {
+        if let Layer::Adjustment(adjustment) = layer {
+            // It changes what is beneath it, where its masks let it, as much as its opacity says.
+            if opacity > 0.0 {
+                let mask = self.mask_coverage(layer, &target.region, MaskPart::All);
+                crate::adjust::apply(&adjustment.adjustment, &mut target.data, mask.as_deref(), opacity);
+            }
+            return;
+        }
         let base = layer.base();
         let has_effects = !base.active_effects().is_empty();
 
@@ -417,6 +425,12 @@ impl<'a> RenderPass<'a> {
         let mut content = self.masked_content(layer, &target.region);
         if let Some(content) = content.as_mut() {
             for child in clipped {
+                if let Layer::Adjustment(adjustment) = child {
+                    // Clipped, it changes only the layer it is clipped to.
+                    let mask = self.mask_coverage(child, &content.region, MaskPart::All);
+                    crate::adjust::apply(&adjustment.adjustment, &mut content.data, mask.as_deref(), child.base().opacity as f32);
+                    continue;
+                }
                 // Rendered on its own first, so its masks, effects and children are all honoured.
                 // Clipped layers blend into the base without changing its alpha.
                 let mut own = Raster::new(content.region);
@@ -579,6 +593,7 @@ impl<'a> RenderPass<'a> {
             Layer::Pixel(l) => (&l.asset, &l.transform),
             Layer::Fill(l) => (&l.asset, &l.transform),
             Layer::Art(l) => (l.asset.as_ref()?, &l.transform),
+            Layer::Adjustment(_) => return None,
         };
         let image = self.image(asset, &layer.base().name)?;
         if let Some((tx, ty)) = whole_pixel_offset(transform) {
@@ -683,6 +698,8 @@ impl<'a> RenderPass<'a> {
             Layer::Group(group) => group.children.iter().filter(|l| l.base().visible).fold(None, |acc, child| union(acc, self.layer_bounds(child))),
             Layer::Shape(shape) => self.shape_bounds(shape, 0.0),
             Layer::Text(text) => self.text_bounds(text),
+            // Everything beneath it, as far as its masks let it.
+            Layer::Adjustment(_) => Some(self.doc),
             Layer::Pixel(_) | Layer::Fill(_) | Layer::Art(_) => {
                 let (asset, m) = match layer {
                     Layer::Pixel(l) => (&l.asset, &l.transform),
@@ -960,6 +977,7 @@ impl Renderer {
                     }
                 }
                 Layer::Shape(l) => content.json(&(&l.path, &l.fill, &l.stroke)),
+                Layer::Adjustment(l) => content.json(&l.adjustment),
                 Layer::Text(l) => {
                     content.json(&(&l.bounds, &l.origin, &l.content, &l.style, &l.fit, &l.vertical_align));
                     if let Some(turn) = l.turn {
@@ -1130,7 +1148,7 @@ impl Renderer {
                             pass.image(asset, name);
                         }
                     }
-                    Layer::Shape(_) => {}
+                    Layer::Shape(_) | Layer::Adjustment(_) => {}
                 }
             }
         }

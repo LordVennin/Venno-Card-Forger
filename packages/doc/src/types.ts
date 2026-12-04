@@ -279,8 +279,25 @@ export type FillLayer = LayerBase & {
   transform: Mat3;
 };
 
-// No AdjustmentLayer: the survey found none.
-export type Layer = GroupLayer | PixelLayer | ShapeLayer | TextLayer | ArtFrameLayer | FillLayer;
+/**
+ * What an adjustment layer does. Amounts run from -1 to 1 (0: no change) unless said otherwise.
+ * Hue in degrees; with `colorize`, every pixel takes hue `hue` (0..360) at `saturation` (0..1).
+ * Levels: input black and white points (0..1) stretched to the output ones, the middle bent by
+ * `gamma` (1: straight, above 1 lighter).
+ */
+export type Adjustment =
+  | { type: "hueSaturation"; hue: number; saturation: number; lightness: number; colorize?: boolean }
+  | { type: "brightnessContrast"; brightness: number; contrast: number }
+  | { type: "levels"; inBlack: number; inWhite: number; gamma: number; outBlack: number; outWhite: number };
+
+/**
+ * A change of color applied to everything beneath it in its group (or, clipped, to the layer it is
+ * clipped to), where its masks let it, as much as its opacity says. Made in the app; the survey
+ * found none in the templates.
+ */
+export type AdjustmentLayer = LayerBase & { kind: "adjustment"; adjustment: Adjustment };
+
+export type Layer = GroupLayer | PixelLayer | ShapeLayer | TextLayer | ArtFrameLayer | FillLayer | AdjustmentLayer;
 export type LayerKind = Layer["kind"];
 
 export type AssetRef = {

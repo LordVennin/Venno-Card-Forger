@@ -599,7 +599,36 @@ pub struct FillLayer {
     pub transform: Mat3,
 }
 
-// No adjustment layers: the survey found none.
+/// A change of color applied to everything beneath it in its group (or, clipped, to the layer it
+/// is clipped to). Its masks limit where; its opacity, how much. The survey found none in the
+/// templates; they are made in the app.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AdjustmentLayer {
+    #[serde(flatten)]
+    pub base: LayerBase,
+    pub adjustment: Adjustment,
+}
+
+/// What an adjustment layer does. Amounts run from -1 to 1 (0: no change) unless said otherwise.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Adjustment {
+    /// Turn hues by `hue` degrees; move colors away from gray (or toward it); lighten toward
+    /// white (or darken toward black). With `colorize`, every pixel takes hue `hue` (0..360) at
+    /// saturation `saturation` (0..1), keeping its lightness.
+    HueSaturation {
+        hue: f64,
+        saturation: f64,
+        lightness: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        colorize: Option<bool>,
+    },
+    BrightnessContrast { brightness: f64, contrast: f64 },
+    /// Input black and white points (0..1) stretched to the output ones, with the middle bent by
+    /// `gamma` (1: straight; above 1 lighter).
+    Levels { in_black: f64, in_white: f64, gamma: f64, out_black: f64, out_white: f64 },
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Layer {
@@ -609,6 +638,7 @@ pub enum Layer {
     Text(TextLayer),
     Art(ArtFrameLayer),
     Fill(FillLayer),
+    Adjustment(AdjustmentLayer),
 }
 
 impl Layer {
@@ -620,6 +650,7 @@ impl Layer {
             Layer::Text(l) => &l.base,
             Layer::Art(l) => &l.base,
             Layer::Fill(l) => &l.base,
+            Layer::Adjustment(l) => &l.base,
         }
     }
 
@@ -631,6 +662,7 @@ impl Layer {
             Layer::Text(l) => &mut l.base,
             Layer::Art(l) => &mut l.base,
             Layer::Fill(l) => &mut l.base,
+            Layer::Adjustment(l) => &mut l.base,
         }
     }
 
@@ -646,6 +678,7 @@ impl Layer {
             Layer::Text(_) => "text",
             Layer::Art(_) => "art",
             Layer::Fill(_) => "fill",
+            Layer::Adjustment(_) => "adjustment",
         }
     }
 

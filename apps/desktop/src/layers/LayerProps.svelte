@@ -3,6 +3,7 @@
   import ColorPicker from "../ui/ColorPicker.svelte";
   import { hasNative, native } from "../lib/native";
   import { editText, setProp } from "../state/document";
+  import AdjustmentProps from "./AdjustmentProps.svelte";
   import Effects from "./Effects.svelte";
   import { ed, hex, rgb } from "../state/editor.svelte";
   import { upscaleSelected } from "../state/pictures";
@@ -31,6 +32,7 @@
     </label>
     <button class="small" onclick={() => editText(text.id)}>Type on the canvas</button>
   {/if}
+  {#if selected.kind === "adjustment"}<AdjustmentProps layer={selected} />{/if}
   {#if selected.kind === "shape" && selected.fill.type === "solid"}
     {@const shape = selected}
     <label>Color <ColorPicker value={hex(shape.fill.type === "solid" ? shape.fill.color : [0, 0, 0, 1])} title="Shape color" onchange={(c) => setProp({ fill: { type: "solid", color: rgb(c) } }, "Shape color")} /></label>
@@ -64,7 +66,7 @@
       <label title="The layer's vector mask"><input type="checkbox" checked={selected.vectorMask.enabled !== false} onchange={(e) => setProp({ vectorMask: { ...selected.vectorMask, enabled: e.currentTarget.checked } }, "Vector mask")} /> Vector mask</label>
     {/if}
   </div>
-  <Effects layer={selected} />
+  {#if selected.kind !== "adjustment"}<Effects layer={selected} />{/if}
 </div>
 
 <style>

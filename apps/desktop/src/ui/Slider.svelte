@@ -10,6 +10,7 @@
     max,
     step = 1,
     percent = false,
+    scale: shownScale,
     unit = "",
     title,
     disabled = false,
@@ -22,6 +23,8 @@
     max: number;
     step?: number;
     percent?: boolean;
+    /** Show the value multiplied by this (`percent` is 100 with a % sign). */
+    scale?: number;
     unit?: string;
     title?: string;
     disabled?: boolean;
@@ -29,8 +32,10 @@
     oninput?: (value: number) => void;
   } = $props();
 
-  const scale = $derived(percent ? 100 : 1);
-  const shown = $derived(String(Math.round(value * scale)));
+  const scale = $derived(shownScale ?? (percent ? 100 : 1));
+  // As many decimals as a step of the slider needs (gamma moves in hundredths).
+  const digits = $derived(Math.max(0, Math.min(3, -Math.floor(Math.log10(step * scale) + 1e-9))));
+  const shown = $derived((value * scale).toFixed(digits));
 
   /** A value typed into the box: kept within the slider's range, or the box goes back to what it was. */
   function typed(box: HTMLInputElement) {

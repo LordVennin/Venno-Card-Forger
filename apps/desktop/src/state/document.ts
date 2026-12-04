@@ -2,7 +2,7 @@
  * The document: reading it back from the core, choosing a layer, and the edits made from the
  * layers panel, the toolbar and the canvas (each goes through the core, so undo covers it).
  */
-import type { Effect, Layer } from "@cardsmith/doc";
+import type { Adjustment, Effect, Layer } from "@cardsmith/doc";
 import type { Edit } from "../lib/core";
 import { hasNative, native } from "../lib/native";
 import { changeOf, caretAt, spliceRuns } from "../lib/textedit";
@@ -140,6 +140,30 @@ export function newText() {
     "New text layer",
   ).then(() => editText(id));
   ed.tool = "move";
+}
+
+/** What each kind of adjustment is called, and what a new one starts as (no change). */
+export const ADJUSTMENTS: Record<Adjustment["type"], { name: string; start: Adjustment }> = {
+  hueSaturation: { name: "Hue/Saturation", start: { type: "hueSaturation", hue: 0, saturation: 0, lightness: 0 } },
+  brightnessContrast: { name: "Brightness/Contrast", start: { type: "brightnessContrast", brightness: 0, contrast: 0 } },
+  levels: { name: "Levels", start: { type: "levels", inBlack: 0, inWhite: 1, gamma: 1, outBlack: 0, outWhite: 1 } },
+};
+
+/** A new adjustment layer just above the selected one: it changes everything beneath it. */
+export function newAdjustment(type: Adjustment["type"]) {
+  if (!ed.doc) return;
+  const { name, start } = ADJUSTMENTS[type];
+  const id = newId("adjust");
+  return addLayer({ ...base(id, name), kind: "adjustment", adjustment: start }, `New ${name.toLowerCase()} layer`);
+}
+
+/** Show the selected adjustment layer doing this while a slider moves (`setAdjustment` keeps it). */
+export function tryAdjustment(adjustment: Adjustment) {
+  if (ed.active) tryEdit({ type: "setLayerProps", id: ed.active, props: { adjustment } });
+}
+
+export function setAdjustment(adjustment: Adjustment, label = "Adjust") {
+  if (ed.active) return keepTried({ type: "setLayerProps", id: ed.active, props: { adjustment } }, label);
 }
 
 export function newShape() {

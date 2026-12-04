@@ -526,6 +526,8 @@ impl Builder<'_> {
             Layer::Pixel(l) => props["transform"] = json!([l.transform[0], l.transform[1], l.transform[2] + dx, l.transform[3], l.transform[4], l.transform[5] + dy]),
             Layer::Art(l) => props["transform"] = json!([l.transform[0], l.transform[1], l.transform[2] + dx, l.transform[3], l.transform[4], l.transform[5] + dy]),
             Layer::Fill(l) => props["transform"] = json!([l.transform[0], l.transform[1], l.transform[2] + dx, l.transform[3], l.transform[4], l.transform[5] + dy]),
+            // Only its masks have a place, moved above.
+            Layer::Adjustment(_) => {}
         }
         if props.as_object().is_some_and(|p| !p.is_empty()) {
             self.set(id, props);

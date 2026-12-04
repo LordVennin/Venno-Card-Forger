@@ -74,6 +74,7 @@ fn place(layer: &mut Layer, to: &Placement) -> Result<()> {
             Layer::Art(l) => &mut l.base,
             Layer::Shape(l) => &mut l.base,
             Layer::Text(l) => &mut l.base,
+            Layer::Adjustment(l) => &mut l.base,
         };
         if let Some(mask) = &mut base.mask {
             if to.turn != 0.0 {
@@ -91,7 +92,8 @@ fn place(layer: &mut Layer, to: &Placement) -> Result<()> {
         }
     }
     match layer {
-        Layer::Group(_) => {}
+        // Only its masks have a place.
+        Layer::Group(_) | Layer::Adjustment(_) => {}
         Layer::Pixel(l) => l.transform = to.matrix(&l.transform),
         Layer::Fill(l) => l.transform = to.matrix(&l.transform),
         Layer::Art(l) => l.transform = to.matrix(&l.transform),
