@@ -15,6 +15,7 @@
     pick: "M14.5 5.5l4 4M17 3.5a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3zM15 8L5.5 17.5 5 20l2.5-.5L17 10",
     text: "M5 6V4h14v2M12 4v16M9 20h6",
     shape: "M3 9h9v12H3zM17 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+    tone: "M12 3s-6 7-6 11.5a6 6 0 0 0 12 0C18 10 12 3 12 3zM12 20.5a6 6 0 0 0 6-6",
     gradient: "M4 4h16v16H4zM8 4v16M11.5 4v16M14.5 4v16M17 4v16M19 4v16",
   } as const;
   export type IconName = keyof typeof PATHS;

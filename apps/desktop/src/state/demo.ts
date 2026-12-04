@@ -175,7 +175,7 @@ export async function demoType(want: { layer: string; keys: string; keep?: boole
  * Drag on the canvas with a tool, as a hand would: from one point to another, given as fractions
  * of the card's width and height (for the shape and gradient tools, or any other).
  */
-export async function demoDraw(want: { tool: Tool; from: [number, number]; to: [number, number] }[]) {
+export async function demoDraw(want: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]) {
   const canvas = ed.canvas;
   const doc = ed.doc;
   if (!canvas || !doc) return;
@@ -183,6 +183,8 @@ export async function demoDraw(want: { tool: Tool; from: [number, number]; to: [
     // Not while the card is still being built: the canvas takes no input then.
     while (ed.busy) await new Promise((r) => setTimeout(r, 100));
     ed.tool = step.tool;
+    // A layer to work on, by its role or id (the art, for the brushes).
+    if (step.layer) select(layerBy(step.layer)?.id);
     await tick();
     const c = canvas.getBoundingClientRect();
     // A document point to the window's: through the view, then the canvas's place.
@@ -197,4 +199,7 @@ export async function demoDraw(want: { tool: Tool; from: [number, number]; to: [
     canvas.dispatchEvent(new PointerEvent("pointerup", ev(to.x, to.y)));
     await new Promise((r) => setTimeout(r, 600));
   }
+  // What was done, for the screenshot.
+  await new Promise((r) => setTimeout(r, 3000));
+  ed.status = `History: ${ed.history?.labels.join(" · ") ?? "none"}`;
 }

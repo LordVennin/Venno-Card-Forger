@@ -12,6 +12,7 @@
     magic: "Click a color on the selected layer to erase it",
     heal: "Brush over a mark on the selected picture · [ and ] change the size",
     pick: "Click the card to take its color",
+    tone: "Brush over the card · on a layer of its own above the selected one · [ and ] size the brush",
     shape: "Drag out a shape · Shift: equal sides · it is a layer of its own",
     gradient: "Drag from start to end · Shift: eighths of a turn · over the selection, or the whole card",
   } as const;

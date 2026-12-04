@@ -18,6 +18,7 @@
       { hand: "brush", name: "Brush", icon: "brush", title: "Brush (B)" },
       { hand: "mixer", name: "Mixer", icon: "mixer", title: "Mixer brush (X): Ctrl+click the card to load the brush with that part of it, then paint with it, mixed with the colors already there. Works on a layer of its own just above the selected one." },
       { hand: "smudge", name: "Smudge", icon: "smudge", title: "Smudge (R): drag the colors under the brush along, as with a finger in wet paint. Works on a layer of its own just above the selected one, so the picture underneath is never changed." },
+      { hand: "tone", name: "Blur, sharpen, dodge and burn", icon: "tone", title: "Blur, sharpen, dodge and burn (O): soften or crisp up what is under the brush, or lighten or darken its middle tones. Works on a layer of its own just above the selected one, so the picture underneath is never changed." },
       { hand: "eraser", name: "Eraser", icon: "eraser", title: "Eraser (E)" },
       { hand: "magic", name: "Magic eraser", icon: "magic", title: "Magic eraser (W): click a color on the selected layer to erase that color where it touches the click. For cutting a character out of its background." },
     ],

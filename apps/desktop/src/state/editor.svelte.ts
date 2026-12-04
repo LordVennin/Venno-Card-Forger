@@ -14,7 +14,7 @@ import * as Sel from "../lib/selection";
 
 export type Tool = "move" | "paint" | "pick" | "select" | "magic" | "heal" | "shape" | "gradient";
 /** The tool in hand as the tool column shows it: the paint tool is one of four. */
-export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "eraser" | "magic" | "heal" | "pick" | "shape" | "gradient";
+export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "tone" | "eraser" | "magic" | "heal" | "pick" | "shape" | "gradient";
 
 /** A layer being moved, scaled or turned on the canvas. */
 export type Drag = {
@@ -100,6 +100,10 @@ class Editor {
   strength = $state(0.5);
   /** The paint tool is the mixer brush: its settings, and the patch of the card loaded into it (none: it paints its color). */
   mixing = $state(false);
+  /** The paint tool blurs, sharpens, dodges or burns what shows (`toneKind`), at `toneStrength` each dab. */
+  toning = $state(false);
+  toneKind = $state<"blur" | "sharpen" | "dodge" | "burn">("blur");
+  toneStrength = $state(0.3);
   wet = $state(0.5);
   paintLoad = $state(0.5);
   mix = $state(0.5);
@@ -146,7 +150,7 @@ class Editor {
   readonly menuLayer = $derived(this.menu && this.doc ? (find(this.menu.id)?.layer ?? null) : null);
   readonly cursorSize = $derived((this.size * this.view.scale) / dpr());
   readonly hand: Hand = $derived(
-    this.tool !== "paint" ? this.tool : this.erase ? "eraser" : this.mixing ? "mixer" : this.smudging ? "smudge" : "brush",
+    this.tool !== "paint" ? this.tool : this.erase ? "eraser" : this.mixing ? "mixer" : this.smudging ? "smudge" : this.toning ? "tone" : "brush",
   );
 
   /** Top layer first, like every layer panel, with children under their group when it is open. */

@@ -13,18 +13,21 @@ import { refine, stagePoint, toDoc, viewChanged } from "./view";
 
 /** Take a tool in hand, as the tool column names them. */
 export function chooseTool(hand: Hand) {
-  if (hand === "brush" || hand === "mixer" || hand === "smudge") paintMode(hand);
+  if (hand === "brush" || hand === "mixer" || hand === "smudge" || hand === "tone") paintMode(hand);
   else if (hand === "eraser") paintMode("erase");
   else ed.tool = hand;
 }
 
 /** Choose the paint tool's mode: brush, eraser, smudge or mixer brush. */
-export function paintMode(mode: "brush" | "erase" | "smudge" | "mixer") {
+export function paintMode(mode: "brush" | "erase" | "smudge" | "mixer" | "tone") {
   ed.tool = "paint";
   ed.erase = mode === "erase";
   ed.smudging = mode === "smudge";
   ed.mixing = mode === "mixer";
+  ed.toning = mode === "tone";
 }
+
+export const TONE_NAMES = { blur: "Blur", sharpen: "Sharpen", dodge: "Dodge", burn: "Burn" } as const;
 
 let panning: { x: number; y: number } | null = null;
 let strokeCore: number[] = [];
@@ -34,7 +37,7 @@ let selecting: { x: number; y: number } | null = null;
 
 function brush(): Brush {
   const n = parseInt(ed.color.slice(1), 16);
-  return { size: ed.size, hardness: ed.hardness, opacity: ed.opacity, erase: ed.erase, restore: ed.erase && ed.restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255], smudge: ed.smudging && !ed.erase, strength: ed.strength, mixer: ed.mixing && !ed.erase, wet: ed.wet, load: ed.paintLoad, mix: ed.mix };
+  return { size: ed.size, hardness: ed.hardness, opacity: ed.opacity, erase: ed.erase, restore: ed.erase && ed.restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255], smudge: ed.smudging && !ed.erase, strength: ed.toning ? ed.toneStrength : ed.strength, mixer: ed.mixing && !ed.erase, wet: ed.wet, load: ed.paintLoad, mix: ed.mix, ...(ed.toning && !ed.erase ? { tone: ed.toneKind } : {}) };
 }
 
 // Pointer positions arrive faster than the screen redraws. They are kept here and the core is
@@ -93,10 +96,15 @@ function strokePoints(events: PointerEvent[]) {
   for (const e of events) {
     const p = toDoc(e);
     // Mice report no pressure; pens and touch do.
-    waiting.push([p.x, p.y, e.pointerType === "mouse" ? 1 : Math.max(e.pressure, 0.05)]);
+    (holding ?? waiting).push([p.x, p.y, e.pointerType === "mouse" ? 1 : Math.max(e.pressure, 0.05)]);
   }
-  frame ||= requestAnimationFrame(onFrame);
+  if (!holding) frame ||= requestAnimationFrame(onFrame);
 }
+
+/** The last stroke being finished (its last points painted, then ended), while that lasts. */
+let ending: Promise<void> | null = null;
+/** The points of a stroke begun while the last was still finishing, kept until it can begin. */
+let holding: [number, number, number][] | null = null;
 
 // ---- moving and scaling ------------------------------------------------------------
 
@@ -383,12 +391,30 @@ export function pointerDown(e: PointerEvent) {
   // The stroke is begun with the core, which takes a moment; the points that arrive meanwhile
   // are kept and painted as soon as it has.
   live.painting = true;
-  strokeReady = false;
-  strokeCore = [];
-  hurry = 1;
-  strokeBlit = [];
+  const id = ed.active;
+  const begin = () => {
+    strokeReady = false;
+    strokeCore = [];
+    hurry = 1;
+    strokeBlit = [];
+    return beginStroke(id);
+  };
+  if (ending) {
+    // The last stroke is still being finished (a large brush can take a moment): this one's
+    // points are kept aside and painted once it has begun, after that.
+    holding = [];
+    strokePoints([e]);
+    starting = ending.then(() => {
+      const kept = holding ?? [];
+      holding = null;
+      const started = begin();
+      waiting.push(...kept);
+      return started;
+    });
+    return;
+  }
   strokePoints([e]);
-  starting = beginStroke(ed.active);
+  starting = begin();
 }
 
 async function beginStroke(layer: string) {
@@ -398,7 +424,9 @@ async function beginStroke(layer: string) {
     // Color goes on a paint layer. With any other layer selected, the brush gets a new one of its own on top;
     // a smudge gets one just above the selected layer, so it smudges that and what is beneath, not the frame over it.
     if (!ed.erase && !layer.startsWith("paint-")) {
-      layer = ed.smudging || ed.mixing ? await core.addPaintLayerAbove(ed.mixing ? "Mixer" : "Smudge", layer) : await core.addPaintLayer("Paint");
+      const above = ed.smudging || ed.mixing || ed.toning;
+      const name = ed.mixing ? "Mixer" : ed.toning ? TONE_NAMES[ed.toneKind] : "Smudge";
+      layer = above ? await core.addPaintLayerAbove(name, layer) : await core.addPaintLayer("Paint");
       ed.active = layer;
       await refresh();
     }
@@ -476,16 +504,24 @@ export async function pointerUp(e?: PointerEvent) {
   selecting = null;
   down = false;
   // A stroke that is still being begun is let finish beginning, so its points have somewhere to go.
-  await starting;
+  const begun = starting;
   starting = null;
-  await flush();
-  await endDrag(e);
-  if (!live.painting || !ed.core) return;
+  const painting = live.painting;
   live.painting = false;
-  strokeReady = false;
-  await ed.core.strokeEnd(ed.erase ? (ed.restore ? "Restore" : "Eraser") : ed.smudging ? "Smudge" : ed.mixing ? "Mixer brush" : "Brush");
-  ed.timings = { core: strokeCore, blit: strokeBlit };
-  await refresh();
+  const label = ed.erase ? (ed.restore ? "Restore" : "Eraser") : ed.smudging ? "Smudge" : ed.mixing ? "Mixer brush" : ed.toning ? TONE_NAMES[ed.toneKind] : "Brush";
+  const finish = (async () => {
+    await begun;
+    await flush();
+    await endDrag(e);
+    if (!painting || !ed.core) return;
+    strokeReady = false;
+    await ed.core.strokeEnd(label);
+    ed.timings = { core: strokeCore, blit: strokeBlit };
+    await refresh();
+  })();
+  if (painting) ending = finish;
+  await finish;
+  if (ending === finish) ending = null;
 }
 
 export function wheel(e: WheelEvent) {

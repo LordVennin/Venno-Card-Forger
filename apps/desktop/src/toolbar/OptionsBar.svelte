@@ -5,6 +5,7 @@
   import EraserOptions from "./EraserOptions.svelte";
   import HealOptions from "./HealOptions.svelte";
   import ShapeOptions from "./ShapeOptions.svelte";
+  import ToneOptions from "./ToneOptions.svelte";
   import GradientOptions from "./GradientOptions.svelte";
   import MagicOptions from "./MagicOptions.svelte";
   import MixerOptions from "./MixerOptions.svelte";
@@ -14,7 +15,7 @@
 
   // The options bar: the tool in hand and only its settings, in one row of fixed height, and
   // what can be done with the selection on the right while there is one.
-  const NAMES = { move: "Move", select: "Select", brush: "Brush", mixer: "Mixer brush", smudge: "Smudge", eraser: "Eraser", magic: "Magic eraser", heal: "Spot healing", pick: "Eyedropper", shape: "Shape", gradient: "Gradient" } as const;
+  const NAMES = { move: "Move", select: "Select", brush: "Brush", mixer: "Mixer brush", smudge: "Smudge", eraser: "Eraser", magic: "Magic eraser", heal: "Spot healing", pick: "Eyedropper", shape: "Shape", gradient: "Gradient", tone: "Tone" } as const;
 
   // The selection's actions fold into one button when the row has too little room for them. Their
   // full width is remembered from when they were last shown whole, so the choice does not flicker.
@@ -41,6 +42,7 @@
       {:else if ed.hand === "eraser"}<EraserOptions />
       {:else if ed.hand === "magic"}<MagicOptions />
       {:else if ed.hand === "heal"}<HealOptions />
+      {:else if ed.hand === "tone"}<ToneOptions />
       {:else if ed.hand === "shape"}<ShapeOptions />
       {:else if ed.hand === "gradient"}<GradientOptions />
       {:else if ed.hand === "pick"}

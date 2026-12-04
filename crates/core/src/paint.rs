@@ -14,7 +14,7 @@
 //! runs out along the stroke.
 
 use crate::raster::{Image, Raster, Region};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Undo data is kept per block of this many pixels, so a long thin stroke stores only what it crossed.
@@ -51,6 +51,24 @@ pub struct Brush {
     pub load: f32,
     /// 0..1, mixer brush: how much of what it lays down is the color picked up, not its own paint.
     pub mix: f32,
+    /// Blur, sharpen, dodge or burn what shows under the brush (at `strength` each dab), laid down
+    /// on the stroke's own layer, as a smudge is.
+    #[serde(default)]
+    pub tone: Option<ToneTool>,
+}
+
+/// The brushes that change what shows under them rather than paint a color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToneTool {
+    /// Softens: each dab lays down the average of a small square around each pixel.
+    Blur,
+    /// Steepens edges: each pixel pushed away from that average.
+    Sharpen,
+    /// Lightens the middle tones, leaving black and white.
+    Dodge,
+    /// Darkens the middle tones, leaving black and white.
+    Burn,
 }
 
 /// Paint loaded into a mixer brush: a square patch of straight RGBA, laid down centered on
@@ -63,7 +81,7 @@ pub struct Load {
 
 impl Default for Brush {
     fn default() -> Self {
-        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5, mixer: false, wet: 0.5, load: 0.5, mix: 0.5 }
+        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5, mixer: false, wet: 0.5, load: 0.5, mix: 0.5, tone: None }
     }
 }
 
@@ -214,7 +232,7 @@ impl Stroke {
 
     /// Whether this stroke smudges or mixes, and so needs to see what is beneath its layer ([`Stroke::reach`]).
     pub fn smudges(&self) -> bool {
-        self.brush.smudge || self.brush.mixer
+        self.brush.smudge || self.brush.mixer || self.brush.tone.is_some()
     }
 
     /// The part of the image (and beyond it) a smudge to (x, y) will look at: what lies beneath
@@ -241,7 +259,7 @@ impl Stroke {
     /// a smudge picks up the layer as it shows over that. Painting and erasing ignore it.
     pub fn line_to_over(&mut self, image: &mut Image, x: f32, y: f32, pressure: f32, under: Option<&Raster>) -> Option<Region> {
         let radius = (self.brush.size * pressure.clamp(0.0, 1.0) / 2.0).max(0.5);
-        let hurry = if self.brush.smudge || self.brush.mixer { self.hurry } else { 1.0 };
+        let hurry = if self.smudges() { self.hurry } else { 1.0 };
         let step = (self.brush.size * self.brush.spacing * hurry).max(1.0);
         let mut changed = None;
         match self.last {
@@ -440,7 +458,111 @@ impl Stroke {
         area
     }
 
+    /// One blur, sharpen, dodge or burn dab: what shows under the brush (the layer over what is
+    /// beneath it) is changed, and the change is laid down on the layer through the brush's shape,
+    /// `strength` of the way.
+    fn tone_dab(&mut self, tool: ToneTool, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
+        let whole = Region::new(0, 0, image.w, image.h);
+        let area = Region::new((cx - radius - 1.0).floor() as i32, (cy - radius - 1.0).floor() as i32, (radius * 2.0 + 3.0).ceil() as i32, (radius * 2.0 + 3.0).ceil() as i32).intersect(&whole)?;
+        self.keep_before(image, &area);
+        // Each pixel is passed over by about one dab per step the brush moves across it, and each
+        // works on what the last left: share the strength out so one pass does about that much.
+        let steps = (self.brush.size / (self.brush.size * self.brush.spacing * self.hurry).max(1.0)).max(1.0);
+        let strength = 1.0 - (1.0 - self.brush.strength.clamp(0.0, 0.95)).powf(1.0 / steps);
+        let inner = radius * self.brush.hardness.clamp(0.0, 1.0);
+        let fade = radius - inner;
+        // Blurring looks at a small square around each pixel, which grows a little with the brush.
+        let k = if matches!(tool, ToneTool::Blur | ToneTool::Sharpen) { ((radius / 6.0).round() as i32).clamp(1, 12) } else { 0 };
+        let (aw, ah) = (area.w as usize, area.h as usize);
+        let (w, h) = (aw + 2 * k as usize, ah + 2 * k as usize);
+        let mut src = vec![[0f32; 4]; w * h];
+        for (row, line) in src.chunks_exact_mut(w).enumerate() {
+            shows_row(image, under, area.y - k + row as i32, area.x - k, line);
+        }
+        // The average over the square, by a running sum along rows and then down columns.
+        let blurred = (k > 0).then(|| {
+            let n = (2 * k + 1) as f32;
+            let mut across = vec![[0f32; 4]; aw * h];
+            for row in 0..h {
+                let line = &src[row * w..(row + 1) * w];
+                let mut sum = [0f32; 4];
+                for v in &line[..2 * k as usize] {
+                    (0..4).for_each(|c| sum[c] += v[c]);
+                }
+                for x in 0..aw {
+                    let (add, drop) = (line[x + 2 * k as usize], (x > 0).then(|| line[x - 1]));
+                    (0..4).for_each(|c| sum[c] += add[c] - drop.map_or(0.0, |d| d[c]));
+                    across[row * aw + x] = sum.map(|v| v / n);
+                }
+            }
+            let mut out = vec![[0f32; 4]; aw * ah];
+            for x in 0..aw {
+                let mut sum = [0f32; 4];
+                for row in 0..2 * k as usize {
+                    (0..4).for_each(|c| sum[c] += across[row * aw + x][c]);
+                }
+                for y in 0..ah {
+                    let add = across[(y + 2 * k as usize) * aw + x];
+                    let drop = (y > 0).then(|| across[(y - 1) * aw + x]);
+                    (0..4).for_each(|c| sum[c] += add[c] - drop.map_or(0.0, |d| d[c]));
+                    out[y * aw + x] = sum.map(|v| v / n);
+                }
+            }
+            out
+        });
+        let stride = image.w as usize;
+        for y in 0..ah {
+            let py = area.y + y as i32;
+            let dy = py as f32 + 0.5 - cy;
+            for x in 0..aw {
+                let px = area.x + x as i32;
+                let dx = px as f32 + 0.5 - cx;
+                let a = coverage((dx * dx + dy * dy).sqrt(), radius, inner, fade) * strength;
+                if a <= 0.0 {
+                    continue;
+                }
+                let shown = src[(y + k as usize) * w + x + k as usize];
+                if shown[3] <= 0.0 {
+                    continue;
+                }
+                let target = match tool {
+                    ToneTool::Blur => blurred.as_ref().map_or(shown, |b| b[y * aw + x]),
+                    ToneTool::Sharpen => {
+                        let b = blurred.as_ref().map_or(shown, |b| b[y * aw + x]);
+                        let alpha = shown[3];
+                        [0, 1, 2, 3].map(|c| if c == 3 { alpha } else { (shown[c] * 2.0 - b[c]).clamp(0.0, alpha) })
+                    }
+                    ToneTool::Dodge | ToneTool::Burn => {
+                        // A curve on how light the color is (the middle moves, black and white stay),
+                        // keeping its hue: burning moves the color toward black, dodging toward white,
+                        // as far as its lightness moved.
+                        let alpha = shown[3];
+                        let rgb = [0, 1, 2].map(|c| (shown[c] / alpha).clamp(0.0, 1.0));
+                        let l = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+                        let out = if tool == ToneTool::Dodge {
+                            let to = l.powf(0.6);
+                            let k = if l < 1.0 { (1.0 - to) / (1.0 - l) } else { 1.0 };
+                            rgb.map(|c| 1.0 - (1.0 - c) * k)
+                        } else {
+                            let to = l.powf(1.0 / 0.6);
+                            let k = if l > 0.0 { to / l } else { 1.0 };
+                            rgb.map(|c| c * k)
+                        };
+                        [out[0] * alpha, out[1] * alpha, out[2] * alpha, alpha]
+                    }
+                };
+                let i = (py as usize * stride + px as usize) * 4;
+                let laid = mixed(premultiplied(&image.data[i..i + 4]), target, a);
+                image.data[i..i + 4].copy_from_slice(&straight(laid));
+            }
+        }
+        Some(area)
+    }
+
     fn dab(&mut self, image: &mut Image, cx: f32, cy: f32, radius: f32, under: Option<&Raster>) -> Option<Region> {
+        if let Some(tool) = self.brush.tone.filter(|_| !self.brush.erase) {
+            return self.tone_dab(tool, image, cx, cy, radius, under);
+        }
         if self.brush.smudge || self.brush.mixer {
             return self.wet_dab(image, cx, cy, radius, under);
         }
@@ -757,6 +879,68 @@ mod tests {
         // Where the green was already showing, the layer adds green over green: no change to what is seen.
         let [r, g, b, _] = px(&layer, 20, 10);
         assert!(r == 0 && b == 0 && g == 200, "{:?}", [r, g, b]);
+    }
+
+    /// An empty paint layer over a picture of black on the left half and white on the right, with a gray band.
+    fn over_stripes() -> (Image, Raster) {
+        let layer = blank(60, 30, [0, 0, 0, 0]);
+        let mut under = Raster::new(Region::new(-20, -20, 100, 70));
+        for y in -20..50 {
+            for x in -20..80 {
+                let i = under.region.index(x, y) * 4;
+                let v = if (20..24).contains(&y) { 128 } else if x < 30 { 0 } else { 255 };
+                under.data[i..i + 4].copy_from_slice(&[v, v, v, 255]);
+            }
+        }
+        (layer, under)
+    }
+    fn shows(layer: &Image, under: &Raster, x: i32, y: i32) -> [u8; 4] {
+        straight(shows_at(layer, Some(under), x, y))
+    }
+    fn tone(tool: ToneTool, strength: f32) -> Brush {
+        Brush { size: 16.0, hardness: 1.0, tone: Some(tool), strength, ..Brush::default() }
+    }
+
+    #[test]
+    fn the_blur_brush_softens_an_edge_on_its_own_layer() {
+        let (mut layer, under) = over_stripes();
+        let mut stroke = Stroke::new(&layer, tone(ToneTool::Blur, 1.0));
+        assert!(stroke.smudges(), "it needs to see what is beneath");
+        // Brushed back and forth over the edge a few times, as blurring is done.
+        for y in [6.0, 14.0, 6.0, 14.0, 6.0, 14.0, 6.0, 14.0, 10.0] {
+            stroke.line_to_over(&mut layer, 30.0, y, 1.0, Some(&under));
+        }
+        // Black and white meet in gray steps at the edge; far from it nothing changes.
+        let (left, right) = (shows(&layer, &under, 28, 10)[0], shows(&layer, &under, 31, 10)[0]);
+        assert!(left > 20 && left < 128 && right > 128 && right < 235, "{left} {right}");
+        assert_eq!(shows(&layer, &under, 5, 10), [0, 0, 0, 255]);
+        assert_eq!(px(&layer, 5, 10)[3], 0, "the layer is untouched away from the brush");
+    }
+
+    #[test]
+    fn the_sharpen_brush_steepens_an_edge() {
+        let (mut layer, under) = over_stripes();
+        // Along the gray band (rows 20 to 23) on black: the band's edge is pushed away from the black
+        // beside it, and the black beside it gets no lighter.
+        let mut stroke = Stroke::new(&layer, tone(ToneTool::Sharpen, 1.0));
+        stroke.line_to_over(&mut layer, 10.0, 22.0, 1.0, Some(&under));
+        stroke.line_to_over(&mut layer, 20.0, 22.0, 1.0, Some(&under));
+        assert!(shows(&layer, &under, 15, 20)[0] > 150, "{:?}", shows(&layer, &under, 15, 20));
+        assert_eq!(shows(&layer, &under, 15, 19)[0], 0);
+    }
+
+    #[test]
+    fn dodge_lightens_and_burn_darkens_the_middle_tones_but_not_black_or_white() {
+        for (tool, lighter) in [(ToneTool::Dodge, true), (ToneTool::Burn, false)] {
+            let (mut layer, under) = over_stripes();
+            let mut stroke = Stroke::new(&layer, tone(tool, 1.0));
+            stroke.line_to_over(&mut layer, 10.0, 22.0, 1.0, Some(&under));
+            stroke.line_to_over(&mut layer, 50.0, 22.0, 1.0, Some(&under));
+            let gray = shows(&layer, &under, 20, 22)[0];
+            assert!(if lighter { gray > 140 } else { gray < 116 }, "{tool:?}: {gray}");
+            assert_eq!(shows(&layer, &under, 20, 17)[0], 0, "{tool:?} leaves black");
+            assert_eq!(shows(&layer, &under, 40, 17)[0], 255, "{tool:?} leaves white");
+        }
     }
 
     #[test]

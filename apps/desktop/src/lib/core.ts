@@ -155,6 +155,8 @@ export type Brush = {
   load?: number;
   /** 0..1, mixer brush: how much of what it lays down is the color picked up rather than its own paint. */
   mix?: number;
+  /** Blur, sharpen, dodge or burn what shows under the brush, at `strength` each dab (on a paint layer, as a smudge). */
+  tone?: "blur" | "sharpen" | "dodge" | "burn";
 };
 
 /** An edit, as the core's `Edit` enum serializes. */
