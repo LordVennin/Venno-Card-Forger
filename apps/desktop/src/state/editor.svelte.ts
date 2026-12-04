@@ -16,6 +16,30 @@ export type Tool = "move" | "paint" | "pick" | "select" | "magic" | "heal" | "sh
 /** The tool in hand as the tool column shows it: the paint tool is one of four. */
 export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "tone" | "eraser" | "magic" | "heal" | "pick" | "shape" | "gradient";
 
+/**
+ * A text layer being typed into on the canvas. `kind` says what the typing changes: the layer's
+ * own words (`layer`: tried as typed, one step when kept); a card's name, type line or P/T (`field`:
+ * the same, written into the card when kept); a card's rules, flavor or cost (`source`: written into
+ * the card and the card built again at each change, symbols and all, `map` placing the typed text
+ * on the drawn one); or a credit line (`line`: the same, one character for one). `text` is what is
+ * typed, `was` what it was; `anchor` and `focus` are places in it.
+ */
+export type Typing = {
+  id: string;
+  name: string;
+  kind: "layer" | "field" | "source" | "line";
+  /** For `field` and `source`, the card's field ("name", "oracle_text", …); for `line`, the line's role. */
+  field?: string;
+  content: RichText;
+  text: string;
+  was: string;
+  map?: number[];
+  carets: Carets | null;
+  anchor: number;
+  focus: number;
+  changed: boolean;
+};
+
 /** A layer being moved, scaled or turned on the canvas. */
 export type Drag = {
   id: string;
@@ -87,7 +111,7 @@ class Editor {
    * (`anchor` where it began, `focus` where the caret is). `field`: a card's own text, written
    * into the card form when done.
    */
-  typing = $state<{ id: string; name: string; field?: string; content: RichText; text: string; carets: Carets | null; anchor: number; focus: number; changed: boolean } | null>(null);
+  typing = $state<Typing | null>(null);
   /** A card field the card panel should put the cursor in (after a double-click on its text on the canvas). */
   focusField = $state<string | null>(null);
   /** The loaded fonts' names, read when the document is re-read, not every time the panel is drawn. */

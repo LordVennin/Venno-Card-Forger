@@ -79,7 +79,12 @@ type Exports = {
 /** Where the art sits and what of it to trust, in document pixels, for whoever makes the fill. */
 export type FillInfo = { artAsset: string; artPosition: [number, number]; artScale: number; canvas: [number, number]; keep: [number, number, number, number] };
 /** What building a card reports. `build` names it; a fill made for it is given back with that number. `fillKept`: the art has not moved, so the fill already there was kept. */
-export type BuildReport = { build: number; warnings: string[]; fill: FillInfo | null; fillKept: boolean; /** The collector, set and artist lines the card shows, each to edit whole. */ lines: CreditLine[] };
+export type BuildReport = { build: number; warnings: string[]; fill: FillInfo | null; fillKept: boolean; /** The collector, set and artist lines the card shows, each to edit whole. */ lines: CreditLine[]; /** Text layers drawn from the card's fields, for typing them on the card. */ texts: TextSource[] };
+/**
+ * A text layer drawn from fields of the card (its rules and flavor, its cost): each part's text as
+ * typed, and for each place in it (and after its end) the place in the layer's drawn text it shows at.
+ */
+export type TextSource = { id: string; role: string; parts: { field: string; text: string; map: number[] }[] };
 /** A credit line on the card, by the role of its layer ("card.collector", "card.legal", "card.artist", "card.set"); the artist's brush is written as ✒. */
 export type CreditLine = { role: string; name: string; text: string };
 /**

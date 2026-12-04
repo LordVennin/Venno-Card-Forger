@@ -151,3 +151,33 @@ export function wordAt(text: string, at: number): [number, number] {
   while (b < chars.length && kind(chars[b]) === k) b++;
   return [a, b];
 }
+
+/**
+ * A card's field typed on the card: `map` gives, for each place in the typed text, the place in
+ * the drawn text it shows at (a symbol typed as `{T}` is drawn as a character or two of the symbol
+ * font). These go between the two; with no map, the two are the same.
+ */
+export const toDrawn = (map: number[] | undefined, at: number) => (map ? (map[Math.max(0, Math.min(map.length - 1, at))] ?? 0) : at);
+
+/**
+ * The typed place that shows nearest a drawn one. Of several that show there (inside a symbol's
+ * braces, and after them), the last: just after the symbol, where typing would go.
+ */
+export function toTyped(map: number[] | undefined, drawn: number): number {
+  if (!map) return drawn;
+  let best = 0;
+  for (let i = 0; i < map.length; i++) if (Math.abs(map[i]! - drawn) <= Math.abs(map[best]! - drawn)) best = i;
+  return best;
+}
+
+/** Which of a text's parts (rules, flavor) a drawn place belongs to: the one whose drawn span holds it, or the nearest. */
+export function partAt(parts: { map: number[] }[], drawn: number): number {
+  let best = 0;
+  let distance = Infinity;
+  parts.forEach((p, i) => {
+    const [a, b] = [p.map[0] ?? 0, p.map[p.map.length - 1] ?? 0];
+    const d = drawn < a ? a - drawn : drawn > b ? drawn - b : 0;
+    if (d < distance) [best, distance] = [i, d];
+  });
+  return best;
+}

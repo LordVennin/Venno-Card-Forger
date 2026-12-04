@@ -1,7 +1,7 @@
 <script lang="ts">
   import { commitText, typed } from "../state/document";
   import { capture, dpr, ed } from "../state/editor.svelte";
-  import { caretAt, lineEdge, lineStep, points, selectionBoxes, units, wordAt } from "../lib/textedit";
+  import { caretAt, lineEdge, lineStep, points, selectionBoxes, toDrawn, toTyped, units, wordAt } from "../lib/textedit";
 
   // Typing into a text layer where it sits: the words change on the card as they are typed. Keys go
   // to a text box no one sees (so pasting, other keyboard layouts and accents work as anywhere);
@@ -35,7 +35,11 @@
   }
 
   const last = $derived(carets ? carets.x.length - 1 : 0);
-  const at = (i: number) => Math.max(0, Math.min(last, i));
+  /** A place in what is typed, as a place in the drawn text (they differ where symbols are typed in braces). */
+  const at = (i: number) => Math.max(0, Math.min(last, toDrawn(t.map, i)));
+  /** A place in the drawn text (a click, a line's end) as a place in what is typed. */
+  const typedAt = (drawn: number) => toTyped(t.map, drawn);
+  const end = $derived([...t.text].length);
   /** The caret's line on screen. */
   const caret = $derived.by(() => {
     if (!carets) return null;
@@ -96,7 +100,8 @@
 
   function key(e: KeyboardEvent) {
     e.stopPropagation();
-    const single = !!t.field;
+    // A name, a type line, a P/T, a cost and a credit line are one line: Enter is done.
+    const single = t.kind === "field" || t.kind === "line" || t.field === "mana_cost";
     if (e.key === "Escape") {
       e.preventDefault();
       void commitText(false);
@@ -105,10 +110,10 @@
       void commitText(true);
     } else if (carets && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
-      moveTo(lineStep(carets, at(t.focus), e.key === "ArrowUp" ? -1 : 1), e.shiftKey);
+      moveTo(typedAt(lineStep(carets, at(t.focus), e.key === "ArrowUp" ? -1 : 1)), e.shiftKey);
     } else if (carets && (e.key === "Home" || e.key === "End") && !e.ctrlKey) {
       e.preventDefault();
-      moveTo(lineEdge(carets, at(t.focus), e.key === "End"), e.shiftKey);
+      moveTo(typedAt(lineEdge(carets, at(t.focus), e.key === "End")), e.shiftKey);
     } else {
       // Left, right, Ctrl+A and the rest move the box's own selection; read it once they have.
       setTimeout(read, 0);
@@ -129,7 +134,7 @@
     e.preventDefault();
     box?.focus();
     const p = docPoint(e);
-    const i = caretAt(carets, p.x, p.y);
+    const i = typedAt(caretAt(carets, p.x, p.y));
     if (e.detail === 2) {
       const [a, b] = wordAt(t.text, i);
       ed.typing!.anchor = a;
@@ -138,7 +143,7 @@
     }
     if (e.detail >= 3) {
       ed.typing!.anchor = 0;
-      ed.typing!.focus = last;
+      ed.typing!.focus = end;
       return;
     }
     moveTo(i, e.shiftKey);
@@ -148,7 +153,7 @@
   function move(e: PointerEvent) {
     if (!selecting || !carets) return;
     const p = docPoint(e);
-    moveTo(caretAt(carets, p.x, p.y), true);
+    moveTo(typedAt(caretAt(carets, p.x, p.y)), true);
   }
 </script>
 

@@ -14,11 +14,14 @@ import { copySelection, eraseSelection, featherSelection, invertSelection, wandA
 /** The card's art layer, wherever it is in the tree. */
 const art = () => layerBy("card.art");
 
-/** A layer by its role or id, wherever it is in the tree. */
+/** A layer by its role or id, wherever it is in the tree (a visible one first, as templates keep hidden spares). */
 function layerBy(key: string): Layer | undefined {
+  return find(key, true) ?? find(key, false);
+}
+function find(key: string, shown: boolean): Layer | undefined {
   const walk = (list: Layer[]): Layer | undefined => {
     for (const l of list) {
-      if (l.role === key || l.id === key) return l;
+      if ((l.role === key || l.id === key) && (!shown || l.visible)) return l;
       if (l.kind === "group") {
         const inner = walk(l.children);
         if (inner) return inner;

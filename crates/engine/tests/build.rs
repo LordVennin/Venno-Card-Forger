@@ -1000,3 +1000,21 @@ fn a_saved_card_is_taken_up_again_with_its_fields_and_hand_changes() {
     let plain = Session::with_fonts(template().doc, Default::default(), fonts());
     assert!(Workbench::resume(template(), &plain).is_err());
 }
+
+#[test]
+fn the_build_says_where_the_cards_own_fields_are_typed_on_the_card() {
+    let flavored = card(json!({ "oracle_text": "{T}: a", "flavor_text": "d", "mana_cost": "{1}{W}" }));
+    let template = template();
+    let built = build_card(&template, &flavored, &fonts(), &Options::default()).unwrap();
+    let rules = built.sources.iter().find(|s| s.role == "card.rules").expect("the rules box is typed as the card's rules and flavor");
+    assert_eq!(rules.id, "rules-c"); // a creature's rules box
+    assert_eq!(rules.parts.iter().map(|p| p.field.as_str()).collect::<Vec<_>>(), ["oracle_text", "flavor_text"]);
+    assert_eq!(rules.parts[0].text, "{T}: a");
+    assert_eq!(rules.parts[0].map.len(), "{T}: a".len() + 1);
+    let mana = built.sources.iter().find(|s| s.role == "card.mana").expect("the cost is typed as the card's cost");
+    assert_eq!((mana.parts[0].field.as_str(), mana.parts[0].text.as_str()), ("mana_cost", "{1}{W}"));
+    // Rules with their reminder text taken out are not the card's rules as typed: not offered.
+    let reminder = card(json!({ "oracle_text": "a (b)" }));
+    let built = build_card(&template, &reminder, &fonts(), &Options { remove_reminder: true, ..Options::default() }).unwrap();
+    assert!(built.sources.iter().all(|s| s.parts.iter().all(|p| p.field != "oracle_text")));
+}

@@ -349,6 +349,12 @@ pub struct FormattedText {
     /// Which paragraph the flavor text starts at, when there is flavor text
     /// below rules text. The divider goes between it and the one before.
     pub flavor_paragraph: Option<usize>,
+    /// For each place in the rules text as typed (before each character, counted in characters,
+    /// and after the last), the place in the drawn text it shows at: where a caret goes when the
+    /// text is typed on the card. A place inside a symbol's braces is after the symbol.
+    pub rules_map: Vec<usize>,
+    /// The same for the flavor text (its asterisks are not drawn).
+    pub flavor_map: Vec<usize>,
 }
 
 #[derive(Clone, PartialEq, Default)]
@@ -367,7 +373,10 @@ pub fn format_rules_text(rules: &str, flavor: &str, format: &RulesFormat) -> For
     let rules = rules.replace("\r\n", "\n").replace('\r', "\n");
     let mut flavor = flavor.replace("\r\n", "\n").replace('\r', "\n");
     let mut cells: Vec<(char, Attr)> = Vec::new();
+    // Which typed character each drawn one came from: (in the flavor?, character index).
+    let mut from: Vec<(bool, usize)> = Vec::new();
     let mut unknown_symbols = Vec::new();
+    let char_at = |text: &str, byte: usize| text[..byte].chars().count();
 
     // Rules text: symbols and italics.
     let italics = italic_ranges(&rules);
@@ -383,37 +392,46 @@ pub fn format_rules_text(rules: &str, flavor: &str, format: &RulesFormat) -> For
                 Some((chars, colors)) => {
                     for (i, (ch, color)) in chars.chars().zip(colors).enumerate() {
                         cells.push((ch, Attr { color: Some(color), symbol: Some((symbol.to_string(), i)), ..Attr::default() }));
+                        from.push((false, char_at(&rules, at)));
                     }
                 }
                 None => {
                     if !unknown_symbols.iter().any(|s| s == symbol) {
                         unknown_symbols.push(symbol.to_string());
                     }
-                    cells.extend(symbol[1..close].chars().map(|ch| (ch, plain(at))));
+                    let first = char_at(&rules, at) + 1;
+                    for (i, ch) in symbol[1..close].chars().enumerate() {
+                        cells.push((ch, plain(at)));
+                        from.push((false, first + i));
+                    }
                 }
             }
             at += close + 1;
         } else {
             let ch = rest.chars().next().expect("at is inside the text");
             cells.push((ch, plain(at)));
+            from.push((false, char_at(&rules, at)));
             at += ch.len_utf8();
         }
     }
 
     // Flavor text: italic, except between pairs of asterisks.
+    let flavor_chars = flavor.chars().count();
     let rules_paragraphs = if rules.is_empty() { 0 } else { rules.split('\n').count() };
     if !flavor.is_empty() {
         if !rules.is_empty() {
             cells.push(('\n', Attr::default()));
+            from.push((false, rules.chars().count()));
         }
         let toggles = flavor.matches('*').count() >= 2;
         let mut italic = true;
-        for ch in flavor.chars() {
+        for (i, ch) in flavor.chars().enumerate() {
             if ch == '*' && toggles {
                 italic = !italic;
                 continue;
             }
             cells.push((ch, Attr { italic, color: format.flavor_color, ..Attr::default() }));
+            from.push((true, i));
         }
         if toggles {
             flavor = flavor.replace('*', "");
@@ -497,5 +515,13 @@ pub fn format_rules_text(rules: &str, flavor: &str, format: &RulesFormat) -> For
         }
     }
 
-    FormattedText { content: RichText { runs, paragraphs }, unknown_symbols, flavor_paragraph }
+    // Each typed place shows before the first drawn character typed at or after it. (The line
+    // break between rules and flavor counts as typed at the end of the rules.)
+    let map = |flavor_part: bool, count: usize, end: usize| -> Vec<usize> {
+        (0..=count).map(|i| from.iter().position(|&(f, at)| f == flavor_part && at >= i).unwrap_or(end)).collect()
+    };
+    let rules_end = from.iter().filter(|(f, _)| !f).count();
+    let rules_map = map(false, rules.chars().count(), rules_end);
+    let flavor_map = map(true, flavor_chars, cells.len());
+    FormattedText { content: RichText { runs, paragraphs }, unknown_symbols, flavor_paragraph, rules_map, flavor_map }
 }

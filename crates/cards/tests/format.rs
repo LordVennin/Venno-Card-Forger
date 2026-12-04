@@ -165,3 +165,42 @@ fn empty_text_gives_empty_rich_text() {
     let out = format_rules_text("", "", &format());
     assert!(out.content.runs.is_empty() && out.content.paragraphs.is_empty());
 }
+
+/// The drawn text: every run's characters, in order.
+fn drawn(f: &FormattedText) -> Vec<char> {
+    f.content.runs.iter().flat_map(|r| r.text.chars()).collect()
+}
+
+#[test]
+fn each_place_in_the_typed_text_is_mapped_to_a_place_in_the_drawn_text() {
+    let f = format_rules_text("{T}: Add {G}.", "", &format());
+    let shown = drawn(&f);
+    // One place for each place in the typed text, and one after its end.
+    assert_eq!(f.rules_map.len(), "{T}: Add {G}.".len() + 1);
+    // Before the tap symbol: the start. After its brace: past every character it is drawn with.
+    let tap = symbol_chars("{T}").unwrap().chars().count();
+    assert_eq!(f.rules_map[0], 0);
+    assert_eq!(f.rules_map[3], tap);
+    assert_eq!(shown[f.rules_map[3]], ':');
+    // Inside the braces of a symbol, the caret goes after it (once it is a symbol).
+    assert_eq!(f.rules_map[1], tap);
+    assert_eq!(*f.rules_map.last().unwrap(), shown.len());
+    assert_eq!(shown[f.rules_map[12]], '.');
+    assert_eq!(f.flavor_map, vec![shown.len()]);
+}
+
+#[test]
+fn flavor_text_is_mapped_past_the_rules_and_its_asterisks() {
+    let f = format_rules_text("Flying", "A *bird* sings.", &format());
+    let shown = drawn(&f);
+    // "Flying", a line break, then the flavor without its asterisks.
+    assert_eq!(f.rules_map, (0..=6).collect::<Vec<_>>());
+    assert_eq!(f.flavor_map.len(), "A *bird* sings.".len() + 1);
+    assert_eq!(f.flavor_map[0], 7);
+    assert_eq!(shown[f.flavor_map[0]], 'A');
+    // "b" is the fourth typed character (after the asterisk), and the third drawn one.
+    assert_eq!(shown[f.flavor_map[3]], 'b');
+    assert_eq!(*f.flavor_map.last().unwrap(), shown.len());
+    // Without rules, the flavor starts at the start.
+    assert_eq!(format_rules_text("", "Quiet.", &format()).flavor_map[0], 0);
+}

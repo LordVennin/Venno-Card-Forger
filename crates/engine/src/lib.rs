@@ -28,7 +28,7 @@ use cardsmith_core::commands::{apply, Edit};
 use cardsmith_core::doc::{Doc, FitMode, Layer, RichText, TextLayer, TextRun, VerticalAlign};
 use cardsmith_core::text::{layout_text, Fonts, TextLayout};
 use cardsmith_core::tree;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -309,6 +309,28 @@ pub struct Built {
     pub space: Option<ArtSpace>,
     /// Things that could not be done, in plain words: a color the template has no layer for, a font that is not loaded.
     pub warnings: Vec<String>,
+    /// Text layers drawn from the card's own fields, and where each typed place shows in them.
+    pub sources: Vec<TextSource>,
+}
+
+/// A text layer drawn from fields of the card (its rules and flavor, its mana cost), so it can be
+/// typed on the card as its fields: each part's text as typed, and for each place in it (before
+/// each character, and after the last) the place in the layer's drawn text it shows at.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TextSource {
+    pub id: String,
+    pub role: String,
+    pub parts: Vec<TextPart>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TextPart {
+    /// The field of the card's face it is typed into: "oracle_text", "flavor_text" or "mana_cost".
+    pub field: String,
+    pub text: String,
+    pub map: Vec<usize>,
 }
 
 /// The bounds of a path whose coordinates are all absolute, as the importer writes them: (left, top, right, bottom).
@@ -344,6 +366,7 @@ pub(crate) struct Builder<'a> {
     doc: Doc,
     edits: Vec<Edit>,
     warnings: Vec<String>,
+    sources: Vec<TextSource>,
 }
 
 impl Builder<'_> {
@@ -799,7 +822,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     if class == Class::Ixalan && (card.frame.identity.chars().count() > 1 || !card.is_land || card.is_front || card.is_creature) {
         return Err(format!("The Ixalan template draws only the one-color land back of a transforming card; build \"{}\" on the tf-{} template.", card.name, if card.is_front { "front" } else { "back" }));
     }
-    let mut build = Builder { template, class, fonts, doc: template.doc.clone(), edits: Vec::new(), warnings: Vec::new() };
+    let mut build = Builder { template, class, fonts, doc: template.doc.clone(), edits: Vec::new(), warnings: Vec::new(), sources: Vec::new() };
     let frame = &card.frame;
     // Photoshop lengths in Proxyshop are for a 3264 px wide card.
     let scale = template.doc.width as f64 / 3264.0;
@@ -938,6 +961,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
             build.warn(format!("The mana cost has a symbol there is no glyph for: {symbol}"));
         }
         build.write(id, &RichText { runs: symbols.content.runs, paragraphs: Vec::new() }, "card.mana", json!({}));
+        build.sources.push(TextSource { id: id.clone(), role: "card.mana".into(), parts: vec![TextPart { field: "mana_cost".into(), text: card.mana_cost.clone(), map: symbols.rules_map }] });
     }
 
     // A line of text that shrinks to stay `gap` clear of whatever is to its right.
@@ -1094,6 +1118,18 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
         let mut props = fit.clone();
         props["box"] = area.clone();
         build.write(id, &formatted.content, "card.rules", props);
+        // Typed on the card as the card's own fields, when that is what is drawn (not text a
+        // layout made up, nor rules with their reminder text taken out).
+        let mut parts = Vec::new();
+        if plan.oracle.is_none() && oracle == card.oracle_text {
+            parts.push(TextPart { field: "oracle_text".into(), text: oracle.clone(), map: formatted.rules_map.clone() });
+        }
+        if !flavor.is_empty() {
+            parts.push(TextPart { field: "flavor_text".into(), text: flavor.clone(), map: formatted.flavor_map.clone() });
+        }
+        if !parts.is_empty() {
+            build.sources.push(TextSource { id: id.clone(), role: "card.rules".into(), parts });
+        }
         if plan.black_rules {
             build.color_text(id, [0.0, 0.0, 0.0, 1.0]);
         }
@@ -1267,5 +1303,5 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
     props.insert("templateId".into(), json!(template.id));
     build.edit(Edit::SetDocProps { props });
 
-    Ok(Built { edit: Edit::Batch { edits: build.edits }, fill, space, warnings: build.warnings })
+    Ok(Built { edit: Edit::Batch { edits: build.edits }, fill, space, warnings: build.warnings, sources: build.sources })
 }

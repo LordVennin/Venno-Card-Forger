@@ -3,7 +3,7 @@
  * (Scryfall's JSON, edited in place by the form), its art and fill. What is done with it is in
  * `card.ts`.
  */
-import type { CreditLine } from "../lib/core";
+import type { CreditLine, TextSource } from "../lib/core";
 import type { Extras, Printing, SetEntry, SettingsView, TemplateEntry, TierState } from "../lib/native";
 import type { ImportStatus } from "../lib/importing";
 
@@ -41,6 +41,8 @@ class CardState {
   warnings = $state<string[]>([]);
   /** The credit lines the card shows, and those written by hand (by role), which the card keeps until another card, set or template is chosen. */
   creditLines = $state<CreditLine[]>([]);
+  /** The text layers drawn from the card's fields (rules, flavor, cost), as the last build gave them. */
+  texts = $state.raw<TextSource[]>([]);
   lines = $state<Record<string, string>>({});
   // Whether the card's text casts a shadow: the template's own choice, or the user's.
   shadows = $state<"template" | "on" | "off">("template");

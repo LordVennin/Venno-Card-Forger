@@ -98,6 +98,9 @@ pub struct Report {
     /// of text to edit whole; give an edited one back in [`BuildRequest::lines`].
     #[serde(default)]
     pub lines: Vec<CreditLine>,
+    /// The text layers drawn from the card's fields, for typing them on the card.
+    #[serde(default)]
+    pub texts: Vec<crate::TextSource>,
 }
 
 /// A credit line on the card, as the user edits it.
@@ -258,6 +261,7 @@ impl Workbench {
         let (card, options) = self.prepare(request)?;
         let built = build_card(&self.template, &card, session.fonts(), &options)?;
         let mut warnings = built.warnings;
+        let texts = built.sources;
         if request.symbol_svg.is_some() && options.symbol.is_none() {
             warnings.push("The set symbol could not be read, so the card has none.".into());
         }
@@ -326,7 +330,7 @@ impl Workbench {
             _ => None,
         };
         let lines = credit_lines(session.doc(), &options.font_symbol);
-        Ok(Report { build, warnings, fill, fill_kept, lines })
+        Ok(Report { build, warnings, fill, fill_kept, lines, texts })
     }
 
     /// Keep a plan under the number reported with it, for when its fill arrives.
@@ -368,14 +372,14 @@ impl Workbench {
                 if !edits.is_empty() {
                     session.execute(Edit::Batch { edits }, "Remove the fill").map_err(|e| e.to_string())?;
                 }
-                Ok(Some(Report { build: showing, warnings: Vec::new(), fill: None, fill_kept: false, lines: Vec::new() }))
+                Ok(Some(Report { build: showing, warnings: Vec::new(), fill: None, fill_kept: false, lines: Vec::new(), texts: Vec::new() }))
             }
             ArtFit::Fill(plan) => {
                 let fill_kept = tree::find(session.doc(), FILL_LAYER).and_then(FillPlan::made_for) == Some(&plan.record());
                 let key = self.next;
                 self.next += 1;
                 let info = self.remember(key, plan);
-                Ok(Some(Report { build: key, warnings: Vec::new(), fill: Some(info), fill_kept, lines: Vec::new() }))
+                Ok(Some(Report { build: key, warnings: Vec::new(), fill: Some(info), fill_kept, lines: Vec::new(), texts: Vec::new() }))
             }
         }
     }

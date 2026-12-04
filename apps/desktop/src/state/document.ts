@@ -5,9 +5,10 @@
 import type { Adjustment, Effect, Layer } from "@cardsmith/doc";
 import type { Edit } from "../lib/core";
 import { hasNative, native } from "../lib/native";
-import { changeOf, caretAt, spliceRuns } from "../lib/textedit";
-import { artMoved, edit, editPt, loadImages } from "./card-panel.svelte";
-import { base, ed, find, live, newId, rgb } from "./editor.svelte";
+import { changeOf, caretAt, partAt, spliceRuns, toTyped } from "../lib/textedit";
+import { artMoved, buildTyped, edit, editLine, editPt, loadImages } from "./card-panel.svelte";
+import { card } from "./card.svelte";
+import { base, ed, find, live, newId, rgb, type Typing } from "./editor.svelte";
 import { dragBox, ellipsePath, rectPath } from "../lib/shapes";
 import { fx } from "./effects.svelte";
 import { fit, prepareSoon } from "./view";
@@ -407,60 +408,103 @@ export function groupsAround(id: string): string[] {
 
 const CARD_FIELDS: Record<string, string> = { "card.name": "name", "card.mana": "mana_cost", "card.type": "type_line", "card.rules": "oracle_text", "card.pt": "pt", "card.collector": "line:card.collector", "card.legal": "line:card.legal", "card.artist": "line:card.artist", "card.set": "line:card.set" };
 
-/** A card's text that is typed on the canvas as it shows, written back to its box in the card form when done. */
+/** A card's text that is typed on the canvas as it shows, written back into the card when done. */
 const CARD_TYPED: Record<string, string> = { "card.name": "name", "card.type": "type_line", "card.pt": "pt" };
+const CREDIT_ROLES = ["card.collector", "card.legal", "card.artist", "card.set"];
 
 /**
  * Start typing into a text layer where it sits: a caret at `at` (a document point), or with all
- * of it selected. A card's rules, cost and credit lines are typed in the card panel instead.
+ * of it selected. A card's rules, flavor and cost are typed as the card's fields, symbols in braces
+ * ({T}, {G}) that the card draws as it is built again; its credit lines likewise.
  */
 export async function editText(id: string, at?: { x: number; y: number }) {
   const layer = find(id)?.layer;
   if (!layer || layer.kind !== "text" || !ed.core) return;
   if (ed.typing) await commitText(true);
   select(id);
-  const role = layer.role;
-  const field = role ? CARD_FIELDS[role] : undefined;
-  if (field && ed.doc?.card && !(role && CARD_TYPED[role])) {
-    ed.focusField = field;
+  const role = layer.role ?? "";
+  const onCard = !!ed.doc?.card;
+  const drawn = layer.content.runs.map((r) => r.text).join("");
+  const carets = await ed.core.textCarets(id);
+  const clicked = at && carets ? caretAt(carets, at.x, at.y) : null;
+  const start = (t: Omit<Typing, "carets" | "anchor" | "focus" | "changed" | "content" | "id" | "name">, from = 0, to = [...t.text].length) => {
+    ed.typing = { id, name: layer.name, content: layer.content, carets, anchor: from, focus: to, changed: false, ...t };
+  };
+  if (onCard && (role === "card.rules" || role === "card.mana")) {
+    let source = card.texts.find((s) => s.id === id);
+    if (!source) {
+      // Not built in this session yet (a card opened from a file): build it to know.
+      await buildTyped();
+      source = card.texts.find((s) => s.id === id);
+    }
+    if (!source?.parts.length) {
+      // Text a layout made up, or rules with their reminder text taken out: typed in the card's text instead.
+      ed.focusField = CARD_FIELDS[role] ?? null;
+      return;
+    }
+    const which = clicked === null ? 0 : partAt(source.parts, clicked);
+    const part = source.parts[which]!;
+    const caret = clicked === null ? null : toTyped(part.map, clicked);
+    start({ kind: "source", field: part.field, text: part.text, was: part.text, map: part.map }, caret ?? 0, caret ?? [...part.text].length);
     return;
   }
-  const text = layer.content.runs.map((r) => r.text).join("");
-  const end = [...text].length;
-  ed.typing = { id, name: layer.name, field: role && ed.doc?.card ? CARD_TYPED[role] : undefined, content: layer.content, text, carets: null, anchor: 0, focus: end, changed: false };
-  const carets = await ed.core.textCarets(id);
-  if (ed.typing?.id !== id) return;
-  ed.typing.carets = carets;
-  if (at && carets) ed.typing.anchor = ed.typing.focus = caretAt(carets, at.x, at.y);
+  if (onCard && CREDIT_ROLES.includes(role)) {
+    // The line as the card gives it, the artist's brush written as ✒: one character for each drawn one.
+    const line = card.creditLines.find((l) => l.role === role)?.text ?? drawn;
+    start({ kind: "line", field: role, text: line, was: line }, clicked ?? 0, clicked ?? [...line].length);
+    return;
+  }
+  start({ kind: CARD_TYPED[role] && onCard ? "field" : "layer", field: onCard ? CARD_TYPED[role] : undefined, text: drawn, was: drawn }, clicked ?? 0, clicked ?? [...drawn].length);
 }
 
-/** The words typed so far: shown on the card at once (not yet a step of history), and the carets read again. */
+/** Read where each caret goes in the layer being typed into, once it is drawn as it now is. */
+async function readCarets(id: string) {
+  const carets = await ed.core!.textCarets(id);
+  if (ed.typing?.id === id) ed.typing.carets = carets;
+}
+
+/** The words typed so far: shown on the card at once, and the carets read again. */
 export function typed(text: string) {
   const t = ed.typing;
   const change = t && changeOf(t.text, text);
   if (!t || !change) return;
-  t.content = spliceRuns(t.content, change.start, change.end, change.insert);
   t.text = text;
   t.changed = true;
   const id = t.id;
-  tryEdit({ type: "setLayerProps", id, props: { content: JSON.parse(JSON.stringify(t.content)) } }, async () => {
-    const carets = await ed.core!.textCarets(id);
-    if (ed.typing?.id === id) ed.typing.carets = carets;
-  }, true);
+  if (t.kind === "source" || t.kind === "line") {
+    // Into the card, which is built again (symbols appear as their braces close).
+    if (t.kind === "line") editLine(t.field!, text);
+    else edit(t.field!, text);
+    void buildTyped().then(() => {
+      const now = ed.typing;
+      if (now?.id !== id) return;
+      if (now.kind === "source") now.map = card.texts.find((s) => s.id === id)?.parts.find((p) => p.field === now.field)?.map ?? now.map;
+      return readCarets(id);
+    });
+    return;
+  }
+  t.content = spliceRuns(t.content, change.start, change.end, change.insert);
+  tryEdit({ type: "setLayerProps", id, props: { content: JSON.parse(JSON.stringify(t.content)) } }, () => readCarets(id), true);
 }
 
-/** Stop typing: keep the words as one step of history, or put back what was there. */
+/** Stop typing: keep the words (as one step of history), or put back what was there. */
 export async function commitText(keep: boolean) {
   const done = ed.typing;
   if (!done) return;
   ed.typing = null;
   if (!done.changed) return;
+  if (done.kind === "source" || done.kind === "line") {
+    // Already in the card as typed; put back means typing in what was there.
+    if (keep) return;
+    if (done.kind === "line") editLine(done.field!, done.was);
+    else edit(done.field!, done.was);
+    return buildTyped();
+  }
   if (!keep) return dropTried();
-  if (done.field) {
-    // A card's own text: written into the card, which is built again with it.
+  if (done.kind === "field") {
     await dropTried();
     if (done.field === "pt") editPt(done.text);
-    else edit(done.field, done.text);
+    else edit(done.field!, done.text);
     return;
   }
   await keepTried({ type: "setLayerProps", id: done.id, props: { content: JSON.parse(JSON.stringify(done.content)) } }, `Edit ${done.name}`);

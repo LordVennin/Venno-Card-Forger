@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Carets } from "./core";
-import { caretAt, changeOf, lineEdge, lineStep, points, selectionBoxes, spliceRuns, units, wordAt } from "./textedit";
+import { caretAt, changeOf, lineEdge, lineStep, partAt, points, selectionBoxes, spliceRuns, toDrawn, toTyped, units, wordAt } from "./textedit";
 
 const runs = (...texts: [string, Record<string, unknown>?][]) => ({ runs: texts.map(([text, look]) => ({ text, ...look })) });
 
@@ -89,5 +89,27 @@ describe("carets", () => {
     expect(wordAt("one two, three", 5)).toEqual([4, 7]);
     expect(wordAt("one two", 3)).toEqual([0, 3]);
     expect(wordAt("a  b", 2)).toEqual([1, 3]);
+  });
+});
+
+describe("a card's field typed on the card", () => {
+  // "{T}: a" drawn as two symbol characters, then ": a".
+  const map = [0, 2, 2, 2, 3, 4, 5];
+  it("goes between typed and drawn places", () => {
+    expect(toDrawn(map, 0)).toBe(0);
+    expect(toDrawn(map, 3)).toBe(2);
+    expect(toDrawn(map, 99)).toBe(5);
+    expect(toDrawn(undefined, 4)).toBe(4);
+    // Just after the symbol is after its closing brace, not inside its braces.
+    expect(toTyped(map, 2)).toBe(3);
+    expect(toTyped(map, 4)).toBe(5);
+    expect(toTyped(undefined, 3)).toBe(3);
+  });
+
+  it("tells the rules from the flavor by where the click is", () => {
+    const parts = [{ map: [0, 1, 2, 3, 4, 5, 6] }, { map: [7, 8, 9] }];
+    expect(partAt(parts, 3)).toBe(0);
+    expect(partAt(parts, 8)).toBe(1);
+    expect(partAt(parts, 50)).toBe(1);
   });
 });

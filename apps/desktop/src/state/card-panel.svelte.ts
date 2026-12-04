@@ -342,6 +342,28 @@ function rebuild() {
   pending = setTimeout(() => build(), 300);
 }
 
+// Builds while words are typed on the card: at once, one at a time, the newest text next.
+let building: Promise<void> | null = null;
+let again = false;
+/** Build the card with what has been typed, as soon as the build under way (if any) is done. */
+export async function buildTyped(): Promise<void> {
+  if (building) {
+    again = true;
+    return building;
+  }
+  building = (async () => {
+    do {
+      again = false;
+      await build();
+    } while (again);
+  })();
+  try {
+    await building;
+  } finally {
+    building = null;
+  }
+}
+
 /** Power and toughness typed as one line: what comes before the first slash is the power, the rest the toughness. */
 export function editPt(text: string) {
   const side = card.side;
@@ -447,6 +469,7 @@ export async function build(refill = false) {
     report = await core().buildCard({ scryfall: $state.snapshot(raw), name: card.face, ...card.extras, artPath: card.artPath || null, textShadows: card.shadows === "template" ? null : card.shadows === "on", style: card.look || null, lines: $state.snapshot(card.lines) });
     card.warnings = report.warnings;
     card.creditLines = report.lines;
+    card.texts = report.texts ?? [];
     await changed();
     await loadImages();
     say(`Built ${card.side?.name ?? raw.name} in ${Math.round(performance.now() - started)} ms`);
