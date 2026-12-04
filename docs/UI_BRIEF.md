@@ -105,6 +105,10 @@ Each of these was asked for and decided with the owner (see the Decisions log):
 - **Layers list:** groups start folded, triangles open them (Ctrl: everything inside),
   selecting a layer opens its groups, rows drag with pointer events (resting on a group
   opens it), right-click menu, visibility ticks, history list.
+- **Card text is typed on the card** (2026-12-04): name, type, P/T, rules, flavor, cost and
+  credit lines; the full form is a dialog (File › Card text…). The card finder and template
+  are in the middle of the top bar, art and fill in the art layer's Properties; only the set,
+  rarity and symbol stay on the left. Inside the dialog:
 - **Card form:** power and toughness in one box; each credit line (collector, set and
   artist, the classic frame's Illus. line) edited whole with a Reset; no set code box;
   double-clicking a card's text on the canvas goes to its box in the form.
@@ -128,7 +132,7 @@ Each of these was asked for and decided with the owner (see the Decisions log):
   real window, not only in a browser.
 - **Things the checks find by selector or attribute.** Keep these, or change the checks
   with them:
-  - `data-field` on the card form's inputs: `name`, `mana_cost`, `type_line`,
+  - `data-field` on the card form's inputs (in the card text dialog, which a `focus` opens): `name`, `mana_cost`, `type_line`,
     `oracle_text`, `pt`, and `line:<role>` on the credit lines. The canvas's
     double-click and the demo's `focus` use them.
   - `li[data-layer]` and `data-kind` on layer rows, and `.twisty` on group rows.

@@ -1,74 +1,40 @@
 <script lang="ts">
-  import { tick } from "svelte";
-  import Section from "../ui/Section.svelte";
-  import { card, fileName } from "../state/card.svelte";
+  import { card } from "../state/card.svelte";
   import { downloaded, startCardPanel } from "../state/card-panel.svelte";
   import { ed } from "../state/editor.svelte";
-  import { panels } from "../state/panels.svelte";
-  import ArtSection from "./ArtSection.svelte";
-  import CardForm from "./CardForm.svelte";
-  import CardSearch from "./CardSearch.svelte";
-  import CreditLines from "./CreditLines.svelte";
+  import CardTextDialog from "./CardTextDialog.svelte";
   import SetFields from "./SetFields.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
-  import TemplateChoice from "./TemplateChoice.svelte";
   import TemplateDownloads from "./TemplateDownloads.svelte";
 
-  // The card panel: choose a template, find a card (or write one), give it art, and the card is
-  // built on the canvas and rebuilt as its fields change. Its parts fold away under their headings.
-  // What it does is in `state/card-panel.svelte.ts`.
+  // The card's side of the window. Its text is typed on the card itself; the card is found and its
+  // template chosen in the top bar; its art and fill are in the art layer's properties. What stays
+  // here, while a card is open, is its set, rarity and set symbol, and what the build warns of.
+  // What it all does is in `state/card-panel.svelte.ts`.
 
   startCardPanel();
-
-  // What each part shows when folded.
-  const templateName = $derived(card.templates.find((t) => t.folder === card.folder)?.name ?? "");
-  const credits = $derived([String(card.raw?.set ?? "").toUpperCase(), card.raw?.artist ?? ""].filter(Boolean).join(" · "));
-
-  let panel = $state<HTMLElement>();
-  // A field the canvas asked for (a double-click on the card's text) gets the cursor; its part of
-  // the panel is opened first if it was folded.
+  // A field the canvas asked for (text that is not typed on the card) is in the card's text dialog.
   $effect(() => {
-    const want = ed.focusField;
-    if (!want) return;
-    ed.focusField = null;
-    void (async () => {
-      const section = want.startsWith("line:") ? "credits" : "card";
-      if (panels.folded[section]) {
-        panels.fold(section, false);
-        await tick();
-      }
-      const field = panel?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${want}"]`);
-      // A window without the keyboard's attention does not scroll to what takes the focus; this does.
-      field?.scrollIntoView({ block: "center" });
-      field?.focus();
-      field?.select();
-    })();
+    if (ed.focusField) card.showText = true;
   });
 </script>
 
-<aside class="card" bind:this={panel}>
-  {#if card.filePath && !card.raw && !card.folder}
-    <p class="note opened">This file opened as plain layers: move, restyle, paint and export as before. Its card form is not available, because its template is not in the templates folder or it was not built as a card here.</p>
-  {/if}
-  <Section id="template" title="Template" summary={templateName}><TemplateChoice /></Section>
-  <Section id="card" title="Card" summary={card.side?.name ?? ""}>
-    <CardSearch />
-    <CardForm />
-  </Section>
-  {#if card.raw && card.side}
-    <Section id="credits" title="Set & credits" summary={credits}>
-      <CreditLines />
-      <SetFields />
-    </Section>
-  {/if}
-  <Section id="art" title="Art & fill" summary={card.artPath ? fileName(card.artPath) : ""}><ArtSection /></Section>
-  {#each card.warnings as warning}<p class="warning">{warning}</p>{/each}
-</aside>
+{#if card.raw && card.side}
+  <aside class="card">
+    <h3>Set</h3>
+    <SetFields />
+    {#each card.warnings as warning}<p class="warning">{warning}</p>{/each}
+  </aside>
+{:else if card.filePath && !card.folder}
+  <aside class="card">
+    <p class="note">This file opened as plain layers: move, restyle, paint and export as before. Its card is not available, because its template is not in the templates folder or it was not built as a card here.</p>
+  </aside>
+{/if}
 
+{#if card.showText}<CardTextDialog />{/if}
 {#if card.showDownloads}
   <TemplateDownloads start={card.downloadNow} say={(text) => (ed.status = text)} close={() => ((card.showDownloads = false), (card.downloadNow = undefined))} imported={downloaded} />
 {/if}
-
 {#if card.showSettings}<SettingsDialog />{/if}
 
 <style>
@@ -81,7 +47,8 @@
     font-size: 13px;
     display: flex;
     flex-direction: column;
+    gap: 8px;
+    padding: 10px;
   }
-  .opened { padding: 6px 10px; border-bottom: 1px solid var(--edge); }
-  .warning { padding: 6px 10px; }
+  h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-label); }
 </style>

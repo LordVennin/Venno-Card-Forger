@@ -10,6 +10,8 @@ import type { ImportStatus } from "../lib/importing";
 class CardState {
   settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
   showSettings = $state(false);
+  /** The dialog with all of the card's text (the form), open. */
+  showText = $state(false);
   /** The download dialog, and (for the app's own check) templates to download without clicking. */
   showDownloads = $state(false);
   downloadNow = $state<string[] | undefined>(undefined);

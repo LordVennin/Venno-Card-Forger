@@ -132,7 +132,7 @@ export function newText() {
   const { core, doc, fonts } = ed;
   if (!core || !doc) return;
   if (!fonts.length) {
-    ed.status = "Load fonts first (Fonts… in the card panel or the toolbar): a text layer needs one.";
+    ed.status = "Load fonts first (File › Load fonts…, or a fonts folder in Settings): a text layer needs one.";
     return;
   }
   const id = newId("text");

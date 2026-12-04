@@ -92,6 +92,11 @@ export function key(e: KeyboardEvent) {
   else if (e.key === "0") fit();
   else if (e.key.toLowerCase() === "l" && !mod) panels.toggleLayers();
   else if (e.key === ";" && mod) panels.toggleGuides();
+  else if (e.key.toLowerCase() === "f" && mod) {
+    // The card finder in the top bar.
+    e.preventDefault();
+    document.querySelector<HTMLButtonElement>(".finder > button")?.click();
+  }
 }
 
 /** A key let go: Space stops panning. */

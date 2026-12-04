@@ -3,6 +3,7 @@
   import { card, fileName } from "../state/card.svelte";
   import { run } from "../state/document";
   import { ed } from "../state/editor.svelte";
+  import CardFinder from "./CardFinder.svelte";
   import MenuBar from "./MenuBar.svelte";
 
   // The bar along the top: the menus, what is open, and history and settings. (The tools are in
@@ -15,9 +16,11 @@
 <header>
   <strong class="brand">Cardsmith</strong>
   <MenuBar />
-  <div class="doc-title" title={card.filePath || undefined}>
-    {#if title}<b>{title}</b>{#if template}<span class="dim"> · {template}</span>{/if}{/if}
-  </div>
+  {#if hasNative}<CardFinder />{:else}
+    <div class="doc-title" title={card.filePath || undefined}>
+      {#if title}<b>{title}</b>{#if template}<span class="dim"> · {template}</span>{/if}{/if}
+    </div>
+  {/if}
   <button disabled={!ed.history.canUndo} onclick={() => run("Undo", () => ed.core!.undo())} title="Undo (Ctrl+Z)">Undo</button>
   <button disabled={!ed.history.canRedo} onclick={() => run("Redo", () => ed.core!.redo())} title="Redo (Ctrl+Shift+Z)">Redo</button>
   {#if hasNative}<button class="settings" onclick={() => (card.showSettings = true)} title="Where templates are kept, and where fonts are read from">Settings</button>{/if}

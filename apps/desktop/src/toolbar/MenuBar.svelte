@@ -4,7 +4,7 @@
   import MenuSeparator from "../ui/MenuSeparator.svelte";
   import { hasNative, native } from "../lib/native";
   import { card } from "../state/card.svelte";
-  import { fail, importTemplates, openDocument, saveDocument } from "../state/card-panel.svelte";
+  import { chooseArt, fail, importTemplates, openDocument, saveDocument } from "../state/card-panel.svelte";
   import { duplicateSelected, exportPng, flipSelected, loadFonts, newImage, newPaintLayer, newShape, newText, removeSelected, run } from "../state/document";
   import { ed } from "../state/editor.svelte";
   import { panels } from "../state/panels.svelte";
@@ -52,6 +52,10 @@
     {#if open.name === "File"}
       <MenuItem onclick={act(() => openDocument())} keys="Ctrl+O" disabled={!hasNative || ed.busy} title="Open a saved card (.cardsmith)">Open…</MenuItem>
       <MenuItem onclick={act(saveDocument)} keys="Ctrl+S" disabled={!hasNative || ed.busy || ed.nothingOpen} title="Save the card with its layers, to carry on with later">Save…</MenuItem>
+      {#if hasNative}
+        <MenuItem onclick={act(() => chooseArt())} disabled={!card.folder} title="The picture the card shows; its fill is set in the art layer's properties">Choose art…</MenuItem>
+        <MenuItem onclick={act(() => (card.showText = true))} disabled={!card.raw} title="All of the card's text in one place, for what is not typed on the card">Card text…</MenuItem>
+      {/if}
       <MenuItem onclick={act(exportPng)} keys="Ctrl+Shift+E" disabled={!hasNative || ed.busy || ed.nothingOpen} title="Save the card as a PNG picture at its full size">Export PNG…</MenuItem>
       <MenuSeparator />
       <MenuItem onclick={act(() => fontInput?.click())} title="Load font files (TTF, OTF) so text layers can be drawn. Fonts are never stored in documents.">Load fonts…</MenuItem>
