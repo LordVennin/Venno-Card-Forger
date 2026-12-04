@@ -93,9 +93,11 @@ export function key(e: KeyboardEvent) {
   else if (e.key.toLowerCase() === "l" && !mod) panels.toggleLayers();
   else if (e.key === ";" && mod) panels.toggleGuides();
   else if (e.key.toLowerCase() === "f" && mod) {
-    // The card finder in the top bar.
+    // The card search in the card panel.
     e.preventDefault();
-    document.querySelector<HTMLButtonElement>(".finder > button")?.click();
+    const search = document.querySelector<HTMLInputElement>("#card-search");
+    search?.focus();
+    search?.select();
   }
 }
 

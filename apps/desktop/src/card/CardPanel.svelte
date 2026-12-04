@@ -2,14 +2,16 @@
   import { card } from "../state/card.svelte";
   import { downloaded, startCardPanel } from "../state/card-panel.svelte";
   import { ed } from "../state/editor.svelte";
+  import CardSearch from "./CardSearch.svelte";
   import CardTextDialog from "./CardTextDialog.svelte";
   import SetFields from "./SetFields.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import TemplateDownloads from "./TemplateDownloads.svelte";
 
-  // The card's side of the window. Its text is typed on the card itself; the card is found and its
-  // template chosen in the top bar; its art and fill are in the art layer's properties. What stays
-  // here, while a card is open, is its set, rarity and set symbol, and what the build warns of.
+  // The card's side of the window: finding a card (by name, its printing, or one written from
+  // nothing), and while one is open its set, rarity and set symbol, and what the build warns of.
+  // Its text is typed on the card itself; its template is chosen in the top bar; its art and fill
+  // are in the art layer's properties.
   // What it all does is in `state/card-panel.svelte.ts`.
 
   startCardPanel();
@@ -19,17 +21,19 @@
   });
 </script>
 
-{#if card.raw && card.side}
-  <aside class="card">
+<aside class="card">
+  <h3>Card</h3>
+  <CardSearch />
+  {#if card.raw}<button class="quiet" onclick={() => (card.showText = true)} title="All of the card's text in one place, for what is not typed on the card">All of the card's text…</button>{/if}
+  {#if card.raw && card.side}
     <h3>Set</h3>
     <SetFields />
-    {#each card.warnings as warning}<p class="warning">{warning}</p>{/each}
-  </aside>
-{:else if card.filePath && !card.folder}
-  <aside class="card">
+  {/if}
+  {#if card.filePath && !card.raw && !card.folder}
     <p class="note">This file opened as plain layers: move, restyle, paint and export as before. Its card is not available, because its template is not in the templates folder or it was not built as a card here.</p>
-  </aside>
-{/if}
+  {/if}
+  {#each card.warnings as warning}<p class="warning">{warning}</p>{/each}
+</aside>
 
 {#if card.showText}<CardTextDialog />{/if}
 {#if card.showDownloads}
@@ -50,5 +54,6 @@
     gap: 8px;
     padding: 10px;
   }
+  h3:not(:first-child) { margin-top: 8px; }
   h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-label); }
 </style>
