@@ -72,15 +72,25 @@ function paint() {
 }
 
 /** Tell the core what is on screen (so it knows what to draw, and at what size) and show it. */
+/** The canvas's size when the view was last applied. */
+let sized: { width: number; height: number } | null = null;
+
 export function applyView() {
   const { core, canvas, stage } = ed;
   if (!core || !canvas || !stage) return;
   const width = Math.max(1, Math.round(stage.clientWidth * dpr()));
   const height = Math.max(1, Math.round(stage.clientHeight * dpr()));
   if (canvas.width !== width || canvas.height !== height) {
+    // A panel hidden or shown, or the window resized: what was in the middle stays in the middle.
+    // (Not the first sizing: before it the canvas has the browser's own size, not a real one.)
+    if (sized && !ed.nothingOpen) {
+      const { scale, x, y } = ed.view;
+      ed.view = { ...ed.view, x: x + (sized.width - width) / 2 / scale, y: y + (sized.height - height) / 2 / scale };
+    }
     canvas.width = width;
     canvas.height = height;
   }
+  sized = { width, height };
   // Not waited for: what it changes arrives as a frame, and the picture already here is redrawn at once.
   void core.setView({ ...ed.view, width, height });
   painting_due ||= requestAnimationFrame(paint);

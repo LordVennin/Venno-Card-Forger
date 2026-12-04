@@ -91,6 +91,7 @@ export function key(e: KeyboardEvent) {
   else if (e.key.toLowerCase() === "j" && hasNative) ed.tool = "heal";
   else if (e.key === "0") fit();
   else if (e.key.toLowerCase() === "l" && !mod) panels.toggleLayers();
+  else if (e.key.toLowerCase() === "c" && !mod && hasNative) panels.toggleCard();
   else if (e.key === ";" && mod) panels.toggleGuides();
   else if (e.key.toLowerCase() === "f" && mod) {
     // The card search in the card panel.

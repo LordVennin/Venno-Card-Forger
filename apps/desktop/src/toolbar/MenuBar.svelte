@@ -94,6 +94,7 @@
       <MenuItem onclick={act(actualSize)} keys="Ctrl+1" disabled={ed.nothingOpen}>Actual pixels</MenuItem>
       <MenuSeparator />
       <MenuItem onclick={act(() => panels.toggleGuides())} keys="Ctrl+;" title="Where the card is cut, with its rounded corners, and the area an eighth of an inch inside it to keep text in">{panels.guides ? "Hide print guides" : "Show print guides"}</MenuItem>
+      {#if hasNative}<MenuItem onclick={act(() => panels.toggleCard())} keys="C">{panels.cardOpen ? "Hide the card panel" : "Show the card panel"}</MenuItem>{/if}
       <MenuItem onclick={act(() => panels.toggleLayers())} keys="L">{panels.layersOpen ? "Hide the layers" : "Show the layers"}</MenuItem>
     {/if}
   </Menu>

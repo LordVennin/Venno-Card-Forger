@@ -3,7 +3,7 @@
   import { duplicateSelected, removeSelected, setProp } from "../state/document";
   import { ed } from "../state/editor.svelte";
   import { panels } from "../state/panels.svelte";
-  import FolderTab from "./FolderTab.svelte";
+  import FolderTab from "../ui/FolderTab.svelte";
   import LayersList from "./LayersList.svelte";
   import LowerTabs from "./LowerTabs.svelte";
   import NewLayer from "./NewLayer.svelte";
@@ -16,7 +16,7 @@
 </script>
 
 <aside class:reordering={ed.dragged !== null} class:closed={!panels.layersOpen} aria-label="Layers">
-  <FolderTab />
+  <FolderTab label="Layers" keys="L" side="right" open={panels.layersOpen} ontoggle={() => panels.toggleLayers()} />
   {#if panels.layersOpen}
     <div class="top">
       <h2 class="heading">Layers</h2>

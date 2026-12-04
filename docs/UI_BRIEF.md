@@ -36,7 +36,7 @@ Everything in `apps/desktop/src`:
 | `state/` | Shared state and what is done with it: `editor.svelte.ts` (`ed`), `document.ts`, `view.ts`, `input.ts`, `keys.ts`, `selecting.ts`, `pictures.ts`, `demo.ts`; the card panel's `card.svelte.ts` (`card`) and `card-panel.svelte.ts` |
 | `toolbar/` | The top bar (`Toolbar`, with `MenuBar`: File, Edit, Select, Templates, View), the tool column (`ToolRail`), the options bar (`OptionsBar`) with one component for each tool's options, and the selection's actions (`SelectionActions`) |
 | `canvas/` | The canvas and its overlays: move handles, selection, the text box, the healing path and brush outline, the empty state, the zoom control |
-| `layers/` | The layers panel: blend and opacity, the list (folding groups, dragging rows), New ▾ / Duplicate / Delete, the Properties / History / Timings tabs under it, the folder tab that hides it (and L), the right-click menu |
+| `layers/` | The layers panel: blend and opacity, the list (folding groups, dragging rows), New ▾ / Duplicate / Delete, the Properties / History / Timings tabs under it, the folder tab that hides it (and L; `ui/FolderTab.svelte`, which the card panel uses too, with C), the right-click menu |
 | `card/` | The card panel: the Template, Card, Set & credits and Art & fill sections, which fold; the Settings dialog and the template download dialog |
 | `ui/` | The shared look: `theme.css` (every colour and size by name, the bevel, the accent the colour theme sets), `base.css` (buttons, text boxes, dropdowns, labels, headings), and `Slider`, `Dialog`, `Menu`, `MenuItem`, `Popover`, `Tabs`, `Section`, `Icon`, `ColorPicker` |
 | `StatusBar.svelte` | The status bar |

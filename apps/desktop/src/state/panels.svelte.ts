@@ -6,8 +6,8 @@
  */
 const KEY = "cardsmith.panels";
 
-type Saved = { layersOpen: boolean; tab: "properties" | "history" | "timings"; lowerHeight: number; lowerFolded: boolean; folded: Record<string, boolean>; guides: boolean };
-const DEFAULTS: Saved = { layersOpen: true, tab: "properties", lowerHeight: 260, lowerFolded: false, folded: {}, guides: false };
+type Saved = { layersOpen: boolean; tab: "properties" | "history" | "timings"; lowerHeight: number; lowerFolded: boolean; folded: Record<string, boolean>; guides: boolean; cardOpen: boolean };
+const DEFAULTS: Saved = { layersOpen: true, tab: "properties", lowerHeight: 260, lowerFolded: false, folded: {}, guides: false, cardOpen: true };
 
 function load(): Saved {
   try {
@@ -27,6 +27,8 @@ class Panels {
   folded = $state<Record<string, boolean>>({});
   /** Print guides over the card: where it is cut, and the area kept clear of the cut. */
   guides = $state(DEFAULTS.guides);
+  /** The card panel on the left (the card search and the set), shown. */
+  cardOpen = $state(DEFAULTS.cardOpen);
 
   constructor() {
     const saved = load();
@@ -36,11 +38,12 @@ class Panels {
     this.lowerFolded = saved.lowerFolded;
     this.folded = saved.folded;
     this.guides = saved.guides;
+    this.cardOpen = saved.cardOpen;
   }
 
   save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ layersOpen: this.layersOpen, tab: this.tab, lowerHeight: this.lowerHeight, lowerFolded: this.lowerFolded, folded: $state.snapshot(this.folded), guides: this.guides }));
+      localStorage.setItem(KEY, JSON.stringify({ layersOpen: this.layersOpen, tab: this.tab, lowerHeight: this.lowerHeight, lowerFolded: this.lowerFolded, folded: $state.snapshot(this.folded), guides: this.guides, cardOpen: this.cardOpen }));
     } catch {
       // Nothing is lost but the layout.
     }
@@ -55,6 +58,12 @@ class Panels {
   /** Hide or show the layers panel (its folder tab, and L). */
   toggleLayers() {
     this.layersOpen = !this.layersOpen;
+    this.save();
+  }
+
+  /** Hide or show the card panel (its folder tab, and C). */
+  toggleCard() {
+    this.cardOpen = !this.cardOpen;
     this.save();
   }
 

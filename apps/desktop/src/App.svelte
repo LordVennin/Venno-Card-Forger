@@ -22,7 +22,7 @@
 <!-- The webview would drag the canvas or a picture out as an image file, as a browser does; nothing here wants that (lists reorder with pointer events). -->
 <svelte:window onkeydown={key} onkeyup={keyUp} onblur={() => (ed.spaceHeld = false)} ondragstart={(e) => e.preventDefault()} />
 
-<main class:with-card={hasNative} style:--dock={panels.layersOpen ? "270px" : "0px"}>
+<main class:with-card={hasNative} style:--dock={panels.layersOpen ? "270px" : "0px"} style:--side={panels.cardOpen ? "280px" : "0px"}>
   <Toolbar />
   <OptionsBar />
   {#if hasNative && ed.core}<CardPanel />{/if}
@@ -40,7 +40,7 @@
     height: 100vh;
   }
   main.with-card {
-    grid-template: "header header header header" auto "options options options options" auto "card rail stage aside" 1fr "footer footer footer footer" auto / 280px 46px 1fr var(--dock);
+    grid-template: "header header header header" auto "options options options options" auto "rail card stage aside" 1fr "footer footer footer footer" auto / 46px var(--side) 1fr var(--dock);
   }
   :global(img) { -webkit-user-drag: none; }
 </style>
