@@ -16,7 +16,7 @@ import { join } from "node:path";
 
 const OUT = process.argv[2] ?? "templates/builtin";
 /** Bumped when the designs change, so the app installs the new ones over the old. */
-const VERSION = 1;
+const VERSION = 2;
 const W = 3264;
 const H = 4440;
 
@@ -139,6 +139,11 @@ const divider = (x0: number, x1: number, y: number, c: Rgb) =>
   group("Divider", [shape("Line", { d: `${round_([x0, y - 3, x1, y + 3], 3)}`, fillRule: "nonzero" }, { type: "gradient", gradient: { stops: [{ offset: 0, color: rgba(c, 0) }, { offset: 0.2, color: rgba(c, 0.8) }, { offset: 0.8, color: rgba(c, 0.8) }, { offset: 1, color: rgba(c, 0) }] }, start: { x: x0, y }, end: { x: x1, y } })], false);
 
 /** The credit lines on the black border at the foot of a modern card (collector, set, artist). */
+/** Where a printer cuts the card, shown as Proxyshop's templates do: the bleed outside it in dark grey, hidden until turned on. Measured from their Border Crop layer. */
+function borderCrop(): Layer {
+  return shape("Border Crop", ring(rect([0, 0, W, H]), round_([145, 144, W - 145, H - 144], 143)), solid([66 / 255, 66 / 255, 66 / 255]), {}, false);
+}
+
 function modernLegal(): Layer {
   const style = { font: GOTHAM, size: 68, color: white, tracking: 40 };
   return group("Legal", [
@@ -274,6 +279,7 @@ function modern(t: Modern): { doc: Layer; manifest: Layer } {
     group("Color Indicator", indicators),
     textGroup,
     modernLegal(),
+    borderCrop(),
   ];
   const doc = { version: 1, width: W, height: H, dpi: 1200, assets: {}, root: group("Root", children) };
   return { doc, manifest: manifestFor(t, doc) };
@@ -344,6 +350,7 @@ function classicFrame(t: Classic): { doc: Layer; manifest: Layer } {
     group("Border", [shape("Normal", ring(rect([0, 0, W, H]), frameShape), solid([0.04, 0.04, 0.045]))]),
     textGroup,
     legal,
+    borderCrop(),
   ];
   const doc = { version: 1, width: W, height: H, dpi: 1200, assets: {}, root: group("Root", children) };
   return { doc, manifest: manifestFor(t, doc) };

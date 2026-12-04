@@ -1,7 +1,7 @@
 {
  "id": "cardsmith-classic",
  "name": "Cardsmith Classic",
- "version": 1,
+ "version": 2,
  "builtIn": true,
  "source": {
   "file": "cardsmith-classic.psd"

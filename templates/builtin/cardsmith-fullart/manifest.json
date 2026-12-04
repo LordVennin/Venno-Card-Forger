@@ -1,7 +1,7 @@
 {
  "id": "cardsmith-fullart",
  "name": "Cardsmith Full Art",
- "version": 1,
+ "version": 2,
  "builtIn": true,
  "source": {
   "file": "cardsmith-fullart.psd"
