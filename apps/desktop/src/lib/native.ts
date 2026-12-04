@@ -46,6 +46,11 @@ export const native = {
   setSymbol: (set: string, rarity: string, typeLine: string) => invoke<Extras>("set_symbol", { set, rarity, typeLine }),
   sets: () => invoke<SetEntry[]>("sets"),
   fillTiers: () => invoke<TierState[]>("fill_tiers"),
+  /** Download the LaMa model and ONNX Runtime (about 240 MB), unless they are there. Progress as `onModelProgress`. */
+  installLama: () => invoke<void>("install_lama"),
+  cancelModelDownload: () => invoke<void>("cancel_model_download"),
+  onModelProgress: (handler: (progress: { part: "model" | "runtime"; done: number; total: number | null }) => void): Promise<UnlistenFn> =>
+    listen<{ part: "model" | "runtime"; done: number; total: number | null }>("model-download", (event) => handler(event.payload)),
   /** Fill around the card's art: `art` is the art's file bytes, as the card holds it. */
   fill: (art: Uint8Array, info: FillInfo, tier: string, seed: number, prompt: string) => invoke<FillResult>("fill", art, { headers: { "x-args": encodeURIComponent(JSON.stringify({ info, tier, seed, prompt })) } }),
   fillImage: (ticket: number) => bytes("fill_image", { ticket }),

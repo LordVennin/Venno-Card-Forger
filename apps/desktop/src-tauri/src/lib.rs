@@ -53,6 +53,8 @@ struct Shared {
     fills: Mutex<(u64, HashMap<u64, Vec<u8>>)>,
     /// Set to stop the template download under way.
     stop_download: AtomicBool,
+    /// Set to stop the download of the LaMa model under way.
+    stop_model: AtomicBool,
     /// The upscaling model last used, kept loaded, and the flag that stops an upscale under way.
     upscaler: Mutex<Option<(String, cardsmith_fill::upscale::Upscaler)>>,
     /// The fill tiers, kept for the app's life so the LaMa model, once loaded, is not loaded again for every fill.
@@ -643,6 +645,46 @@ fn upscale(app: AppHandle, shared: State<Shared>, request: tauri::ipc::Request) 
     Ok(json!({ "ticket": ticket, "width": w, "height": h, "model": m.name, "ms": started.elapsed().as_millis() as u64 }))
 }
 
+#[derive(Serialize, Clone)]
+struct ModelProgress {
+    /// "model" (the LaMa model) or "runtime" (ONNX Runtime, which runs it).
+    part: &'static str,
+    done: u64,
+    total: Option<u64>,
+}
+
+/// Download what the LaMa fill tier needs, the model (208 MB) and ONNX Runtime (about 30 MB),
+/// into the cache the command line uses too, unless they are there. Progress comes as
+/// `model-download` events; `cancel_model_download` stops it, keeping nothing half done.
+#[tauri::command(async)]
+fn install_lama(app: AppHandle, shared: State<Shared>) -> Answer<()> {
+    use cardsmith_fill::lama::{MODEL_BYTES, MODEL_FILE, MODEL_URL};
+    shared.stop_model.store(false, Ordering::SeqCst);
+    // A client of its own, so card lookups do not wait for a download of minutes.
+    let mut client = Client::new(&shared.cache);
+    let mut last = 0u64;
+    client
+        .fetch_file_progress(MODEL_URL, "models", MODEL_FILE, Some(MODEL_BYTES), &mut |done, total| {
+            // Every 2 MB or so is plenty for a progress bar.
+            if done < last || done - last >= 2 << 20 || Some(done) == total {
+                last = done;
+                let _ = app.emit("model-download", ModelProgress { part: "model", done, total });
+            }
+            !shared.stop_model.load(Ordering::SeqCst)
+        })
+        .map_err(|e| if shared.stop_model.load(Ordering::SeqCst) { "Stopped.".to_string() } else { e.to_string() })?;
+    let _ = app.emit("model-download", ModelProgress { part: "runtime", done: 0, total: None });
+    let (platform, machine) = cardsmith_fill::tiers::runtime_build();
+    client.onnx_runtime(cardsmith_fill::tiers::RUNTIME_FILE, platform, machine).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Stop the LaMa model's download.
+#[tauri::command]
+fn cancel_model_download(shared: State<Shared>) {
+    shared.stop_model.store(true, Ordering::SeqCst);
+}
+
 /// Stop the upscale under way.
 #[tauri::command]
 fn cancel_upscale(shared: State<Shared>) {
@@ -705,10 +747,10 @@ pub fn run() {
                 settings.fonts_dir = dir.to_string_lossy().into_owned();
             }
             let cache = std::env::var_os("CARDSMITH_CACHE").map(PathBuf::from).unwrap_or_else(cache_dir);
-            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false) });
+            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false), stop_model: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

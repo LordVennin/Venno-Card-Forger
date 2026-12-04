@@ -1,6 +1,8 @@
 <script lang="ts">
   import { card, fileName, TIER_NAMES } from "../state/card.svelte";
   import { build, chooseArt, tierChanged, variation } from "../state/card-panel.svelte";
+  import { lamaReady } from "../state/models.svelte";
+  import LamaDownload from "../ui/LamaDownload.svelte";
 </script>
 
 <!-- The card's art, and how the space around it is filled. -->
@@ -25,6 +27,10 @@
     <input id="card-prompt" placeholder="what should be there (optional)" bind:value={card.prompt} onchange={() => build(true)} />
   {/if}
 </div>
+{#if card.tier === "lama" && card.tiers.length && !lamaReady()}
+  <!-- Chosen but not here yet: offered, and once downloaded the fill is made with it. -->
+  <LamaDownload ready={() => card.raw && build(true)} />
+{/if}
 {#if card.filling}<p class="note">{card.filling}</p>{/if}
 
 <style>

@@ -278,7 +278,12 @@ fn the_fill_model_and_onnx_runtime_are_downloaded_once_and_checked() {
     // A file of the wrong size is not kept.
     assert!(matches!(client.fetch_file("https://example.test/model.onnx", "models", "model.onnx", Some(999)), Err(Error::Other(_))));
     assert!(!dir.join("models/model.onnx").exists());
-    let file = client.fetch_file("https://example.test/model.onnx", "models", "model.onnx", Some(1000)).unwrap();
+    let mut heard = Vec::new();
+    let file = client.fetch_file_progress("https://example.test/model.onnx", "models", "model.onnx", Some(1000), &mut |done, total| {
+        heard.push((done, total));
+        true
+    }).unwrap();
+    assert_eq!(heard.last(), Some(&(1000, Some(1000))));
     assert_eq!(std::fs::read(&file).unwrap().len(), 1000);
     // Asked again, nothing is fetched.
     let asked = net.asked().len();

@@ -23,6 +23,12 @@ impl<T: Transport> Client<T> {
     /// Download a large file into the cache unless it is already there at the
     /// expected size. Returns where it is.
     pub fn fetch_file(&mut self, url: &str, folder: &str, name: &str, bytes: Option<u64>) -> Result<PathBuf, Error> {
+        self.fetch_file_progress(url, folder, name, bytes, &mut |_, _| true)
+    }
+
+    /// [`Client::fetch_file`], telling `progress` how many bytes have come of how many, and
+    /// stopping, with nothing kept, when it returns false.
+    pub fn fetch_file_progress(&mut self, url: &str, folder: &str, name: &str, bytes: Option<u64>, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<PathBuf, Error> {
         let dir = self.cache.join(folder);
         let file = dir.join(name);
         let size = |path: &Path| std::fs::metadata(path).map(|m| m.len()).ok();
@@ -30,7 +36,7 @@ impl<T: Transport> Client<T> {
             return Ok(file);
         }
         std::fs::create_dir_all(&dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
-        self.transport.download(url, &file).map_err(|e| failed(name, e))?;
+        self.transport.download_progress(url, &file, progress).map_err(|e| failed(name, e))?;
         match (size(&file), bytes) {
             (Some(have), Some(want)) if have != want => {
                 let _ = std::fs::remove_file(&file);
