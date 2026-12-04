@@ -329,14 +329,31 @@ export function pickPrinting() {
   find(set, number);
 }
 
-export function blank() {
-  // Marked as written here, so the custom card window carries on with it rather than starting another.
-  card.raw = { object: "card", layout: "normal", lang: "en", custom: true, name: "New Card", mana_cost: "", colors: [], color_identity: [], type_line: "Creature", oracle_text: "", flavor_text: "", power: "", toughness: "", artist: "", set: "", collector_number: "", rarity: "common" };
+/** An empty card, as File › Custom card… starts one (marked as written here, so it is edited there again). */
+export function emptyCard(): Record<string, any> {
+  return { object: "card", layout: "normal", lang: "en", custom: true, name: "", mana_cost: "", colors: [], color_identity: [], type_line: "Creature", oracle_text: "", flavor_text: "", power: "", toughness: "", loyalty: "", defense: "", artist: "", set: "", collector_number: "", rarity: "common" };
+}
+
+/**
+ * Build a card written in File › Custom card…: a new one in place of what was open, or the custom
+ * card that is open, changed. Its colors are those of its cost.
+ */
+export function useCustomCard(written: Record<string, any>) {
+  const colors = [..."WUBRG"].filter((c) => String(written.mana_cost ?? "").toUpperCase().includes(c));
+  const fresh = !card.raw?.custom;
+  card.raw = { ...written, custom: true, colors, color_identity: colors };
   card.face = "";
-  card.prints = [];
-  card.lines = {};
-  card.extras = { setSize: null, symbolSvg: null, watermarkSvg: null };
-  build();
+  card.ptTyped = null;
+  if (fresh) {
+    card.prints = [];
+    card.lines = {};
+    card.extras = { setSize: null, symbolSvg: null, watermarkSvg: null };
+  }
+  return build();
+}
+
+export function blank() {
+  card.showCustom = true;
 }
 
 // ---- the form --------------------------------------------------------------------

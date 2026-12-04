@@ -27,7 +27,7 @@
     {/each}
   </div>
 {/if}
-<button class="quiet" onclick={() => (blank(), (card.showCustom = true))} title="File › Custom card…: write every part of a card, with buttons for symbols and types">…or write a card from nothing</button>
+<button class="quiet" onclick={blank} title="File › Custom card…: fill out a card's details from nothing">…or write a card from nothing</button>
 
 <style>
   .prints { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
