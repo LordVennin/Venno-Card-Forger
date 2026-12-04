@@ -8,7 +8,7 @@
  */
 import type { BuildReport } from "../lib/core";
 import { importPsds } from "../lib/importing";
-import { native } from "../lib/native";
+import { native, type Printing } from "../lib/native";
 import { card, fileName, TIER_NAMES } from "./card.svelte";
 import { demoDraw, demoDrag, demoFill, demoHeal, demoReorder, demoSelect, demoType } from "./demo";
 import { cardChanged as changed, cardOpened as opened } from "./document";
@@ -42,8 +42,27 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
+  const proxy = want.proxy;
+  if (proxy) {
+    // File › Create a proxy…, filled in as a person would, then (after `wait` ms) created.
+    card.showProxy = true;
+    await new Promise((r) => setTimeout(r, 600));
+    const box = document.querySelector<HTMLInputElement>("#px-name");
+    if (!box) return;
+    box.value = proxy.name;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 2500));
+    const pick = document.querySelector<HTMLSelectElement>("#px-template");
+    if (pick && proxy.template) {
+      pick.value = proxy.template;
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    await new Promise((r) => setTimeout(r, proxy.wait ?? 0));
+    document.querySelector<HTMLButtonElement>("[aria-label='Create a proxy'] .primary")?.click();
+    return;
+  }
   if (want.settings) {
     card.showSettings = true;
     return;
@@ -338,7 +357,8 @@ export function emptyCard(): Record<string, any> {
  * Build a card written in File › Custom card…: a new one in place of what was open, or the custom
  * card that is open, changed. Its colors are those of its cost.
  */
-export function useCustomCard(written: Record<string, any>) {
+export async function useCustomCard(written: Record<string, any>, folder = card.folder) {
+  await useTemplate(folder);
   const colors = [..."WUBRG"].filter((c) => String(written.mana_cost ?? "").toUpperCase().includes(c));
   const fresh = !card.raw?.custom;
   card.raw = { ...written, custom: true, colors, color_identity: colors };
@@ -354,6 +374,30 @@ export function useCustomCard(written: Record<string, any>) {
 
 export function blank() {
   card.showCustom = true;
+}
+
+/**
+ * Open a template for the card about to be made, if it is not the one open: what was being built
+ * on the old one is let go first, so it is not built again on the new one for nothing.
+ */
+async function useTemplate(folder: string) {
+  if (!folder || (folder === card.folder && card.assetFolder === folder)) return;
+  card.raw = null;
+  card.folder = folder;
+  await openTemplate();
+}
+
+/**
+ * File › Create a proxy…: a card looked up by name, in the printing chosen (its set and number,
+ * or the newest when none is), built on the template chosen. `prints` are its printings, for the
+ * card panel's choice of printing afterwards.
+ */
+export async function createProxy(name: string, printing: string, folder: string, prints: Printing[]) {
+  await useTemplate(folder);
+  card.search = name;
+  const [set, number] = printing ? printing.split("/") : [undefined, undefined];
+  await find(set, number);
+  if (prints.length) card.prints = prints;
 }
 
 // ---- the form --------------------------------------------------------------------

@@ -4,6 +4,7 @@
   import { emptyCard, useCustomCard } from "../state/card-panel.svelte";
   import { readTypeLine, SUPERTYPES, TYPES, writeTypeLine } from "../lib/typeline";
   import FormattingHelp from "./FormattingHelp.svelte";
+  import TemplatePicker from "./TemplatePicker.svelte";
 
   // File › Custom card…: a card written from nothing, as a list to fill out. It is a draft until
   // Create card (or Update card, for a custom card that is open) builds it; Cancel leaves the card
@@ -14,6 +15,7 @@
   const editing = !!card.raw?.custom;
   let draft = $state<Record<string, any>>(editing ? JSON.parse(JSON.stringify(card.raw)) : emptyCard());
   let help = $state(false);
+  let folder = $state(card.folder || card.templates.find((t) => t.folder === "cardsmith-normal")?.folder || card.templates.find((t) => t.buildable)?.folder || "");
   let showKeywords = $state(false);
   let rules = $state<HTMLTextAreaElement>();
   let flavor = $state<HTMLTextAreaElement>();
@@ -55,16 +57,17 @@
     draft.toughness = at < 0 ? "" : pt.slice(at + 1).trim();
     if (!draft.name?.trim()) draft.name = "New Card";
     card.showCustom = false;
-    void useCustomCard($state.snapshot(draft));
+    void useCustomCard($state.snapshot(draft), folder);
   }
 </script>
 
 <Dialog label="Custom card" width="min(560px, 94vw)" closable={!help} onclose={() => (card.showCustom = false)}>
   <div class="custom">
     <h3>{editing ? "Change this custom card" : "A custom card"}</h3>
-    {#if !card.folder}<p class="warn">Choose a template first (in the middle of the top bar): the card is built on it.</p>{/if}
-
     <div class="list">
+      <label for="cc-template">Template</label>
+      <TemplatePicker id="cc-template" bind:value={folder} />
+
       <label for="cc-name">Name</label>
       <input id="cc-name" bind:value={draft.name} placeholder="The card's name" />
 
@@ -135,7 +138,7 @@
     </p>
     <div class="end">
       <button onclick={() => (card.showCustom = false)}>Cancel</button>
-      <button class="primary" onclick={done} disabled={!card.folder}>{editing ? "Update card" : "Create card"}</button>
+      <button class="primary" onclick={done} disabled={!folder}>{editing ? "Update card" : "Create card"}</button>
     </div>
   </div>
 </Dialog>
@@ -158,6 +161,5 @@
   textarea { resize: vertical; font-family: inherit; }
   .tip { margin: 0; font-size: 12px; color: var(--text-dim); }
   .link { background: none; border: none; box-shadow: none; padding: 0; color: var(--link); text-decoration: underline; cursor: pointer; font-size: 12px; }
-  .warn { margin: 0; color: var(--warning, #e0b050); font-size: 12px; }
   .end { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

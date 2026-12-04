@@ -1,5 +1,6 @@
 /** The keyboard shortcuts, heard on the window. None act while a text box or list has the keyboard. */
 import { hasNative } from "../lib/native";
+import { card } from "./card.svelte";
 import { openDocument, saveDocument } from "./card-panel.svelte";
 import { duplicateSelected, exportPng, newText, removeSelected, run, step } from "./document";
 import { ed } from "./editor.svelte";
@@ -94,11 +95,15 @@ export function key(e: KeyboardEvent) {
   else if (e.key.toLowerCase() === "c" && !mod && hasNative) panels.toggleCard();
   else if (e.key === ";" && mod) panels.toggleGuides();
   else if (e.key.toLowerCase() === "f" && mod) {
-    // The card search in the card panel.
+    // The card search in the card panel, or with no card open, a new proxy.
     e.preventDefault();
     const search = document.querySelector<HTMLInputElement>("#card-search");
+    if (!search) card.showProxy = true;
     search?.focus();
     search?.select();
+  } else if (e.key.toLowerCase() === "n" && mod && hasNative) {
+    e.preventDefault();
+    card.showProxy = true;
   }
 }
 

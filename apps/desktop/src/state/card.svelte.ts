@@ -14,6 +14,8 @@ class CardState {
   showText = $state(false);
   /** The custom card window (writing a card from nothing), open. */
   showCustom = $state(false);
+  /** The Create a proxy window (a card by name, its set and a template), open. */
+  showProxy = $state(false);
   /** The download dialog, and (for the app's own check) templates to download without clicking. */
   showDownloads = $state(false);
   downloadNow = $state<string[] | undefined>(undefined);

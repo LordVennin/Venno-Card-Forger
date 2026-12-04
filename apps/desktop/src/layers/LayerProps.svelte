@@ -4,8 +4,6 @@
   import { hasNative, native } from "../lib/native";
   import { editText, setProp } from "../state/document";
   import AdjustmentProps from "./AdjustmentProps.svelte";
-  import ArtSection from "../card/ArtSection.svelte";
-  import { card } from "../state/card.svelte";
   import Effects from "./Effects.svelte";
   import { ed, hex, rgb } from "../state/editor.svelte";
   import { upscaleSelected } from "../state/pictures";
@@ -38,9 +36,6 @@
   {#if selected.kind === "shape" && selected.fill.type === "solid"}
     {@const shape = selected}
     <label>Color <ColorPicker value={hex(shape.fill.type === "solid" ? shape.fill.color : [0, 0, 0, 1])} title="Shape color" onchange={(c) => setProp({ fill: { type: "solid", color: rgb(c) } }, "Shape color")} /></label>
-  {/if}
-  {#if hasNative && selected.role === "card.art" && card.folder}
-    <div class="art"><ArtSection /></div>
   {/if}
   {#if hasNative && (selected.kind === "pixel" || selected.kind === "art" || selected.kind === "fill") && selected.asset}
     {@const picture = ed.doc?.assets[selected.asset]}
@@ -75,7 +70,6 @@
 </div>
 
 <style>
-  .art { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--edge); }
   .upscale { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .upscale .note { flex-basis: 100%; }
   .checks { display: flex; flex-wrap: wrap; gap: 2px 10px; }
