@@ -16,7 +16,7 @@ import { join } from "node:path";
 
 const OUT = process.argv[2] ?? "templates/builtin";
 /** Bumped when the designs change, so the app installs the new ones over the old. */
-const VERSION = 2;
+const VERSION = 3;
 const W = 3264;
 const H = 4440;
 
@@ -295,6 +295,21 @@ function unionFrameArt(frame: Box, art: Box) {
 
 // ---- the classic frame (and its extended art) -------------------------------------------------
 
+/**
+ * The classic frame with a band taken out of it for wide art: its top part and its foot, each with
+ * its outer corners rounded. With `joined`, the outline of the frame and the band together instead
+ * (what the border goes around).
+ */
+function classicAroundBand([x0, y0, x1, y1]: Box, [, b0, , b1]: Box, r: number, joined = false) {
+  const k = r * (1 - K);
+  const topLeft = `V${n(y0 + r)}C${n(x0)} ${n(y0 + k)} ${n(x0 + k)} ${n(y0)} ${n(x0 + r)} ${n(y0)}`;
+  const topRight = `H${n(x1 - r)}C${n(x1 - k)} ${n(y0)} ${n(x1)} ${n(y0 + k)} ${n(x1)} ${n(y0 + r)}`;
+  const footRight = `V${n(y1 - r)}C${n(x1)} ${n(y1 - k)} ${n(x1 - k)} ${n(y1)} ${n(x1 - r)} ${n(y1)}`;
+  const footLeft = `H${n(x0 + r)}C${n(x0 + k)} ${n(y1)} ${n(x0)} ${n(y1 - k)} ${n(x0)} ${n(y1 - r)}`;
+  if (joined) return `M${n(x0)} ${n(b0)}${topLeft}${topRight}V${n(b0)}H${W}V${n(b1)}H${n(x1)}${footRight}${footLeft}V${n(b1)}H0V${n(b0)}Z`;
+  return `M${n(x0)} ${n(b0)}${topLeft}${topRight}V${n(b0)}Z` + `M${n(x1)} ${n(b1)}${footRight}${footLeft}V${n(b1)}Z`;
+}
+
 type Classic = { id: string; name: string; file: string; art: Box; wideArt: boolean };
 const CLASSIC_FRAME: Box = [190, 196, 3074, 4244];
 
@@ -302,8 +317,11 @@ function classicFrame(t: Classic): { doc: Layer; manifest: Layer } {
   next = 0;
   const textbox: Box = [439, 2653, 2827, 3820];
   const landTextbox: Box = [464, 2665, 2802, 3808];
-  const frameShape = round_(CLASSIC_FRAME, 60);
-  const artHole = t.wideArt ? rect([CLASSIC_FRAME[0] + 40, t.art[1], CLASSIC_FRAME[2] - 40, t.art[3]]) : rect(t.art);
+  // With wide art, the art runs in a band across the whole card, through the frame and the border to
+  // both edges; the frame is what is left above and below it.
+  const band: Box = [0, t.art[1], W, t.art[3]];
+  const frameShape = t.wideArt ? classicAroundBand(CLASSIC_FRAME, band, 60) : round_(CLASSIC_FRAME, 60);
+  const artHole = t.wideArt ? "" : rect(t.art);
 
   /** One color's whole frame: the stone, the art window's bevel, the textbox. */
   const frame = (key: string, land: boolean): Layer => {
@@ -314,7 +332,9 @@ function classicFrame(t: Classic): { doc: Layer; manifest: Layer } {
     const boxFill = land ? paint(key, (s) => mixRgb(s.box, PALETTE.Land!.box, 0.5), box) : paint(key, (s) => s.box, box);
     return group(key, [
       shape("Frame", ring(frameShape, `${artHole}${rect(box)}`), stone, { effects: [vignette(0.6), innerShadow(0, 60, 0.55), bevel(18, 8, 1, 0.35, 0.45)] }),
-      shape("Art Bevel", ring(rect(grow(t.wideArt ? [CLASSIC_FRAME[0] + 40, t.art[1], CLASSIC_FRAME[2] - 40, t.art[3]] : t.art, 22)), artHole), paint(key, (s) => s.deep, across), { effects: [bevel(20, 4, 1.4, 0.45, 0.6)] }),
+      t.wideArt
+        ? shape("Art Bevel", `${rect([CLASSIC_FRAME[0], band[1] - 22, CLASSIC_FRAME[2], band[1]])}${rect([CLASSIC_FRAME[0], band[3], CLASSIC_FRAME[2], band[3] + 22])}`, paint(key, (s) => s.deep, across), { effects: [bevel(20, 4, 1.4, 0.45, 0.6)] })
+        : shape("Art Bevel", ring(rect(grow(t.art, 22)), artHole), paint(key, (s) => s.deep, across), { effects: [bevel(20, 4, 1.4, 0.45, 0.6)] }),
       shape("Textbox", rect(box), boxFill, { effects: [innerShadow(8, 30, 0.45), sheen(0.2)] }),
       shape("Textbox Bevel", ring(rect(grow(box, 18)), rect(box)), solid(sw.deep), { effects: [bevel(16, 3, 1.4, 0.35, 0.6)] }),
     ], false);
@@ -342,12 +362,12 @@ function classicFrame(t: Classic): { doc: Layer; manifest: Layer } {
     text({ name: "Artist", origin: [1632, 3979], font: PLANTIN, size: 117, color: white, align: "center", runs: [{ text: "Illus. Artist" }], effects: shadowed }),
   ]);
   const children: Layer[] = [
-    shape("Layer 1", t.wideArt ? rect([CLASSIC_FRAME[0] + 40, t.art[1], CLASSIC_FRAME[2] - 40, t.art[3]]) : rect(t.art), { type: "gradient", gradient: { stops: [{ offset: 0, color: [0.32, 0.34, 0.37, 1] }, { offset: 1, color: [0.18, 0.19, 0.21, 1] }] }, start: { x: 0, y: t.art[1] }, end: { x: 0, y: t.art[3] } }),
+    shape("Layer 1", rect(t.wideArt ? band : t.art), { type: "gradient", gradient: { stops: [{ offset: 0, color: [0.32, 0.34, 0.37, 1] }, { offset: 1, color: [0.18, 0.19, 0.21, 1] }] }, start: { x: 0, y: t.art[1] }, end: { x: 0, y: t.art[3] } }),
     ref("Full Art Frame", [423, 518, 2840, 3867]),
     ref("Art Frame", t.art),
     group("Land", ["Gold", "Land", ...MONO, ...PAIRS].map((k) => frame(k, true))),
     group("Nonland", ["Colorless", "Gold", "Artifact", "Vehicle", ...PAIRS, ...MONO].map((k) => frame(k, false))),
-    group("Border", [shape("Normal", ring(rect([0, 0, W, H]), frameShape), solid([0.04, 0.04, 0.045]))]),
+    group("Border", [shape("Normal", t.wideArt ? ring(rect([0, 0, W, H]), classicAroundBand(CLASSIC_FRAME, band, 60, true)) : ring(rect([0, 0, W, H]), frameShape), solid([0.04, 0.04, 0.045]))]),
     textGroup,
     legal,
     borderCrop(),
@@ -407,7 +427,7 @@ const templates = [
   modern({ id: "cardsmith-fullart", name: "Cardsmith Full Art", file: "cardsmith-fullart", frame: MODERN_FRAME, art: MODERN_FRAME, glass: true, wideArt: false }),
   modern({ id: "cardsmith-extended", name: "Cardsmith Extended", file: "cardsmith-extended", frame: [250, 256, 3014, 4016], art: [144, 513, 3120, 2718], glass: false, wideArt: true }),
   classicFrame({ id: "cardsmith-classic", name: "Cardsmith Classic", file: "cardsmith-classic", art: [472, 537, 2793, 2400], wideArt: false }),
-  classicFrame({ id: "cardsmith-classic-extended", name: "Cardsmith Classic Extended", file: "cardsmith-classic-extended", art: [230, 537, 3034, 2400], wideArt: true }),
+  classicFrame({ id: "cardsmith-classic-extended", name: "Cardsmith Classic Extended", file: "cardsmith-classic-extended", art: [472, 537, 2793, 2400], wideArt: true }),
 ];
 for (const t of templates) {
   const folder = join(OUT, (t.manifest as { id: string }).id);
