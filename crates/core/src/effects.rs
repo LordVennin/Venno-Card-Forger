@@ -2,9 +2,9 @@
 //!
 //! Each effect turns the layer's alpha into one or more "paint this ink
 //! through this coverage" stamps. Only the seven effect types found by the
-//! survey exist here.
+//! survey, and the inner glow, exist here.
 
-use crate::doc::{BevelStyle, BlendMode, Color, Contour, Direction, Effect, GradientStyle, StrokePosition, Tone};
+use crate::doc::{BevelStyle, BlendMode, Color, Contour, Direction, Effect, GlowSource, GradientStyle, StrokePosition, Tone};
 use crate::field::{blur, cover, signed_distance};
 use crate::raster::{GradientInk, Ink, Region};
 use std::borrow::Cow;
@@ -38,7 +38,7 @@ pub fn effect_extent(effect: &Effect) -> i32 {
     let extent = match effect {
         Effect::DropShadow { distance, size, .. } | Effect::InnerShadow { distance, size, .. } => distance + size * 1.6,
         // Blurred effects have a tail: three box passes reach 1.5 × size.
-        Effect::OuterGlow { size, .. } => size * 1.6,
+        Effect::OuterGlow { size, .. } | Effect::InnerGlow { size, .. } => size * 1.6,
         Effect::Stroke { size, .. } => *size,
         Effect::Bevel { size, soften, .. } => size + soften * 1.6,
         Effect::ColorOverlay { .. } | Effect::GradientOverlay { .. } => 0.0,
@@ -180,6 +180,16 @@ impl<'a> EffectContext<'a> {
                 vec![Stamp { coverage: Cow::Owned(coverage), ink: solid(color), blend: *blend, opacity: *opacity as f32 }]
             }
 
+            Effect::InnerGlow { blend, opacity, color, choke, size, source, .. } => {
+                let shrink = (choke * size) as f32;
+                // Like an inner shadow cast straight down: the outside, grown inward by the choke and blurred.
+                let matte: Vec<f32> = if shrink > 0.0 { self.sd().iter().map(|&d| cover(-d - shrink)).collect() } else { alpha.iter().map(|&a| 1.0 - a).collect() };
+                let soft = blur(&matte, w, h, (*size as f32 - shrink) * SIGMA_PER_SIZE);
+                let center = *source == Some(GlowSource::Center);
+                let coverage = soft.iter().zip(alpha).map(|(&s, &a)| if center { (1.0 - s) * a } else { s * a }).collect();
+                vec![Stamp { coverage: Cow::Owned(coverage), ink: solid(color), blend: *blend, opacity: *opacity as f32 }]
+            }
+
             Effect::Bevel { style, direction, depth, size, soften, angle, altitude, highlight, shadow, profile, .. } => {
                 let size = (*size as f32).max(1e-3);
                 let steepness = profile.as_deref().map(profile_slopes);
@@ -275,9 +285,10 @@ fn rank(effect: &Effect) -> i32 {
         Effect::OuterGlow { .. } => -1,
         Effect::GradientOverlay { .. } => 1,
         Effect::ColorOverlay { .. } => 2,
-        Effect::InnerShadow { .. } => 3,
-        Effect::Bevel { .. } => 4,
-        Effect::Stroke { .. } => 5,
+        Effect::InnerGlow { .. } => 3,
+        Effect::InnerShadow { .. } => 4,
+        Effect::Bevel { .. } => 5,
+        Effect::Stroke { .. } => 6,
     }
 }
 

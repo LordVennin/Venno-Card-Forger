@@ -593,6 +593,21 @@ pub unsafe extern "C" fn cs_execute(edit_ptr: *const u8, edit_len: usize, label_
     })
 }
 
+/// Show an edit without making it a step of history yet, as a slider being dragged: each call
+/// replaces the one before, starting from the document as it was when the first was made.
+/// `cs_drag_end` keeps it as one undoable step or takes it back.
+///
+/// # Safety
+/// `(ptr, len)` must be valid as described in the module docs.
+#[no_mangle]
+pub unsafe extern "C" fn cs_try(ptr: *const u8, len: usize) -> u32 {
+    let edit = text(ptr, len);
+    attempt(|s| {
+        let edit: Edit = serde_json::from_str(edit?).map_err(|e| format!("Invalid edit: {e}"))?;
+        s.session.preview(edit).map_err(|e| e.to_string())
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn cs_undo() -> u32 {
     with(|s| s.session.undo() as u32)

@@ -31,6 +31,7 @@ type Exports = {
   cs_layer_box(ptr: number, len: number): number;
   cs_drag(ptr: number, len: number, scale: number, turn: number, tx: number, ty: number): number;
   cs_drag_end(keep: number, labelPtr: number, labelLen: number): number;
+  cs_try(ptr: number, len: number): number;
   cs_magic_erase(ptr: number, len: number, x: number, y: number, tolerance: number, contiguous: number): number;
   cs_erase_area(ptr: number, len: number, pathPtr: number, pathLen: number, outside: number): number;
   cs_duplicate(ptr: number, len: number): number;
@@ -320,6 +321,14 @@ export class Core {
       this.passText(label, (labelPtr, labelLen) => this.x.cs_execute(editPtr, editLen, labelPtr, labelLen)),
     );
     this.check(ok);
+  }
+
+  /**
+   * Show an edit without making it a step of history yet (a slider being dragged). Each call
+   * replaces the one before; `dragEnd` keeps the last as one step, or takes it back.
+   */
+  tryEdit(edit: Edit): void {
+    this.check(this.passText(JSON.stringify(edit), (ptr, len) => this.x.cs_try(ptr, len)));
   }
 
   undo(): boolean {

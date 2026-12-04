@@ -2,7 +2,7 @@
   // A setting chosen on a slider: its name, the slider, and its value in a box that can also be
   // typed into. `percent` shows a value from 0 to 1 as 0 to 100 %; `unit` goes after the box.
   // Bind `value` to follow every move; or pass it and use `onchange` to act when the slider is
-  // let go (or a value is typed).
+  // let go (or a value is typed), and `oninput` to show each move as it happens.
   let {
     label,
     value = $bindable(),
@@ -14,6 +14,7 @@
     title,
     disabled = false,
     onchange,
+    oninput,
   }: {
     label: string;
     value: number;
@@ -25,6 +26,7 @@
     title?: string;
     disabled?: boolean;
     onchange?: (value: number) => void;
+    oninput?: (value: number) => void;
   } = $props();
 
   const scale = $derived(percent ? 100 : 1);
@@ -45,7 +47,7 @@
 
 <label {title}>
   {label}
-  <input type="range" {min} {max} {step} {disabled} bind:value onchange={(e) => onchange?.(Number(e.currentTarget.value))} />
+  <input type="range" {min} {max} {step} {disabled} bind:value oninput={(e) => oninput?.(Number(e.currentTarget.value))} onchange={(e) => onchange?.(Number(e.currentTarget.value))} />
   <span class="amount">
     <input class="box" type="text" inputmode="decimal" value={shown} {disabled} aria-label={label} onchange={(e) => typed(e.currentTarget)} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />{#if percent}%{:else if unit}{unit}{/if}
   </span>

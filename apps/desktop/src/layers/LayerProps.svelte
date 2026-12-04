@@ -2,7 +2,8 @@
   import type { Layer } from "@cardsmith/doc";
   import ColorPicker from "../ui/ColorPicker.svelte";
   import { hasNative, native } from "../lib/native";
-  import { editText, EFFECT_NAMES, setEffect, setProp } from "../state/document";
+  import { editText, setProp } from "../state/document";
+  import Effects from "./Effects.svelte";
   import { ed, hex, rgb } from "../state/editor.svelte";
   import { upscaleSelected } from "../state/pictures";
 
@@ -63,33 +64,13 @@
       <label title="The layer's vector mask"><input type="checkbox" checked={selected.vectorMask.enabled !== false} onchange={(e) => setProp({ vectorMask: { ...selected.vectorMask, enabled: e.currentTarget.checked } }, "Vector mask")} /> Vector mask</label>
     {/if}
   </div>
-  {#if selected.effects?.length}
-    <label class="fx-head"><input type="checkbox" checked={selected.effectsEnabled !== false} onchange={(e) => setProp({ effectsEnabled: e.currentTarget.checked }, "Layer effects")} /> Effects</label>
-    {#each selected.effects as effect, i}
-      <div class="fx">
-        <label><input type="checkbox" checked={effect.enabled} onchange={(e) => setEffect(i, { enabled: e.currentTarget.checked })} /> {EFFECT_NAMES[effect.type] ?? effect.type}</label>
-        {#if "opacity" in effect}
-          <label title="Opacity">%<input class="number" type="number" min="0" max="100" value={Math.round(effect.opacity * 100)} onchange={(e) => setEffect(i, { opacity: Math.min(100, Math.max(0, Number(e.currentTarget.value))) / 100 })} /></label>
-        {/if}
-        {#if "distance" in effect}
-          <label title="Distance in pixels">↘<input class="number" type="number" min="0" value={effect.distance} onchange={(e) => setEffect(i, { distance: Math.max(0, Number(e.currentTarget.value)) })} /></label>
-        {/if}
-        {#if "size" in effect}
-          <label title="Size in pixels">⌀<input class="number" type="number" min="0" value={effect.size} onchange={(e) => setEffect(i, { size: Math.max(0, Number(e.currentTarget.value)) })} /></label>
-        {/if}
-        {#if "color" in effect}
-          <ColorPicker value={hex(effect.color)} title="Effect color" onchange={(c) => setEffect(i, { color: rgb(c, effect.color[3]) })} />
-        {/if}
-      </div>
-    {/each}
-  {/if}
+  <Effects layer={selected} />
 </div>
 
 <style>
   .upscale { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .upscale .note { flex-basis: 100%; }
   .checks { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-  .fx { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-left: 8px; }
   .props {
     display: flex;
     flex-direction: column;

@@ -58,7 +58,7 @@ export type Gradient = { stops: GradientStop[] };
 type EffectPaint = { enabled: boolean; blend: BlendMode; opacity: number };
 
 /**
- * Layer effects. Only the seven types found by the survey. Sizes and distances
+ * Layer effects: the seven types found by the survey, and the inner glow. Sizes and distances
  * are in document pixels (the importer applies Photoshop's effects scale).
  * Angles are in degrees, counter-clockwise from +x, pointing toward the light.
  */
@@ -102,6 +102,15 @@ export type Effect =
       size: number;
     })
   | (EffectPaint & { type: "outerGlow"; color: Color; spread: number; size: number })
+  | (EffectPaint & {
+      type: "innerGlow";
+      color: Color;
+      /** 0..1: the share of `size` that is a hard band instead of blur. */
+      choke: number;
+      size: number;
+      /** Where the glow starts. Default "edge". */
+      source?: "edge" | "center";
+    })
   | {
       type: "bevel";
       enabled: boolean;

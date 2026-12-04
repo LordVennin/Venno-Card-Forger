@@ -1,7 +1,8 @@
 <script lang="ts">
   import Menu from "../ui/Menu.svelte";
   import MenuItem from "../ui/MenuItem.svelte";
-  import { duplicateSelected, editText, removeSelected, step, toggle } from "../state/document";
+  import { copyEffects, duplicateSelected, editText, pasteEffects, removeSelected, step, toggle } from "../state/document";
+  import { fx } from "../state/effects.svelte";
   import { ed } from "../state/editor.svelte";
 
   // The menu a right-click on a layer's row opens. The right-click selected the layer.
@@ -22,5 +23,7 @@
   <MenuItem onclick={() => fromMenu(() => step(1))} keys="Ctrl+]">Move up</MenuItem>
   <MenuItem onclick={() => fromMenu(() => step(-1))} keys="Ctrl+[">Move down</MenuItem>
   {#if layer.kind === "text"}<MenuItem onclick={() => fromMenu(() => editText(layer.id))}>Edit the text…</MenuItem>{/if}
+  <MenuItem disabled={!layer.effects?.length} onclick={() => fromMenu(copyEffects)}>Copy effects</MenuItem>
+  <MenuItem disabled={!fx.copied} onclick={() => fromMenu(pasteEffects)}>Paste effects</MenuItem>
   <MenuItem onclick={() => fromMenu(removeSelected)} keys="Del" danger>Delete layer</MenuItem>
 </Menu>

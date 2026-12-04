@@ -147,15 +147,17 @@ describe("convertEffects", () => {
       stroke: [{ present: true, position: "inside", fillType: "gradient", size: px(7), color: { r: 0, g: 0, b: 0 }, blendMode: "color dodge" }],
       solidFill: [{ present: true, blendMode: "normal", color: { r: 255, g: 255, b: 255 }, opacity: 1 }],
       outerGlow: { present: true, blendMode: "multiply", color: { r: 0, g: 0, b: 0 }, opacity: 0.7, choke: px(40), size: px(36) },
-      innerGlow: { present: true },
+      innerGlow: { present: true, blendMode: "screen", color: { r: 255, g: 255, b: 0 }, opacity: 0.5, choke: px(20), size: px(10), source: "center" },
+      satin: { present: true },
     });
-    expect(effects.map((e) => e.type)).toEqual(["outerGlow", "colorOverlay", "stroke"]);
+    expect(effects.map((e) => e.type)).toEqual(["outerGlow", "innerGlow", "colorOverlay", "stroke"]);
+    expect(effects[1]).toMatchObject({ blend: "screen", opacity: 0.5, choke: 0.2, size: 10, source: "center" });
     expect(effects[0]).toMatchObject({ spread: 0.4, size: 36 });
-    expect(effects[2]).toMatchObject({ position: "inside", size: 7, blend: "normal" });
+    expect(effects[3]).toMatchObject({ position: "inside", size: 7, blend: "normal" });
     expect(warnings).toEqual([
       "/Layer stroke: gradient strokes are not supported; using its color",
       '/Layer stroke: blend mode "color dodge" is not supported; using normal',
-      "/Layer: inner glow is not supported; skipped",
+      "/Layer: satin is not supported; skipped",
     ]);
   });
 });

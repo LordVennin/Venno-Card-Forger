@@ -125,7 +125,7 @@ pub struct Tone {
     pub opacity: f64,
 }
 
-/// Layer effects. Only the seven types found by the survey. Sizes and
+/// Layer effects: the seven types found by the survey, and the inner glow. Sizes and
 /// distances are in document pixels (the importer applies Photoshop's effects
 /// scale). Angles are in degrees, counter-clockwise from +x, pointing toward
 /// the light.
@@ -194,6 +194,19 @@ pub enum Effect {
         spread: f64,
         size: f64,
     },
+    /// A glow inside the layer, from its edge inward (or from its middle outward).
+    InnerGlow {
+        enabled: bool,
+        blend: BlendMode,
+        opacity: f64,
+        color: Color,
+        /// 0..1: the share of `size` that is a hard band instead of blur.
+        choke: f64,
+        size: f64,
+        /// Where the glow starts. Default the edge.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<GlowSource>,
+    },
     Bevel {
         enabled: bool,
         style: BevelStyle,
@@ -224,9 +237,18 @@ impl Effect {
             | Effect::DropShadow { enabled, .. }
             | Effect::InnerShadow { enabled, .. }
             | Effect::OuterGlow { enabled, .. }
+            | Effect::InnerGlow { enabled, .. }
             | Effect::Bevel { enabled, .. } => *enabled,
         }
     }
+}
+
+/// Where an inner glow starts.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GlowSource {
+    Edge,
+    Center,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

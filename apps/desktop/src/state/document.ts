@@ -2,11 +2,12 @@
  * The document: reading it back from the core, choosing a layer, and the edits made from the
  * layers panel, the toolbar and the canvas (each goes through the core, so undo covers it).
  */
-import type { Layer } from "@cardsmith/doc";
+import type { Effect, Layer } from "@cardsmith/doc";
 import type { Edit } from "../lib/core";
 import { hasNative, native } from "../lib/native";
 import { artMoved, loadImages } from "./card-panel.svelte";
 import { base, ed, find, live, newId } from "./editor.svelte";
+import { fx } from "./effects.svelte";
 import { fit, prepareSoon } from "./view";
 
 /** Re-read the document and history from the core. */
@@ -240,14 +241,59 @@ export function setProp(props: Record<string, unknown>, label: string) {
   run(label, () => ed.core!.execute({ type: "setLayerProps", id, props }, label));
 }
 
-/** Switch one of the selected layer's effects on or off, or change one of its numbers. */
-export function setEffect(index: number, change: Record<string, unknown>) {
-  const selected = ed.selected;
-  if (!selected?.effects) return;
-  const effects = selected.effects.map((effect, i) => (i === index ? { ...effect, ...change } : effect));
-  setProp({ effects }, "Layer effect");
+/** Set the selected layer's effects, as one step of history. */
+export async function setEffects(effects: Effect[], label = "Layer effects") {
+  const id = ed.active;
+  if (!id || !ed.core) return;
+  const edit: Edit = { type: "setLayerProps", id, props: { effects } };
+  if (!trying) return run(label, () => ed.core!.execute(edit, label));
+  // A slider was being dragged: its last value, and everything it showed, become one step.
+  trying = null;
+  latest = null;
+  await run(label, async () => {
+    await ed.core!.tryEdit(edit);
+    await ed.core!.dragEnd(true, label);
+  });
 }
-export const EFFECT_NAMES: Record<string, string> = { colorOverlay: "Color overlay", gradientOverlay: "Gradient overlay", stroke: "Stroke", dropShadow: "Drop shadow", innerShadow: "Inner shadow", outerGlow: "Outer glow", bevel: "Bevel" };
+
+let trying: string | null = null;
+let latest: Effect[] | null = null;
+
+/**
+ * Show the selected layer with these effects while a slider is dragged, without a step of
+ * history (`setEffects` makes the step when it is let go). While the core is drawing one, only
+ * the newest of those asked for meanwhile is drawn next.
+ */
+export function tryEffects(effects: Effect[]) {
+  const id = ed.active;
+  if (!id || !ed.core) return;
+  const busy = latest !== null;
+  latest = effects;
+  trying = id;
+  if (busy) return;
+  const next = async () => {
+    while (latest && trying === id) {
+      const now = latest;
+      await ed.core!.tryEdit({ type: "setLayerProps", id, props: { effects: now } }).catch(() => {});
+      if (latest === now) latest = null;
+    }
+  };
+  void next();
+}
+
+/** Copy the selected layer's effects, to paste onto others. */
+export function copyEffects() {
+  const effects = ed.selected?.effects;
+  if (effects?.length) {
+    fx.copied = JSON.parse(JSON.stringify(effects)) as Effect[];
+    ed.status = `Copied ${effects.length} effect${effects.length === 1 ? "" : "s"}`;
+  }
+}
+
+/** Put the copied effects on the selected layer, in place of its own. */
+export function pasteEffects() {
+  if (fx.copied) void setEffects(structuredClone(fx.copied), "Paste effects");
+}
 
 /** Open or close a group's row; with `all`, every group inside it too. */
 export function fold(group: Layer, all = false) {

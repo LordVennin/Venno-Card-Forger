@@ -85,7 +85,7 @@ fn scale_base(base: &mut LayerBase, s: f64, cache: &mut TextOutlines) {
     }
     for effect in base.effects.iter_mut().flatten() {
         match effect {
-            Effect::Stroke { size, .. } | Effect::OuterGlow { size, .. } => *size *= s,
+            Effect::Stroke { size, .. } | Effect::OuterGlow { size, .. } | Effect::InnerGlow { size, .. } => *size *= s,
             Effect::DropShadow { distance, size, .. } | Effect::InnerShadow { distance, size, .. } => {
                 *distance *= s;
                 *size *= s;

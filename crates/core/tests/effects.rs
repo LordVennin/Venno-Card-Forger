@@ -268,6 +268,42 @@ fn inner_shadow_softens_with_size_and_rings_the_edge_with_choke() {
     assert_eq!(px(&ring, 20, 15), G);
 }
 
+// ---- inner glow -----------------------------------------------------------------
+
+fn inner_glow(extra: Value) -> RenderResult {
+    let mut effect = fx(json!({ "type": "innerGlow", "color": [1, 1, 0, 1], "choke": 0, "size": 6 }));
+    effect.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    square(json!([effect]))
+}
+
+#[test]
+fn inner_glow_lights_the_inside_edge_evenly_and_fades_inward() {
+    let r = inner_glow(json!({}));
+    let (left, top, right, bottom) = (px(&r, 10, 20), px(&r, 20, 10), px(&r, 29, 20), px(&r, 20, 29));
+    near(left, top);
+    near(left, right);
+    near(left, bottom);
+    // Yellow at the edge, less of it a few pixels in, the plain layer in the middle.
+    assert!(left[2] < 100, "{left:?}");
+    assert!(px(&r, 14, 20)[2] > left[2]);
+    assert_eq!(px(&r, 20, 20), G);
+    assert_eq!(px(&r, 8, 20), CLEAR); // never outside the layer
+}
+
+#[test]
+fn inner_glow_from_the_center_lights_the_middle_instead() {
+    let r = inner_glow(json!({ "source": "center" }));
+    assert!(px(&r, 20, 20)[2] < 20, "{:?}", px(&r, 20, 20));
+    assert!(px(&r, 10, 20)[2] > px(&r, 20, 20)[2]);
+}
+
+#[test]
+fn inner_glow_choke_hardens_the_band() {
+    let r = inner_glow(json!({ "choke": 1, "size": 4 }));
+    assert_eq!(px(&r, 12, 20), [255, 255, 0, 255]);
+    assert_eq!(px(&r, 20, 20), G);
+}
+
 // ---- bevel --------------------------------------------------------------------
 
 fn bevel(extra: Value) -> RenderResult {

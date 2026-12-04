@@ -116,6 +116,10 @@ export function convertEffects(fx: LayerEffectsInfo, global: Global, where: stri
     if (e.gradient) warn(`${where} outer glow: gradient glows are not supported; using its color`);
     out.push({ type: "outerGlow", ...paint(e, "outer glow"), color: color(e.color), spread: percent(e.choke), size: px(e.size) });
   }
+  for (const e of list(fx.innerGlow)) {
+    if (e.gradient) warn(`${where} inner glow: gradient glows are not supported; using its color`);
+    out.push({ type: "innerGlow", ...paint(e, "inner glow"), color: color(e.color), choke: percent(e.choke), size: px(e.size), ...(e.source === "center" ? { source: "center" as const } : {}) });
+  }
   for (const e of list(fx.gradientOverlay)) {
     const g = e.gradient;
     if (!g || g.type !== "solid") {
@@ -155,7 +159,7 @@ export function convertEffects(fx: LayerEffectsInfo, global: Global, where: stri
     if (e.fillType && e.fillType !== "color") warn(`${where} stroke: ${e.fillType} strokes are not supported; using its color`);
     out.push({ type: "stroke", ...paint(e, "stroke"), color: color(e.color), size: px(e.size), position: e.position ?? "outside" });
   }
-  for (const [key, name] of [["innerGlow", "inner glow"], ["satin", "satin"], ["patternOverlay", "pattern overlay"]] as const) {
+  for (const [key, name] of [["satin", "satin"], ["patternOverlay", "pattern overlay"]] as const) {
     if (list(fx[key] as { present?: boolean } | undefined).length) warn(`${where}: ${name} is not supported; skipped`);
   }
   return { effects: out, enabled: fx.disabled !== true };
