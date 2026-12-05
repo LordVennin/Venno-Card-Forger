@@ -749,8 +749,8 @@ fn sets_are_listed_newest_first_for_choosing_by_name() {
 fn a_template_is_downloaded_from_drive_and_its_psd_taken_out() {
     use cardsmith_scryfall::templates::{drive_url, entry, extract_psd, CATALOG};
     // Proxyshop's whole list, with sizes, and each id is a Drive id.
-    // Proxyshop's own 37, with sizes, then its two plugins' 9.
-    assert_eq!(CATALOG.len(), 46);
+    // Proxyshop's own 37, with sizes, then its two plugins' 9, then WarpDandy's 17.
+    assert_eq!(CATALOG.len(), 63);
     assert!(CATALOG.iter().all(|e| e.drive.len() > 20));
     assert!(CATALOG[..37].iter().all(|e| e.bytes > 0));
     assert!(
@@ -760,6 +760,7 @@ fn a_template_is_downloaded_from_drive_and_its_psd_taken_out() {
             .count()
             == 9
     );
+    assert_eq!(CATALOG.iter().filter(|e| e.about.starts_with("WarpDandy") && e.bytes > 0).count(), 17);
     let normal = entry("normal").expect("the normal template is listed");
 
     // The archive (here a tiny made-up one, packed with LZMA as Proxyshop's are) comes from Drive's download address.
@@ -798,4 +799,14 @@ fn a_template_is_downloaded_from_drive_and_its_psd_taken_out() {
     let stopped = extract_psd(&path, &dir.join("stopped"), &mut |_, _| false);
     assert!(stopped.is_err());
     assert_eq!(std::fs::read_dir(dir.join("stopped")).unwrap().count(), 0);
+
+    // Some templates (WarpDandy's) are a PSD as it is, not packed: it is moved in under its own name.
+    let bare = dir.join("ArtDeco.7z");
+    std::fs::write(&bare, b"8BPS bare").unwrap();
+    let psd = extract_psd(&bare, &dir.join("bare"), &mut |_, _| true).unwrap();
+    assert_eq!((psd.file_name().unwrap().to_str(), std::fs::read(&psd).unwrap()), (Some("ArtDeco.psd"), b"8BPS bare".to_vec()));
+    // A web page in place of the file (Drive's answer when it refuses) is neither.
+    let page = dir.join("page.7z");
+    std::fs::write(&page, b"<!DOCTYPE html><html>quota</html>").unwrap();
+    assert!(extract_psd(&page, &dir.join("page"), &mut |_, _| true).is_err());
 }

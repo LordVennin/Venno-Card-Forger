@@ -7,7 +7,8 @@
 // src/_loader.py (url_google_drive).
 
 //! Proxyshop's templates, downloaded as its own downloader does: each is a 7z
-//! archive with one PSD in it, kept on Google Drive by Proxyshop's authors.
+//! archive with one PSD in it, kept on Google Drive by Proxyshop's authors
+//! (WarpDandy's, also listed, are plain PSDs, which are taken as they are).
 //! The app downloads the archive into the cache, takes the PSD out, and
 //! imports it; the archive and the PSD are then thrown away.
 
@@ -29,7 +30,8 @@ pub struct Entry {
     pub bytes: u64,
 }
 
-/// Every template in Proxyshop's downloader, in its order, then its plugins' (whose sizes are 0: not known).
+/// Every template in Proxyshop's downloader, in its order, then its plugins' (whose sizes are 0: not known),
+/// then WarpDandy's.
 pub const CATALOG: &[Entry] = &[
     Entry { file: "normal", drive: "1t0vFPIKctuGmLMvWd3UG8k_mC-_W8LYe", about: "Normal M15-style frame, with additional support for Fullart and Stargazing treatments.", bytes: 176172154 },
     Entry { file: "normal-classic", drive: "1y5_W7Fr-TrRBIVaTdUmpa24Q9p-nPtg0", about: "Classic frame based on 1997-era MTG cards.", bytes: 113810338 },
@@ -80,6 +82,25 @@ pub const CATALOG: &[Entry] = &[
     Entry { file: "investigamer-colorshifted", drive: "14-DkMK2PEoU4aNHWPxsoau_t_xAKhgb7", about: "Investigamer plugin: based on the Colorshifted frame introduced in Planar Chaos.", bytes: 0 },
     Entry { file: "investigamer-double-feature", drive: "1D88pzyudnGnUglWL7H-K5AlWjLPcaHfE", about: "Investigamer plugin: based on the showcase frame of the Double Feature promo set.", bytes: 0 },
     Entry { file: "investigamer-crimson-fang", drive: "1scPZCVzKezjrjfvGso3IejJgFBYDMvfn", about: "Investigamer plugin: based on the Crimson Fang showcase frame introduced in Crimson Vow.", bytes: 0 },
+    // WarpDandy's templates, from the shared Drive folder 1V69IzjWZ9a3ZiTdQ5UkcRxXc8_XAJP4z (credited in
+    // Proxyshop's README, listed nowhere in its code). Plain PSDs; sizes as Drive shows them.
+    Entry { file: "ArtDeco", drive: "1MSnqGrvbeevUSpaI9-Xy1l3fuh_Rf4oA", about: "WarpDandy: an Art Deco frame (a PSD as it is, not packed).", bytes: 250714522 },
+    Entry { file: "ArtDecoPW", drive: "1UerUkwOZJBitvHgZFG9CgoUUnQA4H28-", about: "WarpDandy: the Art Deco frame for planeswalkers (a PSD as it is, not packed).", bytes: 196083712 },
+    Entry { file: "ClassicPW", drive: "1w2qpg-YR8Rd_qwswQ0WILSGaLlvCTdhe", about: "WarpDandy: a classic frame for planeswalkers (a PSD as it is, not packed).", bytes: 275985203 },
+    Entry { file: "Destiny", drive: "1PNFrX2g74_b1LbdbOxZZd3IIo9SE0NAm", about: "WarpDandy: a Destiny-themed frame (a PSD as it is, not packed).", bytes: 77070336 },
+    Entry { file: "FangExtended", drive: "1_HArLOeOIWIl5dNrujkHTwpqVh-hcS3O", about: "WarpDandy: the Crimson Fang frame with extended art (a PSD as it is, not packed).", bytes: 561407590 },
+    Entry { file: "GoldenAge", drive: "1lhuxUEZ3d8hWuLhul4lm0kQxmct54M9Z", about: "WarpDandy: a Golden Age frame (a PSD as it is, not packed).", bytes: 451307110 },
+    Entry { file: "GoldenAgeFullArt", drive: "1oMVrIkgn2MpFse9fCrts_F-ZOyq0m-Wz", about: "WarpDandy: the Golden Age frame with full art (a PSD as it is, not packed).", bytes: 90701824 },
+    Entry { file: "Mirror", drive: "1lVqMF3weDuZ_QIHtyjT5One21wliZXNG", about: "WarpDandy: a mirrored frame (a PSD as it is, not packed).", bytes: 783495987 },
+    Entry { file: "MysticalArchive", drive: "1KpDKnP21GA4rP5_iGoWhcTJC2cN7cVh6", about: "WarpDandy: based on the Mystical Archive frame (a PSD as it is, not packed).", bytes: 345925222 },
+    Entry { file: "Ninja", drive: "1GxLkUQm2f5Acd85jIS10A7J4pqYSSPOK", about: "WarpDandy: a Ninja frame (a PSD as it is, not packed).", bytes: 185388237 },
+    Entry { file: "NinjaGlitch", drive: "1xEXBYkwa2JGRn9Zwm18T7smuhMi3DFXV", about: "WarpDandy: the Ninja frame with a glitch effect (a PSD as it is, not packed).", bytes: 295698432 },
+    Entry { file: "NoBorderSmall", drive: "1AB_9J4ERabjOA8Ri-Ro7lxswwmTHSv6y", about: "WarpDandy: a borderless frame with small boxes (a PSD as it is, not packed).", bytes: 234251878 },
+    Entry { file: "PinlinesExtNeon", drive: "1iFWhyp7x1s35Wh3ykBv8MLrZ-fqFj427", about: "WarpDandy: an extended frame with neon pinlines (a PSD as it is, not packed).", bytes: 93218406 },
+    Entry { file: "Samurai", drive: "1L63KAFo4-R3Pj8WfBiQ6Dho5J-aJtrp2", about: "WarpDandy: a Samurai frame (a PSD as it is, not packed).", bytes: 184339661 },
+    Entry { file: "Skyscraper", drive: "1f9rTbXoeNNYGUiNMTY64ZxhbrV0kfPSS", about: "WarpDandy: a Skyscraper frame (a PSD as it is, not packed).", bytes: 236873318 },
+    Entry { file: "Tardis", drive: "19wf8FRCIzy4bYGSsA1PLp73St-r_QFpr", about: "WarpDandy: a TARDIS frame (a PSD as it is, not packed).", bytes: 78538342 },
+    Entry { file: "zneExpedition", drive: "1JyjFRYgvEFnJ7_gVTX9YUsE9BYrgPeXb", about: "WarpDandy: based on Zendikar Rising's Expeditions (a PSD as it is, not packed).", bytes: 181403648 },
 ];
 
 /// A template in the catalog by its file name.
@@ -131,6 +152,18 @@ pub fn extract_psd(
             archive.display()
         ))
     };
+    // A PSD as it is (WarpDandy's): moved in under its own name.
+    let mut head = [0u8; 4];
+    let bare = std::fs::File::open(archive).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok() && &head == b"8BPS";
+    if bare {
+        std::fs::create_dir_all(dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;
+        let stem = archive.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "template".into());
+        let target = dir.join(format!("{stem}.psd"));
+        std::fs::rename(archive, &target).or_else(|_| std::fs::copy(archive, &target).map(|_| ())).map_err(|e| bad(e.to_string()))?;
+        let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+        progress(size, size);
+        return Ok(target);
+    }
     let file = std::fs::File::open(archive).map_err(|e| bad(e.to_string()))?;
     let mut reader = sevenz_rust2::SevenZReader::new(file, sevenz_rust2::Password::empty())
         .map_err(|e| bad(e.to_string()))?;
