@@ -26,6 +26,62 @@ Command line: `exiftool -b -Cardsmith-card "Grove Keeper.png"`.
 
 A PNG with no `cardsmith-card` chunk was not exported by Cardsmith, or shows no card.
 
+### Without libraries
+
+Python, standard library only:
+
+```python
+import json, struct
+
+def read_card(path):
+    """Return the card saved in a Cardsmith PNG as a dict, or None if it has none."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos = 8
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"iTXt" and body.startswith(b"cardsmith-card\x00"):
+            # keyword \0, compression flag, compression method, language \0, translated keyword \0, text
+            rest = body[len(b"cardsmith-card\x00") + 2:]
+            rest = rest[rest.index(b"\x00") + 1:]
+            text = rest[rest.index(b"\x00") + 1:]
+            return json.loads(text.decode("utf-8"))
+        if kind == b"IEND":
+            break
+        pos += 12 + length
+    return None
+```
+
+JavaScript (browser or Node), no dependencies:
+
+```js
+// bytes: a Uint8Array of the PNG file. Returns the card object, or null if it has none.
+export function readCard(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ascii = (a, b) => String.fromCharCode(...bytes.subarray(a, b));
+  if (ascii(1, 4) !== "PNG") throw new Error("not a PNG");
+  const key = "cardsmith-card";
+  for (let pos = 8; pos + 8 <= bytes.length; ) {
+    const length = view.getUint32(pos);
+    const kind = ascii(pos + 4, pos + 8);
+    const body = bytes.subarray(pos + 8, pos + 8 + length);
+    if (kind === "iTXt" && ascii(pos + 8, pos + 8 + key.length) === key && body[key.length] === 0) {
+      // keyword \0, compression flag, compression method, language \0, translated keyword \0, text
+      let i = key.length + 3;
+      i = body.indexOf(0, i) + 1;
+      i = body.indexOf(0, i) + 1;
+      return JSON.parse(new TextDecoder().decode(body.subarray(i)));
+    }
+    if (kind === "IEND") break;
+    pos += 12 + length;
+  }
+  return null;
+}
+```
+
 ## An example
 
 A custom card, as exported:
