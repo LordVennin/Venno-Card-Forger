@@ -1,6 +1,6 @@
 [package]
 name = "cardsmith"
-version = "0.1.0"
+version = "0.2.0"
 description = "Layer-based editor for Magic: The Gathering proxy cards"
 license = "MPL-2.0"
 edition = "2021"
