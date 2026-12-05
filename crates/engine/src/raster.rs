@@ -17,6 +17,8 @@
 use super::{Builder, Plan};
 use crate::classes::Class;
 use cardsmith_cards::layout::CardData;
+use cardsmith_core::tree;
+use serde_json::{json, Value};
 
 /// Proxyshop's choices of color for the parts of the frame, as a class makes them.
 struct Colors {
@@ -79,8 +81,8 @@ pub(crate) fn frame(build: &mut Builder, card: &CardData, class: Class) -> Plan 
     let get = |build: &Builder, group: &str, name: &str| build.named(None, &[group, name]);
     let mut plan = Plan::new(build, card);
 
-    if class == Class::Classic {
-        return classic(build, card, &c, plan);
+    if class == Class::Classic || class == Class::ClassicExtended {
+        return classic(build, card, &c, plan, class == Class::ClassicExtended);
     }
     if class == Class::Ixalan {
         // The back of an Ixalan land: one background by color, and nothing else.
@@ -249,8 +251,11 @@ fn swap_border(build: &mut Builder) {
     }
 }
 
-/// The 1997 frame: one picture per color for the whole frame, no crown, no indicator.
-fn classic(build: &mut Builder, card: &CardData, c: &Colors, mut plan: Plan) -> Plan {
+/// The 1997 frame: one picture per color for the whole frame, no crown, no indicator. With
+/// `extended` (Proxyshop's "Extended Art" setting), the border takes the mask in Masks › Extended,
+/// which fades it out where the art band meets the card's sides, and the frame group's own masks
+/// are turned on, opening its sides over the art; the fill then covers wherever the art shows.
+fn classic(build: &mut Builder, card: &CardData, c: &Colors, mut plan: Plan, extended: bool) -> Plan {
     let f = &card.frame;
     // Two-color cards are gold here, unless hybrid or a land.
     let key = if c.pinlines.chars().count() == 2 && !f.is_hybrid && !c.is_land { c.background.clone() } else { c.pinlines.clone() };
@@ -258,6 +263,29 @@ fn classic(build: &mut Builder, card: &CardData, c: &Colors, mut plan: Plan) -> 
     match build.named(None, &[group, &key]) {
         Some(id) => build.show(&id),
         None => build.missing(group, &key),
+    }
+    if extended {
+        let layer_json = |build: &Builder, id: &str| tree::find(&build.doc, id).and_then(|l| serde_json::to_value(l).ok()).unwrap_or_default();
+        let mask = build.named(None, &["Masks", "Extended"]).map(|id| layer_json(build, &id)["mask"].clone()).filter(|m| m.is_object());
+        match (mask, build.named(None, &["Border"])) {
+            (Some(mut mask), Some(border)) => {
+                mask["enabled"] = json!(true);
+                build.set(&border, json!({ "mask": mask }));
+            }
+            _ => build.warn("The template has no Extended mask in its Masks group, or no Border group, so the border is not faded for extended art.".into()),
+        }
+        if let Some(frame) = build.named(None, &[group]) {
+            let layer = layer_json(build, &frame);
+            let mut on = serde_json::Map::new();
+            for key in ["mask", "vectorMask"] {
+                if layer[key].is_object() {
+                    let mut m = layer[key].clone();
+                    m["enabled"] = json!(true);
+                    on.insert(key.into(), m);
+                }
+            }
+            build.set(&frame, Value::Object(on));
+        }
     }
     let text = build.text_group();
     plan.rules = build.named(text.as_deref(), &["Rules Text"]);

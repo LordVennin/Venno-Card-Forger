@@ -29,6 +29,8 @@ pub enum Class {
     Snow,
     Miracle,
     Classic,
+    /// `ClassicTemplate` with its "Extended Art" setting on: the art carried out to the card's sides through a faded border.
+    ClassicExtended,
     Etched,
     ClassicRemastered,
     ClassicModern,
@@ -82,7 +84,8 @@ use LayoutKind as L;
 pub fn styles(file: &str) -> &'static [Style] {
     match file {
         "normal" => &[Style { name: "Normal", draws: &[(L::Normal, Any, M15)] }, Style { name: "Fullart", draws: &[(L::Normal, Any, Fullart)] }, Style { name: "Stargazing", draws: &[(L::Normal, Any, Stargazing)] }],
-        "normal-classic" => &[Style { name: "Classic", draws: &[(L::Normal, Any, Classic)] }],
+        // Proxyshop's "Extended Art" setting of the classic template, offered as a look of its own.
+        "normal-classic" => &[Style { name: "Classic", draws: &[(L::Normal, Any, Classic)] }, Style { name: "Extended Art", draws: &[(L::Normal, Any, ClassicExtended)] }],
         // Cardsmith's own templates (`tools/builtin-templates.ts`), drawn by the same classes.
         "cardsmith-normal" => &[Style { name: "Normal", draws: &[(L::Normal, Any, M15)] }],
         "cardsmith-fullart" => &[Style { name: "Full art", draws: &[(L::Normal, Any, M15)] }],

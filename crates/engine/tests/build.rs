@@ -1018,3 +1018,83 @@ fn the_build_says_where_the_cards_own_fields_are_typed_on_the_card() {
     let built = build_card(&template, &reminder, &fonts(), &Options { remove_reminder: true, ..Options::default() }).unwrap();
     assert!(built.sources.iter().all(|s| s.parts.iter().all(|p| p.field != "oracle_text")));
 }
+
+/// A small `normal-classic` template: one frame picture per color in Land and Nonland (whose masks
+/// are off), the Border, and the Masks group with the Extended mask, as the PSD has them.
+fn classic_template() -> Template {
+    let off = |asset: &str| json!({ "asset": asset, "enabled": false, "outside": "reveal", "offset": { "x": 0, "y": 0 } });
+    let strips = json!({ "path": { "d": "M0 0L100 0L100 3000L0 3000ZM1900 0L2000 0L2000 3000L1900 3000Z" }, "inverted": true, "enabled": false });
+    let frame_group = |id: &str, name: &str| with(group(id, name, true, vec![rect(&format!("{id}-W"), "W", false, [0.0, 0.0, 10.0, 10.0])]), json!({ "mask": off("m"), "vectorMask": strips.clone() }));
+    let doc = json!({
+        "version": 1, "width": 2000, "height": 3000, "dpi": 720,
+        "assets": { "m": { "kind": "image", "path": "assets/m.png", "width": 4, "height": 4 }, "e": { "kind": "image", "path": "assets/e.png", "width": 2000, "height": 2600 } },
+        "root": with(base("group", "root", "Root", true), json!({ "passThrough": true, "children": [
+            with(base("pixel", "placeholder", "Layer 1", true), json!({ "asset": "m", "transform": [1, 0, 0, 0, 1, 0] })),
+            rect("art-normal", "Art Frame", false, [300.0, 400.0, 1700.0, 1400.0]),
+            frame_group("land", "Land"),
+            frame_group("nonland", "Nonland"),
+            group("border", "Border", true, vec![rect("border-normal", "Normal", true, [0.0, 0.0, 10.0, 10.0])]),
+            group("g-text", "Text and Icons", true, vec![
+                rect("ref-textbox", "Textbox Reference", false, [200.0, 1600.0, 1800.0, 2600.0]),
+                rect("ref-expansion", "Expansion Reference", false, [1600.0, 1450.0, 1750.0, 1550.0]),
+                text("rules", "Rules Text", false, "Words", json!({ "box": { "x": 250, "y": 1650, "w": 1500, "h": 900 } })),
+                text("type", "Typeline", true, "Type", json!({ "origin": { "x": 250, "y": 1550 } })),
+                text("pt-text", "Power / Toughness", false, "0/0", json!({ "origin": { "x": 1650, "y": 2700 } })),
+                text("mana", "Mana Cost", true, "Mana", json!({ "origin": { "x": 1800, "y": 300 } })),
+                text("name", "Card Name", true, "Name", json!({ "origin": { "x": 250, "y": 300 } })),
+            ]),
+            group("g-legal", "Legal", true, vec![
+                text("collector", "Collector", false, "NUM SET", json!({ "origin": { "x": 200, "y": 2900 } })),
+                text("set", "Set", true, "SET", json!({ "origin": { "x": 200, "y": 2900 } })),
+                text("artist", "Artist", true, "Artist", json!({ "origin": { "x": 200, "y": 2800 } })),
+            ]),
+            group("masks", "Masks", true, vec![
+                with(base("pixel", "mask-extended", "Extended", true), json!({ "asset": "m", "transform": [1, 0, 0, 0, 1, 0], "mask": { "asset": "e", "outside": "reveal", "offset": { "x": 0, "y": 200 } } })),
+            ]),
+        ] }))
+    });
+    let manifest = json!({ "id": "normal-classic", "source": { "file": "normal-classic.psd" }, "bindings": {
+        "kind": "raster", "layouts": ["normal"],
+        "artRefs": { "normal": "art-normal" },
+        "groups": { "text": "g-text", "legal": "g-legal", "border": "border" },
+        "text": { "name": "name", "mana": "mana", "type": "type", "pt": "pt-text", "artist": "artist", "set": "set", "collector": "collector" },
+        "textRefs": { "textbox": "ref-textbox", "expansion": "ref-expansion" },
+        "art": "placeholder"
+    } });
+    Template::from_json(&doc.to_string(), &manifest.to_string()).unwrap()
+}
+
+#[test]
+fn the_classic_frame_can_be_extended_art_with_a_faded_border() {
+    // Ported from Proxyshop src/templates/normal.py (ClassicTemplate, its "Extended Art" setting).
+    let template = classic_template();
+    let art = Some(Art { asset: "pic".into(), path: "assets/pic.png".into(), width: 1400, height: 1000 });
+    let json_of = |doc: &Doc, id: &str| serde_json::to_value(layer(doc, id)).unwrap();
+    let built = |style: Option<&str>| {
+        let options = Options { art: art.clone(), style: style.map(str::to_string), ..Options::default() };
+        let built = build_card(&template, &card(json!({})), &fonts(), &options).unwrap();
+        let mut doc = template.doc.clone();
+        apply(&mut doc, &built.edit).unwrap();
+        (doc, built)
+    };
+
+    // As it comes: no mask on the border, the frame's masks off, and only the art window to cover.
+    let (doc, plain) = built(None);
+    assert!(json_of(&doc, "border").get("mask").is_none());
+    assert_eq!(json_of(&doc, "nonland")["mask"]["enabled"], json!(false));
+    assert_eq!(plain.space.as_ref().unwrap().area, [300.0, 400.0, 1700.0, 1400.0]);
+
+    // Extended Art: the Extended mask is copied to the border, the frame group's masks are turned on
+    // (the land group's stay off: the card is not a land), and the fill covers wherever the art shows.
+    let (doc, extended) = built(Some("Extended Art"));
+    let border = json_of(&doc, "border");
+    assert_eq!((border["mask"]["asset"].as_str(), border["mask"]["offset"]["y"].as_f64()), (Some("e"), Some(200.0)));
+    assert_ne!(border["mask"]["enabled"], json!(false));
+    let nonland = json_of(&doc, "nonland");
+    assert_eq!((nonland["mask"]["enabled"].clone(), nonland["vectorMask"]["enabled"].clone()), (json!(true), json!(true)));
+    assert_eq!(json_of(&doc, "land")["mask"]["enabled"], json!(false));
+    assert_eq!(extended.space.as_ref().unwrap().area, [0.0, 0.0, 2000.0, 3000.0]);
+    // The art itself stays in the classic window.
+    let Layer::Art(art) = layer(&doc, "card-art") else { panic!() };
+    assert_eq!(art.transform, [1.0, 0.0, 300.0, 0.0, 1.0, 400.0]);
+}

@@ -832,7 +832,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
 
     let mut plan = match class {
         Class::BorderlessVector => borderless::frame(&mut build, card, options),
-        Class::M15 | Class::Fullart | Class::Stargazing | Class::Extended | Class::Invention | Class::Expedition | Class::Snow | Class::Miracle | Class::Classic | Class::Transform | Class::Mdfc | Class::Ixalan => {
+        Class::M15 | Class::Fullart | Class::Stargazing | Class::Extended | Class::Invention | Class::Expedition | Class::Snow | Class::Miracle | Class::Classic | Class::ClassicExtended | Class::Transform | Class::Mdfc | Class::Ixalan => {
             raster::frame(&mut build, card, class)
         }
         Class::Token | Class::Planar => token::frame(&mut build, card, class),
@@ -1274,7 +1274,7 @@ pub fn build_card(template: &Template, card: &CardData, fonts: &Fonts, options: 
                         // Extended and borderless frames always show past the art, and so does the glass of the full-art looks
                         // (Proxyshop's FullartMod fills unless the art came in the full-art area); a full-art frame (a colorless card) does
                         // when its art sits in the ordinary art area.
-                        let always = plan.planeswalker || matches!(class, Class::BorderlessVector | Class::Fullart | Class::Stargazing | Class::ClassicModern | Class::Token) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
+                        let always = plan.planeswalker || matches!(class, Class::BorderlessVector | Class::Fullart | Class::Stargazing | Class::ClassicModern | Class::ClassicExtended | Class::Token) || b.art_fill.as_deref() == Some("always") || template.id.ends_with("-extended");
                         let in_full_area = (tall || fullart) && build.bound(&b.art_refs, "fullArt").is_some();
                         // What the art must cover wherever it is moved: those frames show the whole card, any other only its art window.
                         let (cw, ch) = (template.doc.width as f64, template.doc.height as f64);
