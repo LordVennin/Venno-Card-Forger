@@ -271,3 +271,37 @@ export async function demoResize(): Promise<string> {
   setRedrawOnResize(true);
   return results.join("; ");
 }
+
+/**
+ * Time the everyday actions, each from the action until the window has drawn its result (the next
+ * frame after the panels have updated): select a layer, open a group, hide a layer, undo, change
+ * opacity, switch tools, rebuild the card. `rebuild` is the card panel's build.
+ */
+export async function demoUi(rebuild: () => Promise<unknown>): Promise<string> {
+  const { toggle, run } = await import("./document");
+  const { chooseTool } = await import("./input");
+  const out: string[] = [];
+  const drawn = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+  const time = async (name: string, action: () => unknown) => {
+    await new Promise((r) => setTimeout(r, 400));
+    const started = performance.now();
+    await action();
+    await tick();
+    await drawn();
+    out.push(`${name} ${Math.round(performance.now() - started)}`);
+  };
+  const doc = ed.doc!;
+  const group = doc.root.children.find((l) => l.kind === "group" && l.children.length > 5) ?? doc.root.children[0]!;
+  const shown = doc.root.children.filter((l) => l.visible);
+  const target = art() ?? shown[shown.length - 1]!;
+  await time("select", () => select(target.id));
+  await time("select another", () => select(group.id));
+  await time("open a group", () => (ed.expanded = new Set([...ed.expanded, group.id])));
+  await time("hide a layer", () => toggle(target));
+  await time("undo", () => run("Undo", () => ed.core!.undo()));
+  await time("opacity", () => run("Opacity", () => ed.core!.execute({ type: "setLayerProps", id: target.id, props: { opacity: 0.6 } }, "Opacity")));
+  await time("brush tool", () => chooseTool("brush"));
+  await time("move tool", () => chooseTool("move"));
+  await time("rebuild", rebuild);
+  return `${out.join(" · ")} ms · ${ed.layers.length} rows in the layers list`;
+}

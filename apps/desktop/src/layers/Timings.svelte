@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { card } from "../state/card.svelte";
   import { ed } from "../state/editor.svelte";
 
   // How long the last stroke and the last drag took, step by step: the time each pointer move
@@ -21,6 +22,7 @@
   const FRAME = 1000 / 60;
 </script>
 
+{#if card.imagesLoaded}<p class="note">Last loaded {card.imagesLoaded}</p>{/if}
 {#if rows.length}
   <div class="grid">
     <span></span><span class="h">median</span><span class="h">95th</span><span class="h">worst</span>

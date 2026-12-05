@@ -18,6 +18,8 @@ class CardState {
   showProxy = $state(false);
   /** The batch window (many cards from many pictures), open. */
   showBatch = $state(false);
+  /** How long the template's images last took to come in, decoded and drawn (for the Timings tab). */
+  imagesLoaded = $state("");
   /** The set symbol browser, open. */
   showSymbols = $state(false);
   /** The download dialog, and (for the app's own check) templates to download without clicking. */
