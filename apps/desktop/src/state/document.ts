@@ -8,6 +8,7 @@ import { hasNative, native } from "../lib/native";
 import { changeOf, caretAt, partAt, spliceRuns, toTyped } from "../lib/textedit";
 import { artMoved, buildTyped, edit, editLine, editPt, loadImages } from "./card-panel.svelte";
 import { card } from "./card.svelte";
+import { withCard } from "./cardpng";
 import { base, ed, find, live, newId, rgb, type Typing } from "./editor.svelte";
 import { dragBox, ellipsePath, rectPath } from "../lib/shapes";
 import { fx } from "./effects.svelte";
@@ -87,9 +88,10 @@ export async function exportPng() {
   ed.busy = true;
   try {
     const started = performance.now();
-    const path = await native.savePng(`${name}.png`, () => {
+    const path = await native.savePng(`${name}.png`, async () => {
       ed.status = "Drawing the card at full size…";
-      return core.exportPng();
+      // With the card it shows saved inside (docs/CARD_PNG.md).
+      return withCard(await core.exportPng());
     });
     ed.status = path ? `Exported ${doc.width}×${doc.height} to ${path} in ${((performance.now() - started) / 1000).toFixed(1)} s` : "Export cancelled";
   } catch (err) {

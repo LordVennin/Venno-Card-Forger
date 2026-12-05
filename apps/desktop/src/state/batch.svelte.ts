@@ -11,6 +11,7 @@ import { native } from "../lib/native";
 import { card } from "./card.svelte";
 import { build, openTemplate } from "./card-panel.svelte";
 import { ed } from "./editor.svelte";
+import { withCard } from "./cardpng";
 
 const core = () => ed.core!;
 const say = (text: string) => (ed.status = text);
@@ -145,7 +146,7 @@ async function makeCard(item: BatchItem, setup: BatchSetup) {
 async function saveCard(item: BatchItem, setup: BatchSetup) {
   const name = String(card.side?.name ?? card.raw?.name ?? item.name);
   const png = await native.freePath(setup.out, name, "png");
-  await native.writeFile(png, await core().exportPng());
+  await native.writeFile(png, await withCard(await core().exportPng()));
   if (setup.alsoDocument) await native.writeFile(await native.freePath(setup.out, name, "cardsmith"), await core().saveAvailable());
   return png;
 }

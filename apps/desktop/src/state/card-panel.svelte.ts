@@ -8,6 +8,7 @@
  */
 import type { BuildReport } from "../lib/core";
 import { importPsds } from "../lib/importing";
+import { withCard } from "./cardpng";
 import { native, type Printing } from "../lib/native";
 import { card, fileName, TIER_NAMES } from "./card.svelte";
 import { demoDraw, demoDrag, demoFill, demoHeal, demoPan, demoReorder, demoResize, demoUi, demoSelect, demoType } from "./demo";
@@ -48,7 +49,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; panCheck?: string; resizeCheck?: boolean; uiTiming?: boolean; batch?: { files: string[]; template: string; out: string; look?: string; stopEach?: boolean; wait?: number }; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; panCheck?: string; resizeCheck?: boolean; uiTiming?: boolean; customCard?: Record<string, unknown>; batch?: { files: string[]; template: string; out: string; look?: string; stopEach?: boolean; wait?: number }; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
   const proxy = want.proxy;
   if (proxy) {
@@ -71,6 +72,15 @@ async function demo() {
   }
   if (want.settings) {
     card.showSettings = true;
+    return;
+  }
+  if (want.customCard) {
+    // A custom card written as File › Custom card… would, on `template`, then exported if asked.
+    await useCustomCard({ ...emptyCard(), ...want.customCard }, want.template);
+    if (want.export) {
+      await native.writeFile(want.export, await withCard(await core().exportPng()));
+      say(`Exported to ${want.export}`);
+    }
     return;
   }
   if (want.batch) {
@@ -108,7 +118,7 @@ async function demo() {
       edit("name", want.rename);
       await build();
     }
-    if (want.export) await native.writeFile(want.export, await core().exportPng());
+    if (want.export) await native.writeFile(want.export, await withCard(await core().exportPng()));
     say(`Reopened ${want.open}: form ${card.raw ? "restored" : "not restored"}`);
     return;
   }
@@ -167,7 +177,7 @@ async function demo() {
   if (want.draw) await demoDraw(want.draw);
   if (want.save) await native.writeFile(want.save, await core().saveAvailable());
   if (want.export) {
-    await native.writeFile(want.export, await core().exportPng());
+    await native.writeFile(want.export, await withCard(await core().exportPng()));
     say(`Exported to ${want.export}`);
   }
 }
