@@ -214,8 +214,8 @@ export async function moveLibrary(to: string | null) {
   say(`Templates are now kept in ${card.settings.templatesIn}`);
 }
 
-async function saveSettings(change: Partial<{ templatesFolder: string; fontsDir: string }>) {
-  await native.saveSettings({ templatesFolder: card.settings.templatesFolder, fontsDir: card.settings.fontsDir, ...change });
+export async function saveSettings(change: Partial<{ templatesFolder: string; fontsDir: string; safeDrawing: boolean }>) {
+  await native.saveSettings({ templatesFolder: card.settings.templatesFolder, fontsDir: card.settings.fontsDir, safeDrawing: !!card.settings.safeDrawing, ...change });
   card.settings = await native.settings();
 }
 

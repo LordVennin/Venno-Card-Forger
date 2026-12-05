@@ -3,7 +3,7 @@
   import ThemePicker from "../ui/ThemePicker.svelte";
   import { native } from "../lib/native";
   import { card } from "../state/card.svelte";
-  import { chooseFonts, downloadFonts, fail, installFonts, moveLibrary } from "../state/card-panel.svelte";
+  import { chooseFonts, downloadFonts, fail, installFonts, moveLibrary, saveSettings } from "../state/card-panel.svelte";
 
   const close = () => (card.showSettings = false);
 </script>
@@ -37,6 +37,9 @@
   <div class="row">
     <button onclick={chooseFonts}>Choose folder…</button>
   </div>
+  <h3>Drawing</h3>
+  <label class="check"><input type="checkbox" checked={!!card.settings.safeDrawing} onchange={(e) => saveSettings({ safeDrawing: e.currentTarget.checked })} /> Safe drawing</label>
+  <p class="note">Draws the window a slower way that some graphics drivers need. Turn it on only if parts of the window are sometimes left undrawn (bands of an old picture showing through). Takes effect the next time the app starts.</p>
   <div class="row end">
     <button onclick={close}>Done</button>
   </div>
@@ -47,4 +50,5 @@
   h3 { margin: 6px 0 0; font-size: 13px; color: var(--text-label); }
   .where { display: block; padding: 5px 8px; background: var(--bg-field); border: 1px solid var(--border); box-shadow: var(--bevel-in); border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .row.end { justify-content: flex-end; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 </style>

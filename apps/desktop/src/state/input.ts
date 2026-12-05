@@ -10,6 +10,7 @@ import { capture, dpr, ed, find, live, type Drag, type Hand, type Tool } from ".
 import { heal, healable } from "./pictures";
 import { deselect, finishShape, wandAt } from "./selecting";
 import { refine, stagePoint, toDoc, viewChanged } from "./view";
+import { wheelSize } from "../lib/brushsize";
 
 /** Take a tool in hand, as the tool column names them. */
 export function chooseTool(hand: Hand) {
@@ -535,7 +536,7 @@ export function wheel(e: WheelEvent) {
   if (e.altKey || (e.ctrlKey && e.shiftKey)) {
     const delta = e.deltaY || e.deltaX;
     if (!delta) return;
-    ed.size = Math.round(Math.min(1000, Math.max(1, ed.size * Math.exp(-delta * 0.0025))));
+    ed.size = wheelSize(ed.size, delta);
     ed.status = `Brush size ${ed.size} px`;
     return;
   }

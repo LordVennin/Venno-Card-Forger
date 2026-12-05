@@ -12,7 +12,7 @@ import type { FillInfo } from "./core";
 export const hasNative = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** What is saved. `templatesFolder` is empty while the template library is in its default place. */
-export type Settings = { templatesFolder: string; fontsDir: string };
+export type Settings = { templatesFolder: string; fontsDir: string; /** WebKitGTK's DMA-BUF renderer off (from the next start): slower, for drivers that leave the window half drawn. */ safeDrawing?: boolean };
 /** The settings, and where the template library is now and by default. */
 export type SettingsView = Settings & { templatesIn: string; templatesDefault: string; /** The app's own fonts folder (Proxyshop's fonts, downloaded, and fonts added by hand) and how many are in it. */ fontsOwn: string; fontsOwnCount: number };
 export type FontFetch = { got: string[]; failed: string[]; had: number };

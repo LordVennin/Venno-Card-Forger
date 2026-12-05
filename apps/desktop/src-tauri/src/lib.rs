@@ -27,6 +27,28 @@ struct Settings {
     /// from the card panel, is not read: the library starts in its default place.)
     templates_folder: String,
     fonts_dir: String,
+    /// Draw the window through shared memory instead of WebKitGTK's DMA-BUF renderer: slower, but
+    /// for graphics drivers that leave parts of the window unpainted. Read at start (see [`safe_drawing`]).
+    safe_drawing: bool,
+}
+
+/// Before the window is made (it cannot change afterwards): turn WebKitGTK's DMA-BUF renderer off
+/// when Settings asks for safe drawing, unless `WEBKIT_DISABLE_DMABUF_RENDERER` is set already.
+/// The settings file is read where Tauri keeps it for this app (`$XDG_CONFIG_HOME/<identifier>`).
+pub fn safe_drawing() {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() {
+            return;
+        }
+        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+        let Some(file) = config.map(|c| c.join("app.cardsmith.desktop").join("settings.json")) else { return };
+        let settings: Settings = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        if settings.safe_drawing {
+            // Before any thread starts, as setting a variable must be.
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
 }
 
 /// What the settings dialog shows: the settings, and where the template library actually is.
