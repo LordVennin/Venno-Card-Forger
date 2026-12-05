@@ -37,7 +37,7 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Layer-based editor for Magic: The Gathering proxy cards",
-    "category": "Graphics",
+    "category": "Graphics and Design",
     "windows": {
       "nsis": {
         "installMode": "currentUser"
