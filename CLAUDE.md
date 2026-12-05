@@ -120,7 +120,10 @@ pnpm composite <psd-or-dir> [-o <out-dir>]  # extract embedded composites as gol
 
 pnpm import:psd <psd> -o <template-dir>     # convert a PSD into a template package (doc.json, assets/, manifest.json)
 pnpm templates:builtin                       # make Cardsmith's own templates into templates/builtin
+pnpm --filter @cardsmith/desktop tauri build --bundles appimage   # the Linux AppImage, locally (target/release/bundle/appimage)
 ```
+
+Releases: `.github/workflows/release.yml` builds the AppImage (Ubuntu) and the Windows installer (`_x64-setup.exe`, NSIS, per-user) and attaches them to a GitHub release named after the version in `apps/desktop/src-tauri/tauri.conf.json`. Bump the version there and in `src-tauri/Cargo.toml`, then run it from Actions › Release › Run workflow (or push a `v*` tag). Build scripts run on Windows too, so no `mkdir -p`/`cp` in them (`tools/copy-wasm.mjs`).
 
 `pnpm test:golden [template...]` renders each imported template (default state, plus the states in `tests/golden/states.json`) and compares with the references in `fixtures/local/golden/`. It skips cleanly when there are none, and leaves text areas out when `fixtures/local/fonts` is empty. What does not match yet is listed in `docs/KNOWN_DIFFS.md`.
 
