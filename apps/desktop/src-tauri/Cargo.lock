@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "cardsmith"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "cardsmith-cards",
  "cardsmith-core",

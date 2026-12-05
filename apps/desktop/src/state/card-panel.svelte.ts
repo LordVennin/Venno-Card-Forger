@@ -203,6 +203,7 @@ async function loadFonts() {
     }
   }
   card.fontCount = loaded;
+  if (!files.length) say("No fonts yet: choose the folder your card fonts are in with Settings, so card text can be drawn.");
   if (files.length) {
     changed();
     say(`Loaded ${loaded} of ${files.length} font files`);

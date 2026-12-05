@@ -13,6 +13,7 @@ export function startEditor() {
     .sampleNames()
     .then(() => {
       ed.core = started;
+      if (ed.status === "Loading core…") ed.status = "Ready";
     })
     .catch((err) => (ed.status = `The core failed to load: ${err.message ?? err}`));
 }
