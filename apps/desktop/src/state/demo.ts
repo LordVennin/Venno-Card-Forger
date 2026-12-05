@@ -10,7 +10,7 @@ import { dpr, ed, live, type Tool } from "./editor.svelte";
 import { dragging } from "./input";
 import { fillSelected, heal } from "./pictures";
 import { copySelection, eraseSelection, featherSelection, invertSelection, wandAt } from "./selecting";
-import { actualSize, applyView, fit, setCopyUnder } from "./view";
+import { actualSize, applyView, fit, setCopyUnder, setRedrawOnResize } from "./view";
 
 /** The card's art layer, wherever it is in the tree. */
 const art = () => layerBy("card.art");
@@ -241,4 +241,33 @@ export async function demoPan(): Promise<Uint8Array[]> {
   setCopyUnder(true);
   fit();
   return shots;
+}
+
+/**
+ * Fold the layers panel and read the middle of the canvas just after it is resized, before the
+ * screen is drawn: with the redraw on resize, and without. Says whether the card was there.
+ */
+export async function demoResize(): Promise<string> {
+  const canvas = ed.canvas!;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const results: string[] = [];
+  for (const on of [true, false]) {
+    setRedrawOnResize(on);
+    await wait(800);
+    const seen = await new Promise<number>((resolve) => {
+      // Registered after the canvas's own observer, so it runs after it in the same frame.
+      const watch = new ResizeObserver(() => {
+        watch.disconnect();
+        const ctx = canvas.getContext("2d")!;
+        resolve(ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3]!);
+      });
+      watch.observe(canvas);
+      panels.toggleLayers();
+    });
+    results.push(`${on ? "with" : "without"} the redraw: ${seen ? "card shown" : "EMPTY"}`);
+    await wait(800);
+    panels.toggleLayers();
+  }
+  setRedrawOnResize(true);
+  return results.join("; ");
 }

@@ -114,6 +114,10 @@ function under(ctx: CanvasRenderingContext2D) {
 /** Tell the core what is on screen (so it knows what to draw, and at what size) and show it. */
 /** The canvas's size when the view was last applied. */
 let sized: { width: number; height: number } | null = null;
+let resized = false;
+/** Off only for the demo's before-and-after of folding a panel. */
+let redrawOnResize = true;
+export const setRedrawOnResize = (on: boolean) => (redrawOnResize = on);
 
 export function applyView() {
   const { core, canvas, stage } = ed;
@@ -129,11 +133,20 @@ export function applyView() {
     }
     canvas.width = width;
     canvas.height = height;
+    // Resizing a canvas wipes it, and this runs after layout, just before the screen is drawn:
+    // drawn again now, not at the next frame, the card does not blink out for a frame.
+    resized = redrawOnResize;
   }
   sized = { width, height };
   // Not waited for: what it changes arrives as a frame, and the picture already here is redrawn at once.
   void core.setView({ ...ed.view, width, height });
-  painting_due ||= requestAnimationFrame(paint);
+  if (resized) {
+    resized = false;
+    if (painting_due) cancelAnimationFrame(painting_due);
+    paint();
+  } else {
+    painting_due ||= requestAnimationFrame(paint);
+  }
   warmSoon();
   prepareSoon();
 }

@@ -10,7 +10,7 @@ import type { BuildReport } from "../lib/core";
 import { importPsds } from "../lib/importing";
 import { native, type Printing } from "../lib/native";
 import { card, fileName, TIER_NAMES } from "./card.svelte";
-import { demoDraw, demoDrag, demoFill, demoHeal, demoPan, demoReorder, demoSelect, demoType } from "./demo";
+import { demoDraw, demoDrag, demoFill, demoHeal, demoPan, demoReorder, demoResize, demoSelect, demoType } from "./demo";
 import { cardChanged as changed, cardOpened as opened } from "./document";
 import { ed, type Tool } from "./editor.svelte";
 
@@ -48,7 +48,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; panCheck?: string; batch?: { files: string[]; template: string; out: string; look?: string; stopEach?: boolean; wait?: number }; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; panCheck?: string; resizeCheck?: boolean; batch?: { files: string[]; template: string; out: string; look?: string; stopEach?: boolean; wait?: number }; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
   const proxy = want.proxy;
   if (proxy) {
@@ -145,6 +145,7 @@ async function demo() {
     ed.focusField = want.focus;
     say(`Credit lines: ${card.creditLines.map((l) => `${l.role} "${l.text}"`).join(", ") || "none"}`);
   }
+  if (want.resizeCheck) say(`Folding the layers panel: ${await demoResize()}`);
   if (want.panCheck) {
     const [withCopy, without] = await demoPan();
     await native.writeFile(`${want.panCheck}-copy.png`, withCopy!);
