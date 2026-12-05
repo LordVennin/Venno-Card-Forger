@@ -55,6 +55,10 @@ pub struct Brush {
     /// on the stroke's own layer, as a smudge is.
     #[serde(default)]
     pub tone: Option<ToneTool>,
+    /// Paint the layer's effects mask (where its effects show) instead of the layer: brushing
+    /// shows the effects there, erasing hides them. See `LayerBase::effects_mask`.
+    #[serde(default)]
+    pub effects: bool,
 }
 
 /// The brushes that change what shows under them rather than paint a color.
@@ -81,7 +85,7 @@ pub struct Load {
 
 impl Default for Brush {
     fn default() -> Self {
-        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5, mixer: false, wet: 0.5, load: 0.5, mix: 0.5, tone: None }
+        Brush { size: 40.0, hardness: 0.8, opacity: 1.0, color: [0, 0, 0], erase: false, restore: false, spacing: 0.1, smudge: false, strength: 0.5, mixer: false, wet: 0.5, load: 0.5, mix: 0.5, tone: None, effects: false }
     }
 }
 

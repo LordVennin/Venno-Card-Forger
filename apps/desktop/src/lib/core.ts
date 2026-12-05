@@ -162,6 +162,8 @@ export type Brush = {
   mix?: number;
   /** Blur, sharpen, dodge or burn what shows under the brush, at `strength` each dab (on a paint layer, as a smudge). */
   tone?: "blur" | "sharpen" | "dodge" | "burn";
+  /** Paint the layer's effects mask instead of the layer: brushing shows its effects there, `erase` hides them. */
+  effects?: boolean;
 };
 
 /** An edit, as the core's `Edit` enum serializes. */

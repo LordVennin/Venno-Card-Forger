@@ -99,7 +99,7 @@ fn place(layer: &mut Layer, to: &Placement) -> Result<()> {
             Layer::Text(l) => &mut l.base,
             Layer::Adjustment(l) => &mut l.base,
         };
-        if let Some(mask) = &mut base.mask {
+        for mask in [&mut base.mask, &mut base.effects_mask].into_iter().flatten() {
             if to.reorients() {
                 return Err(err!("\"{name}\" has a pixel mask, which cannot be turned or flipped yet. It can be moved and scaled."));
             }

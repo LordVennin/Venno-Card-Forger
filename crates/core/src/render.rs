@@ -481,6 +481,24 @@ impl<'a> RenderPass<'a> {
             }
             stamps(work, true);
         };
+        // An effects mask: the layer drawn with its effects and without, mixed by the mask, so the
+        // effects show only where it is white (with their own blend modes) and the layer is whole.
+        let name = base.name.clone();
+        let shown = match base.effects_mask.as_ref().filter(|m| m.active()) {
+            Some(mask) => self.raster_coverage(mask, &name, &target.region).map(|g| g.iter().map(|&m| (m + 0.5) as u8).collect::<Vec<u8>>()),
+            None => None,
+        };
+        if let Some(shown) = &shown {
+            let mut work = target.clone();
+            if let Some(content) = &content {
+                composite(&mut work, content, fill, blend, false);
+            }
+            let mut with = target.clone();
+            paint(&mut with);
+            cross_fade(&mut work, &with, 1.0, Some(shown));
+            cross_fade(target, &work, opacity, hide.as_deref());
+            return;
+        }
         if opacity < 1.0 || hide.is_some() {
             let mut work = target.clone();
             paint(&mut work);
@@ -754,7 +772,19 @@ impl<'a> RenderPass<'a> {
         }
 
         let Some(mask) = base.mask.as_ref().filter(|m| raster && m.active()) else { return out };
-        let Some(image) = self.image(&mask.asset, &base.name) else { return out };
+        let name = base.name.clone();
+        let Some(gray) = self.raster_coverage(mask, &name, region) else { return out };
+        let mut result = out.unwrap_or_else(|| vec![255; region.area()]);
+        for (r, &m) in result.iter_mut().zip(&gray) {
+            *r = (*r as f32 * m / 255.0 + 0.5) as u8;
+        }
+        Some(result)
+    }
+
+    /// How much a raster mask shows (0..255, unrounded) over `region`, with its offset, scale,
+    /// outside, feather, inversion and density. `None` when its image is not there.
+    fn raster_coverage(&mut self, mask: &crate::doc::RasterMask, name: &str, region: &Region) -> Option<Vec<f32>> {
+        let image = self.image(&mask.asset, name)?;
         let density = mask.density.unwrap_or(1.0) as f32;
         let n = region.area();
         let outside = if mask.outside == Some(Outside::Reveal) { 255.0 } else { 0.0 };
@@ -808,18 +838,21 @@ impl<'a> RenderPass<'a> {
             }
             gray = cropped;
         }
-        let mut result = out.unwrap_or_else(|| vec![255; n]);
-        for (r, &g) in result.iter_mut().zip(&gray) {
-            let mut m = g;
-            if mask.inverted == Some(true) {
-                m = 255.0 - m;
-            }
-            if density < 1.0 {
-                m = 255.0 - density * (255.0 - m);
-            }
-            *r = (*r as f32 * m / 255.0 + 0.5) as u8;
-        }
-        Some(result)
+        Some(
+            gray.iter()
+                .take(n)
+                .map(|&g| {
+                    let mut m = g;
+                    if mask.inverted == Some(true) {
+                        m = 255.0 - m;
+                    }
+                    if density < 1.0 {
+                        m = 255.0 - density * (255.0 - m);
+                    }
+                    m
+                })
+                .collect(),
+        )
     }
 }
 
@@ -1176,6 +1209,17 @@ impl Renderer {
     /// How much of a layer its pixel mask lets through over `region` (0..255
     /// each pixel), whatever its offset, scale, feather and density: the mask
     /// as it acts, ready to be made into a plain one. All 255 if it has none.
+    /// How much a layer's effects mask shows its effects (0..255) over `region`, by layer id.
+    /// `None` when the layer has no active effects mask or its image is not there.
+    pub fn effects_mask_coverage(&mut self, doc: &Doc, assets: &AssetBytes, id: &str, region: Region) -> Option<Vec<u8>> {
+        let layer = crate::tree::find(doc, id)?;
+        let mask = layer.base().effects_mask.clone().filter(|m| m.active())?;
+        let name = layer.base().name.clone();
+        let doc_region = Region::new(0, 0, doc.width as i32, doc.height as i32);
+        let mut pass = RenderPass { assets, cache: self, doc: doc_region, warnings: Vec::new(), split: None };
+        pass.raster_coverage(&mask, &name, &region).map(|g| g.iter().map(|&m| (m + 0.5) as u8).collect())
+    }
+
     pub fn pixel_mask(&mut self, doc: &Doc, assets: &AssetBytes, id: &str, region: Region) -> Vec<u8> {
         let Some(layer) = crate::tree::find(doc, id) else { return vec![255; region.area()] };
         // Only the pixel mask is wanted, so the layer is looked at without its vector mask.

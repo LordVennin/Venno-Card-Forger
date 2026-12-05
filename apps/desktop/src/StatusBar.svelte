@@ -15,6 +15,7 @@
     tone: "Brush over the card · on a layer of its own above the selected one · [ and ] size the brush",
     shape: "Drag out a shape · Shift: equal sides · it is a layer of its own",
     gradient: "Drag from start to end · Shift: eighths of a turn · over the selection, or the whole card",
+    fxarea: "Paint where the selected layer's effects show, or are hidden · the layer itself is not changed · [ and ] change the size",
   } as const;
 
   // Missing fonts are said once, by font, not once for every text layer that uses them.

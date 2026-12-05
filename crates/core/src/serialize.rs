@@ -28,6 +28,9 @@ fn check_base<'a>(base: &'a LayerBase, doc: &Doc, seen: &mut HashSet<&'a str>) -
     if let Some(mask) = &base.mask {
         needs_asset(doc, &base.id, "mask", &mask.asset)?;
     }
+    if let Some(mask) = &base.effects_mask {
+        needs_asset(doc, &base.id, "effects mask", &mask.asset)?;
+    }
     Ok(())
 }
 

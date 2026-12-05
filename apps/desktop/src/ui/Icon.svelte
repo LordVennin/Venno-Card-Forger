@@ -17,6 +17,7 @@
     shape: "M3 9h9v12H3zM17 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
     tone: "M12 3s-6 7-6 11.5a6 6 0 0 0 12 0C18 10 12 3 12 3zM12 20.5a6 6 0 0 0 6-6",
     gradient: "M4 4h16v16H4zM8 4v16M11.5 4v16M14.5 4v16M17 4v16M19 4v16",
+    fxarea: "M4 4h11v11H4zM15 8h3v10H8v-3M18 11h2v9H11v-2M17 21l4-4",
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

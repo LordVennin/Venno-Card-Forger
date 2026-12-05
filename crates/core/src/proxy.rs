@@ -76,7 +76,7 @@ fn outline(path: &tiny_skia::Path, s: f64) -> String {
 }
 
 fn scale_base(base: &mut LayerBase, s: f64, cache: &mut TextOutlines) {
-    if let Some(mask) = &mut base.mask {
+    for mask in [&mut base.mask, &mut base.effects_mask].into_iter().flatten() {
         mask.offset = Vec2 { x: mask.offset.x * s, y: mask.offset.y * s };
         mask.feather = mask.feather.map(|f| f * s);
     }
@@ -223,7 +223,7 @@ pub fn image_assets(doc: &Doc) -> Vec<&str> {
             Layer::Art(l) => ids.extend(l.asset.as_deref()),
             _ => {}
         }
-        if let Some(mask) = &layer.base().mask {
+        for mask in [&layer.base().mask, &layer.base().effects_mask].into_iter().flatten() {
             ids.push(mask.asset.as_str());
         }
     });

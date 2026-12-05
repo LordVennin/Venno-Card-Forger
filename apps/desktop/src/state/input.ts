@@ -13,14 +13,15 @@ import { refine, stagePoint, toDoc, viewChanged } from "./view";
 
 /** Take a tool in hand, as the tool column names them. */
 export function chooseTool(hand: Hand) {
-  if (hand === "brush" || hand === "mixer" || hand === "smudge" || hand === "tone") paintMode(hand);
+  if (hand === "brush" || hand === "mixer" || hand === "smudge" || hand === "tone" || hand === "fxarea") paintMode(hand);
   else if (hand === "eraser") paintMode("erase");
   else ed.tool = hand;
 }
 
 /** Choose the paint tool's mode: brush, eraser, smudge or mixer brush. */
-export function paintMode(mode: "brush" | "erase" | "smudge" | "mixer" | "tone") {
+export function paintMode(mode: "brush" | "erase" | "smudge" | "mixer" | "tone" | "fxarea") {
   ed.tool = "paint";
+  ed.fxArea = mode === "fxarea";
   ed.erase = mode === "erase";
   ed.smudging = mode === "smudge";
   ed.mixing = mode === "mixer";
@@ -37,6 +38,8 @@ let selecting: { x: number; y: number } | null = null;
 
 function brush(): Brush {
   const n = parseInt(ed.color.slice(1), 16);
+  // The effect area: white (shown) or black (hidden) on the layer's effects mask, nothing else.
+  if (ed.fxArea) return { size: ed.size, hardness: ed.hardness, opacity: ed.opacity, erase: !ed.fxShow, color: [255, 255, 255], effects: true };
   return { size: ed.size, hardness: ed.hardness, opacity: ed.opacity, erase: ed.erase, restore: ed.erase && ed.restore, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255], smudge: ed.smudging && !ed.erase, strength: ed.toning ? ed.toneStrength : ed.strength, mixer: ed.mixing && !ed.erase, wet: ed.wet, load: ed.paintLoad, mix: ed.mix, ...(ed.toning && !ed.erase ? { tone: ed.toneKind } : {}) };
 }
 
@@ -423,7 +426,7 @@ async function beginStroke(layer: string) {
   try {
     // Color goes on a paint layer. With any other layer selected, the brush gets a new one of its own on top;
     // a smudge gets one just above the selected layer, so it smudges that and what is beneath, not the frame over it.
-    if (!ed.erase && !layer.startsWith("paint-")) {
+    if (!ed.erase && !ed.fxArea && !layer.startsWith("paint-")) {
       const above = ed.smudging || ed.mixing || ed.toning;
       const name = ed.mixing ? "Mixer" : ed.toning ? TONE_NAMES[ed.toneKind] : "Smudge";
       layer = above ? await core.addPaintLayerAbove(name, layer) : await core.addPaintLayer("Paint");

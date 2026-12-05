@@ -499,6 +499,7 @@ impl Session {
         fn showing<'a>(group: &'a GroupLayer, ids: &mut Vec<&'a str>) {
             for layer in group.children.iter().filter(|l| l.base().visible) {
                 ids.extend(layer.base().mask.as_ref().map(|m| m.asset.as_str()));
+                ids.extend(layer.base().effects_mask.as_ref().map(|m| m.asset.as_str()));
                 match layer {
                     Layer::Pixel(l) => ids.push(&l.asset),
                     Layer::Fill(l) => ids.push(&l.asset),
@@ -1423,6 +1424,44 @@ impl Session {
         Ok((asset, (0, 0), margin))
     }
 
+    /// The effects mask a brush paints on (see [`LayerBase::effects_mask`]): its image, that
+    /// image's place in the document, and the effect margin. As for [`Session::paint_mask`], one
+    /// made here is document-sized; a layer without one gets one that hides its effects everywhere
+    /// when the first stroke shows them (`show`), or shows them everywhere when it hides them,
+    /// so the stroke does what it seems to. One of another kind is redrawn as a plain one first.
+    /// Adding it is a step of history of its own.
+    fn effects_mask_target(&mut self, layer_id: &str, show: bool) -> Result<(String, (i32, i32), i32)> {
+        let layer = crate::tree::find(&self.doc, layer_id).ok_or_else(|| err!("No layer with id \"{layer_id}\""))?;
+        let name = layer.base().name.clone();
+        if layer.base().active_effects().is_empty() {
+            return Err(err!("\"{name}\" has no effects to show or hide: add one (a drop shadow, say) under Effects first."));
+        }
+        let margin = self.effect_margin(layer_id);
+        let (w, h) = (self.doc.width as i32, self.doc.height as i32);
+        if let Some(mask) = &layer.base().effects_mask {
+            let plain = mask.asset.starts_with("fxmask-") && mask.scale.is_none_or(|s| s == 1.0) && mask.offset.x == 0.0 && mask.offset.y == 0.0 && mask.enabled != Some(false) && mask.inverted != Some(true) && mask.density.is_none_or(|d| d == 1.0) && mask.feather.is_none_or(|f| f == 0.0);
+            let whole = self.renderer.decoded_image(&mask.asset, &self.assets).is_some_and(|image| image.w >= w && image.h >= h);
+            if plain && whole {
+                return Ok((mask.asset.clone(), (0, 0), margin));
+            }
+        }
+        let existing = layer.base().effects_mask.is_some();
+        let cover = if existing { self.renderer.effects_mask_coverage(&self.doc, &self.assets, layer_id, self.whole()) } else { None };
+        let cover = cover.unwrap_or_else(|| vec![if show { 0 } else { 255 }; (w * h) as usize]);
+        let mut n = 1;
+        while self.doc.assets.contains_key(&format!("fxmask-{n}")) {
+            n += 1;
+        }
+        let asset = format!("fxmask-{n}");
+        self.renderer.set_image(&asset, Image { w, h, data: cover.iter().flat_map(|&c| [c, c, c, 255]).collect() });
+        self.painted.insert(asset.clone());
+        let image = AssetRef { kind: AssetKind::Image, path: format!("assets/{asset}.png"), width: Some(w as u32), height: Some(h as u32) };
+        let outside = if show && !existing { "hide" } else { "reveal" };
+        let props = serde_json::json!({ "effectsMask": { "asset": asset, "offset": { "x": 0, "y": 0 }, "outside": outside } }).as_object().cloned().unwrap_or_default();
+        self.execute(Edit::Batch { edits: vec![Edit::SetAsset { id: asset.clone(), asset: Some(image) }, Edit::SetLayerProps { id: layer_id.to_string(), props }] }, &format!("Effect area of {name}"))?;
+        Ok((asset, (0, 0), margin))
+    }
+
     /// A mask image was changed in place, inside `area` of the document: draw
     /// what changed and record it for undo, as the tiles that differ from
     /// `before`, which is the mask's pixels over `area` as they were.
@@ -1940,7 +1979,14 @@ impl Session {
         // nothing of it is lost and it can be brought back.
         let own_pixels = layer.id().starts_with("paint-") && matches!(layer, Layer::Pixel(_));
         let mut brush = brush;
-        let (asset, offset, margin) = if own_pixels || !brush.erase {
+        let (asset, offset, margin) = if brush.effects {
+            // The layer's effects mask: white shows its effects, black hides them.
+            let show = !brush.erase;
+            let target = self.effects_mask_target(layer_id, show)?;
+            brush.color = if show { [255, 255, 255] } else { [0, 0, 0] };
+            brush.erase = false;
+            target
+        } else if own_pixels || !brush.erase {
             // Color goes onto a pixel layer's own image (the editor gives the brush a paint layer for this).
             match paint_target(&self.doc.root, layer_id, 0).ok_or_else(|| err!("No layer with id \"{layer_id}\""))? {
                 Ok(target) => target,
@@ -1968,7 +2014,7 @@ impl Session {
                 Layer::Art(l) => l.asset.as_ref(),
                 _ => None,
             };
-            users += usize::from(own == Some(&asset)) + usize::from(layer.base().mask.as_ref().is_some_and(|m| m.asset == asset));
+            users += usize::from(own == Some(&asset)) + [&layer.base().mask, &layer.base().effects_mask].into_iter().flatten().filter(|m| m.asset == asset).count();
         });
         if users > 1 {
             return Err(err!("This layer shares its image with another layer. Painting on shared images is not supported yet."));
@@ -2090,7 +2136,8 @@ impl Session {
                 Layer::Fill(l) => fresh.contains(&l.asset),
                 _ => false,
             };
-            if own || layer.base().mask.as_ref().is_some_and(|mask| fresh.contains(&mask.asset)) {
+            let masked = [&layer.base().mask, &layer.base().effects_mask].into_iter().flatten().any(|mask| fresh.contains(&mask.asset));
+            if own || masked {
                 users.push(layer.id().to_string());
             }
         });
@@ -2128,6 +2175,9 @@ impl Session {
                     continue;
                 }
                 if let Some(mask) = &base.mask {
+                    wanted.push(&mask.asset);
+                }
+                if let Some(mask) = &base.effects_mask {
                     wanted.push(&mask.asset);
                 }
                 match layer {

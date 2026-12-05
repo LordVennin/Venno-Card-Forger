@@ -89,6 +89,7 @@ export function key(e: KeyboardEvent) {
   else if (e.key.toLowerCase() === "r") paintMode("smudge");
   else if (e.key.toLowerCase() === "x") paintMode("mixer");
   else if (e.key.toLowerCase() === "o" && !mod) paintMode("tone");
+  else if (e.key.toLowerCase() === "k" && !mod) paintMode("fxarea");
   else if (e.key.toLowerCase() === "j" && hasNative) ed.tool = "heal";
   else if (e.key === "0") fit();
   else if (e.key.toLowerCase() === "l" && !mod) panels.toggleLayers();

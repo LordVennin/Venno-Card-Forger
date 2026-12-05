@@ -177,6 +177,11 @@ export type LayerBase = {
   mask?: RasterMask;
   vectorMask?: VectorMask;
   effects?: Effect[];
+  /**
+   * Where the layer's effects show, and nothing else: a mask (white shows, black hides) applied to
+   * the effects alone, never to the layer's own pixels, so a shadow can fall from one part of a layer.
+   */
+  effectsMask?: RasterMask;
   /** Master switch for the whole layer style. Default true. */
   effectsEnabled?: boolean;
   locked?: { pixels?: boolean; position?: boolean; all?: boolean };

@@ -347,6 +347,11 @@ pub struct LayerBase {
     pub vector_mask: Option<VectorMask>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<Vec<Effect>>,
+    /// Where the layer's effects show, and nothing else: a mask (white shows, black hides) applied
+    /// to the effects alone, never to the layer's own pixels. A shadow can then fall from just one
+    /// part of a layer (a head that pops out over the frame) while the rest casts none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effects_mask: Option<RasterMask>,
     /// Master switch for the whole layer style. Default true.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects_enabled: Option<bool>,
@@ -371,6 +376,7 @@ impl LayerBase {
             mask: None,
             vector_mask: None,
             effects: None,
+            effects_mask: None,
             effects_enabled: None,
             locked: None,
             role: None,

@@ -14,7 +14,7 @@ import * as Sel from "../lib/selection";
 
 export type Tool = "move" | "paint" | "pick" | "select" | "magic" | "heal" | "shape" | "gradient";
 /** The tool in hand as the tool column shows it: the paint tool is one of four. */
-export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "tone" | "eraser" | "magic" | "heal" | "pick" | "shape" | "gradient";
+export type Hand = "move" | "select" | "brush" | "mixer" | "smudge" | "tone" | "fxarea" | "eraser" | "magic" | "heal" | "pick" | "shape" | "gradient";
 
 /**
  * A text layer being typed into on the canvas. `kind` says what the typing changes: the layer's
@@ -128,6 +128,9 @@ class Editor {
   toning = $state(false);
   toneKind = $state<"blur" | "sharpen" | "dodge" | "burn">("blur");
   toneStrength = $state(0.3);
+  /** The paint tool paints the selected layer's effect area: where its effects show (`fxShow`) or not. */
+  fxArea = $state(false);
+  fxShow = $state(true);
   wet = $state(0.5);
   paintLoad = $state(0.5);
   mix = $state(0.5);
@@ -174,7 +177,7 @@ class Editor {
   readonly menuLayer = $derived(this.menu && this.doc ? (find(this.menu.id)?.layer ?? null) : null);
   readonly cursorSize = $derived((this.size * this.view.scale) / dpr());
   readonly hand: Hand = $derived(
-    this.tool !== "paint" ? this.tool : this.erase ? "eraser" : this.mixing ? "mixer" : this.smudging ? "smudge" : this.toning ? "tone" : "brush",
+    this.tool !== "paint" ? this.tool : this.fxArea ? "fxarea" : this.erase ? "eraser" : this.mixing ? "mixer" : this.smudging ? "smudge" : this.toning ? "tone" : "brush",
   );
 
   /** Top layer first, like every layer panel, with children under their group when it is open. */

@@ -104,6 +104,16 @@
     <button class="small" onclick={(e) => (more = at(e))} title="Copy, paste or remove effects">⋯</button>
   </div>
 
+  {#if effects.length}
+    <p class="area note">
+      {#if layer.effectsMask}
+        Shown only in a painted area (Effect area tool, K).
+        <button class="quiet" onclick={() => setProp({ effectsMask: null }, "Remove effect area")} title="Show this layer's effects everywhere again">Show everywhere</button>
+      {:else}
+        To show them on only part of the layer, paint the area with the Effect area tool (K).
+      {/if}
+    </p>
+  {/if}
   {#each effects as effect, i (i)}
     <div class="effect" class:off={!effect.enabled}>
       <div class="row">
@@ -198,4 +208,5 @@
   .look .note { flex: 1; color: var(--text-dim); font-size: 11px; }
   .save { display: flex; gap: 6px; margin-top: 4px; }
   .save input { flex: 1; }
+  .area { margin: 0; font-size: 12px; color: var(--text-dim); }
 </style>
