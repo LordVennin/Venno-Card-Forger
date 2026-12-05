@@ -109,14 +109,14 @@
 
 <Dialog label="Download templates" width="min(640px, 94vw)" closable={!running} onclose={close}>
   <h2>Download templates</h2>
-  <p class="note">The templates in Proxyshop's downloader, from the same place Proxyshop gets them. Each is downloaded, unpacked and imported into your library, then the download is thrown away.</p>
+  <p class="note">The templates in Proxyshop's downloader (and its plugins' and WarpDandy's), from the same places Proxyshop gets them. Each is downloaded, unpacked and imported into your library, then the download is thrown away.</p>
   {#if failure}<p class="warning">{failure}</p>{/if}
 
   {#if !running}
-    <div class="row">
-      <button class="quiet" onclick={() => tickAll(true, true)}>Tick all not in the library</button>
-      <button class="quiet" onclick={() => tickAll(true)}>Tick all</button>
-      <button class="quiet" onclick={() => tickAll(false)}>Untick all</button>
+    <div class="row ticks">
+      <button class="small" onclick={() => tickAll(true, true)} title="Tick every template that is not in your library yet">Tick the missing ones</button>
+      <button class="small" onclick={() => tickAll(true)}>Tick all</button>
+      <button class="small" onclick={() => tickAll(false)}>Untick all</button>
     </div>
   {/if}
   <ul class="list" bind:this={list}>
@@ -165,4 +165,5 @@
   .badge { font-size: 11px; color: var(--good-soft); border: 1px solid var(--good-line); border-radius: 3px; padding: 0 4px; }
   .about { color: var(--text-dim); font-size: 12px; margin-left: 24px; }
   progress { width: calc(100% - 24px); margin-left: 24px; }
+  .ticks { gap: 6px; }
 </style>
