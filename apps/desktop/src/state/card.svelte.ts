@@ -16,6 +16,8 @@ class CardState {
   showCustom = $state(false);
   /** The Create a proxy window (a card by name, its set and a template), open. */
   showProxy = $state(false);
+  /** The batch window (many cards from many pictures), open. */
+  showBatch = $state(false);
   /** The set symbol browser, open. */
   showSymbols = $state(false);
   /** The download dialog, and (for the app's own check) templates to download without clicking. */

@@ -51,6 +51,18 @@ export const native = {
     return paths.length ? invoke<number>("install_fonts", { paths }) : null;
   },
   showFonts: () => invoke<void>("show_fonts"),
+  /** The looks a library template offers (none when only one). */
+  templateLooks: (folder: string) => invoke<string[]>("template_looks", { folder }),
+  /** What an art file's name says about its card: `Name (Artist) [SET] {number}`. */
+  artName: (file: string) => invoke<{ name: string; set: string; number: string; artist: string }>("art_name", { file }),
+  picturesIn: (folder: string) => invoke<string[]>("pictures_in", { folder }),
+  /** A path in `folder` for `stem.ext` that is not taken yet. */
+  freePath: (folder: string, stem: string, ext: string) => invoke<string>("free_path", { folder, stem, ext }),
+  /** Pick several pictures (art for a batch). */
+  choosePictures: async () => {
+    const picked = await open({ title: "Choose the art for the cards", multiple: true, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+    return picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+  },
   /** Proxyshop's fonts finished downloading in the background (the number that came). */
   onFontsChanged: (handler: (count: number) => void): Promise<UnlistenFn> => listen<number>("fonts-changed", (event) => handler(event.payload)),
   artFile: (path: string) => bytes("art_file", { path }),
@@ -135,6 +147,8 @@ export const native = {
   importFinish: (name: string) => invoke<void>("import_finish", { name }),
   importAbort: (name: string) => invoke<void>("import_abort", { name }),
   showTemplates: () => invoke<void>("show_templates"),
+  /** Show a folder in the file manager. */
+  openFolder: (path: string) => invoke<void>("show_folder", { path }),
 
   // ---- downloading Proxyshop's templates
 

@@ -13,6 +13,8 @@
   import SetFields from "./SetFields.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import SymbolBrowser from "./SymbolBrowser.svelte";
+  import BatchDialog from "./BatchDialog.svelte";
+  import BatchBar from "./BatchBar.svelte";
   import TemplateDownloads from "./TemplateDownloads.svelte";
 
   // The card's side of the window, there only while a card is being worked on: its template (and
@@ -73,6 +75,8 @@
 {/if}
 {#if card.showSettings}<SettingsDialog />{/if}
 {#if card.showSymbols}<SymbolBrowser />{/if}
+{#if card.showBatch}<BatchDialog />{/if}
+<BatchBar />
 
 <style>
   .card {

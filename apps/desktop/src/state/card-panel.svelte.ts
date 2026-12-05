@@ -48,7 +48,7 @@ export function startCardPanel() {
 async function demo() {
   const text = import.meta.env.VITE_CARDSMITH_DEMO as string | undefined;
   if (!text) return;
-  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; panCheck?: string; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
+  const want = JSON.parse(text) as { select?: { at: [number, number]; then: string[] }; heal?: { path: [number, number][]; size: number }; click?: string[]; focus?: string; dragCheck?: string; download?: string[]; settings?: boolean; symbols?: string; panCheck?: string; batch?: { files: string[]; template: string; out: string; look?: string; stopEach?: boolean; wait?: number }; import?: string[]; open?: string; rename?: string; template: string; card: string; art?: string; tier?: string; export?: string; save?: string; fillSelection?: [number, number, number, number]; reorder?: boolean; type?: { layer: string; keys: string; keep?: boolean; newText?: boolean }; custom?: boolean; proxy?: { name: string; template?: string; wait?: number }; draw?: { tool: Tool; from: [number, number]; to: [number, number]; layer?: string }[]; set?: Record<string, unknown> };
   card.tier = want.tier ?? card.tier;
   const proxy = want.proxy;
   if (proxy) {
@@ -71,6 +71,22 @@ async function demo() {
   }
   if (want.settings) {
     card.showSettings = true;
+    return;
+  }
+  if (want.batch) {
+    // A batch run as from File › Batch…; at a card it stops at, Save and continue after `wait` ms.
+    const b = want.batch;
+    const { addPictures, batch, runBatch } = await import("./batch.svelte");
+    await addPictures(b.files);
+    const running = runBatch({ folder: b.template, look: b.look ?? "", out: b.out, stopEach: !!b.stopEach, alsoDocument: false });
+    while (batch.running) {
+      await new Promise((r) => setTimeout(r, 200));
+      if (batch.waiting) {
+        await new Promise((r) => setTimeout(r, b.wait ?? 1000));
+        batch.choose("save");
+      }
+    }
+    await running;
     return;
   }
   if (want.download) {
@@ -595,13 +611,13 @@ export async function chooseArt() {
   }
 }
 
-/** Build the card. `refill` asks for a new fill even when the one there still suits the art. */
-export async function build(refill = false) {
+/** Build the card. `refill` asks for a new fill even when the one there still suits the art. False if it could not be built. */
+export async function build(refill = false): Promise<boolean> {
   clearTimeout(pending);
   const raw = card.raw;
   if (!raw || !card.folder) {
     if (raw && !card.folder) say("Choose a template to build the card on.");
-    return;
+    return false;
   }
   let report: BuildReport;
   try {
@@ -615,10 +631,11 @@ export async function build(refill = false) {
     say(`Built ${card.side?.name ?? raw.name} in ${Math.round(performance.now() - started)} ms`);
   } catch (err) {
     fail("The card could not be built")(err);
-    return;
+    return false;
   }
   // Editing the card's text leaves the art, and so its fill, alone.
   if (report.fill && card.tier !== "none" && (refill || !report.fillKept)) await fill(report);
+  return true;
 }
 
 // One fill is made at a time. If the art has moved again before it is done, one more is

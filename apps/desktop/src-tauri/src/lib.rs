@@ -196,6 +196,57 @@ fn template(shared: State<Shared>, folder: String) -> Answer<Value> {
     Ok(json!({ "doc": text("doc.json")?, "manifest": text("manifest.json")? }))
 }
 
+/// The looks a template in the library offers ("Classic", "Extended Art"), from the PSD it was made
+/// from, for the batch window. Empty when it offers only one or is not one of Proxyshop's.
+#[tauri::command]
+fn template_looks(shared: State<Shared>, folder: String) -> Answer<Vec<String>> {
+    let dir = library_str(&shared)?;
+    let manifest: Value = inside(&dir, &format!("{folder}/manifest.json")).ok().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let file = manifest["source"]["file"].as_str().unwrap_or(&folder).trim_end_matches(".psd").trim_end_matches(".psb").to_string();
+    let looks: Vec<String> = cardsmith_engine::classes::styles(&file).iter().map(|s| s.name.to_string()).collect();
+    Ok(if looks.len() > 1 { looks } else { Vec::new() })
+}
+
+/// What an art file's name says about its card, as Proxyshop reads it:
+/// `Name (Artist) [SET] {number} $creator`.
+#[tauri::command]
+fn art_name(file: String) -> Value {
+    let stem = Path::new(&file).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or(file);
+    let info = cardsmith_cards::file_name::parse_card_info(&stem);
+    json!({ "name": info.name, "set": info.set, "number": info.number, "artist": info.artist })
+}
+
+/// The pictures in a folder (PNG, JPEG, WebP), by full path, sorted by name.
+#[tauri::command]
+fn pictures_in(folder: String) -> Answer<Vec<String>> {
+    let mut found: Vec<String> = std::fs::read_dir(&folder)
+        .map_err(|e| format!("{folder}: {e}"))?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    found.sort_by_key(|p| p.to_lowercase());
+    Ok(found)
+}
+
+/// A path in `folder` for a file named `stem.ext` that does not exist yet: `stem (2).ext` and so
+/// on when it does. Characters a file name cannot have are left out.
+#[tauri::command]
+fn free_path(folder: String, stem: String, ext: String) -> Answer<String> {
+    let stem: String = stem.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
+    let stem = if stem.trim().is_empty() { "card".to_string() } else { stem.trim().to_string() };
+    let dir = PathBuf::from(&folder);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{folder}: {e}"))?;
+    let mut path = dir.join(format!("{stem}.{ext}"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}).{ext}"));
+        n += 1;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// One of a template package's files (an image), as bytes.
 #[tauri::command(async)]
 fn template_asset(shared: State<Shared>, folder: String, path: String) -> Answer<Response> {
@@ -439,6 +490,16 @@ fn install_fonts(shared: State<Shared>, paths: Vec<String>) -> Answer<usize> {
         }
     }
     Ok(copied)
+}
+
+/// Show a folder in the file manager (where a batch saved its cards).
+#[tauri::command]
+fn show_folder(path: String) -> Answer<()> {
+    if !Path::new(&path).is_dir() {
+        return Err(format!("{path} is not a folder"));
+    }
+    let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener).arg(&path).spawn().map(|_| ()).map_err(|e| format!("Could not open {path}: {e}"))
 }
 
 /// Show the app's own fonts folder in the file manager.
@@ -856,7 +917,7 @@ pub fn run() {
             app.manage(Shared { library_default, fonts_own, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false), stop_model: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, download_fonts, install_fonts, show_fonts, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, symbol_catalog, symbol_svgs, download_symbols, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, template_looks, art_name, pictures_in, free_path, fonts, font, download_fonts, install_fonts, show_fonts, show_folder, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, symbol_catalog, symbol_svgs, download_symbols, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

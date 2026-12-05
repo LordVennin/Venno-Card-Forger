@@ -54,6 +54,7 @@
       <MenuItem onclick={act(saveDocument)} keys="Ctrl+S" disabled={!hasNative || ed.busy || ed.nothingOpen} title="Save the card with its layers, to carry on with later">Save…</MenuItem>
       {#if hasNative}
         <MenuItem onclick={act(() => (card.showProxy = true))} keys="Ctrl+N" title="A card by name, the set it is from, and the template to build it on">Create a proxy…</MenuItem>
+        <MenuItem onclick={act(() => (card.showBatch = true))} disabled={ed.busy} title="Many cards at once, from pictures named after their cards, as Proxyshop does it">Batch…</MenuItem>
         <MenuItem onclick={act(() => (card.showCustom = true))} title="Fill out a card's details from nothing (or change the custom card that is open)">Custom card…</MenuItem>
         <MenuItem onclick={act(() => chooseArt())} disabled={!card.folder} title="The picture the card shows; its fill is set in the art layer's properties">Choose art…</MenuItem>
         <MenuItem onclick={act(() => (card.showText = true))} disabled={!card.raw} title="All of the card's text in one place, for what is not typed on the card">Card text…</MenuItem>
