@@ -39,11 +39,17 @@ struct SettingsView {
     templates_in: String,
     /// Where they are kept unless moved.
     templates_default: String,
+    /// The app's own fonts folder, and how many fonts are in it.
+    fonts_own: String,
+    fonts_own_count: usize,
 }
 
 struct Shared {
     /// The template library's default place, in the app's data folder.
     library_default: PathBuf,
+    /// Where Proxyshop's fonts are downloaded to, and font files added by hand are copied to.
+    /// Read as well as the folder chosen in Settings (whose fonts win where the names are the same).
+    fonts_own: PathBuf,
     settings_file: PathBuf,
     settings: Mutex<Settings>,
     /// One client for the whole app, so requests are spaced out whoever asks.
@@ -103,7 +109,8 @@ fn library_str(shared: &Shared) -> Answer<String> {
 fn settings(shared: State<Shared>) -> SettingsView {
     let settings = shared.settings.lock().unwrap().clone();
     let templates_in = if settings.templates_folder.is_empty() { shared.library_default.clone() } else { PathBuf::from(&settings.templates_folder) };
-    SettingsView { settings, templates_in: templates_in.to_string_lossy().into_owned(), templates_default: shared.library_default.to_string_lossy().into_owned() }
+    let fonts_own_count = font_names(&shared.fonts_own).len();
+    SettingsView { settings, templates_in: templates_in.to_string_lossy().into_owned(), templates_default: shared.library_default.to_string_lossy().into_owned(), fonts_own: shared.fonts_own.to_string_lossy().into_owned(), fonts_own_count }
 }
 
 #[tauri::command]
@@ -383,22 +390,63 @@ fn is_font(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc"))
 }
 
-/// The font files in the fonts folder.
-#[tauri::command]
-fn fonts(shared: State<Shared>) -> Answer<Vec<String>> {
-    let dir = shared.settings.lock().unwrap().fonts_dir.clone();
-    if dir.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut names: Vec<String> = std::fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?.filter_map(Result::ok).filter(|e| is_font(&e.path())).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+/// The font files in a folder, sorted (none if it cannot be read).
+fn font_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir).map(|d| d.filter_map(Result::ok).filter(|e| is_font(&e.path())).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     names.sort();
-    Ok(names)
+    names
+}
+
+/// The font files the app reads: the folder chosen in Settings, then its own folder (Proxyshop's
+/// downloaded fonts and those added by hand), each name once.
+#[tauri::command]
+fn fonts(shared: State<Shared>) -> Vec<String> {
+    let chosen = shared.settings.lock().unwrap().fonts_dir.clone();
+    let mut names = if chosen.is_empty() { Vec::new() } else { font_names(Path::new(&chosen)) };
+    for name in font_names(&shared.fonts_own) {
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 #[tauri::command(async)]
 fn font(shared: State<Shared>, name: String) -> Answer<Response> {
-    let dir = shared.settings.lock().unwrap().fonts_dir.clone();
-    Ok(Response::new(read(&inside(&dir, &name)?)?))
+    let chosen = shared.settings.lock().unwrap().fonts_dir.clone();
+    let own = shared.fonts_own.to_string_lossy().into_owned();
+    let path = [chosen, own].into_iter().filter(|d| !d.is_empty()).filter_map(|d| inside(&d, &name).ok()).find(|p| p.is_file());
+    Ok(Response::new(read(&path.ok_or_else(|| format!("No font named {name}"))?)?))
+}
+
+/// Download whichever of Proxyshop's fonts the app's own folder lacks (Settings › Download again).
+#[tauri::command(async)]
+fn download_fonts(shared: State<Shared>) -> cardsmith_scryfall::fonts::FontFetch {
+    Client::new(&shared.cache).fetch_fonts(&shared.fonts_own)
+}
+
+/// Copy font files the user picked into the app's own fonts folder, for when Proxyshop's cannot be
+/// downloaded. Files that are not fonts are left out. Returns how many were copied.
+#[tauri::command(async)]
+fn install_fonts(shared: State<Shared>, paths: Vec<String>) -> Answer<usize> {
+    std::fs::create_dir_all(&shared.fonts_own).map_err(|e| format!("{}: {e}", shared.fonts_own.display()))?;
+    let mut copied = 0;
+    for path in paths.iter().map(PathBuf::from) {
+        let (Some(name), Ok(bytes)) = (path.file_name(), std::fs::read(&path)) else { continue };
+        if is_font(&path) && cardsmith_scryfall::fonts::is_font_data(&bytes) {
+            std::fs::write(shared.fonts_own.join(name), bytes).map_err(|e| format!("{}: {e}", shared.fonts_own.display()))?;
+            copied += 1;
+        }
+    }
+    Ok(copied)
+}
+
+/// Show the app's own fonts folder in the file manager.
+#[tauri::command]
+fn show_fonts(shared: State<Shared>) -> Answer<()> {
+    std::fs::create_dir_all(&shared.fonts_own).map_err(|e| format!("{}: {e}", shared.fonts_own.display()))?;
+    let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener).arg(&shared.fonts_own).spawn().map(|_| ()).map_err(|e| format!("Could not open {}: {e}", shared.fonts_own.display()))
 }
 
 /// A picture the user picked for the art, as bytes.
@@ -783,6 +831,7 @@ pub fn run() {
         .setup(|app| {
             let settings_file = app.path().app_config_dir()?.join("settings.json");
             let library_default = app.path().app_data_dir()?.join("templates");
+            let fonts_own = app.path().app_data_dir()?.join("fonts");
             let mut settings: Settings = std::fs::read_to_string(&settings_file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
             // For trying the app out against a set of fixtures without touching saved settings.
             if let Some(dir) = std::env::var_os("CARDSMITH_TEMPLATES") {
@@ -792,10 +841,22 @@ pub fn run() {
                 settings.fonts_dir = dir.to_string_lossy().into_owned();
             }
             let cache = std::env::var_os("CARDSMITH_CACHE").map(PathBuf::from).unwrap_or_else(cache_dir);
-            app.manage(Shared { library_default, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false), stop_model: AtomicBool::new(false) });
+            // Proxyshop's fonts, fetched in the background where missing; the window is told when some
+            // arrive. Any failure (no network, the repository gone) is silent: the app runs without
+            // them, and Settings can add fonts by hand. Not done for checks run against fixture fonts.
+            if std::env::var_os("CARDSMITH_FONTS").is_none() {
+                let (handle, dir, cache) = (app.handle().clone(), fonts_own.clone(), cache.clone());
+                std::thread::spawn(move || {
+                    let fetched = Client::new(&cache).fetch_fonts(&dir);
+                    if !fetched.got.is_empty() {
+                        let _ = handle.emit("fonts-changed", fetched.got.len());
+                    }
+                });
+            }
+            app.manage(Shared { library_default, fonts_own, settings_file, settings: Mutex::new(settings), client: Mutex::new(Client::new(&cache)), tiers: Tiers::new(&cache), cache, fills: Mutex::new((0, HashMap::new())), stop_download: AtomicBool::new(false), upscaler: Mutex::new(None), stop_upscale: AtomicBool::new(false), stop_model: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, symbol_catalog, symbol_svgs, download_symbols, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
+        .invoke_handler(tauri::generate_handler![settings, save_settings, templates, template, template_asset, psd_part, file_size, import_begin, import_write, import_finish, import_abort, show_templates, template_catalog, download_template, cancel_download, discard_download, fonts, font, download_fonts, install_fonts, show_fonts, art_file, document_file, write_file, autocomplete, printings, card, set_symbol, sets, symbol_catalog, symbol_svgs, download_symbols, fill_tiers, fill, fill_selection, heal_spot, upscale_models, upscale, cancel_upscale, install_lama, cancel_model_download, fill_image])
         .run(tauri::generate_context!())
         .expect("error while running Cardsmith");
 }

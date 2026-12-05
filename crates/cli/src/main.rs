@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out.png> [--fonts <dir>]\n       cardsmith samples <dir>\n       cardsmith hashes\n       cardsmith bench\n       cardsmith compare <actual.png> <reference.png> [--ignore x,y,w,h]... [--heatmap <out.png>]\n       cardsmith text <suite.json> -o <dir> --fonts <dir>\n       cardsmith card <name> [--set <code>] [--number <n>] [--cache <dir>] [--raw]\n       cardsmith bulk <oracle | default> [--cache <dir>]\n       cardsmith build <template-dir> <name | card.json> -o <out.png | out.cardsmith> [--fonts <dir>] [--art <image>] [--cache <dir>] [--no-symbol] [--fill auto|sd|lama|patchmatch|none] [--seed <n>] [--prompt <text>] [--sd-cli <path>] [--sd-model <path>] [--sd-arg <arg>]... [--text-shadows on|off] [--style <look>]\n       cardsmith symbols [--cache <dir>]\n       cardsmith models [sd | upscale [fast | best]] [--cache <dir>]\n       cardsmith templates list\n       cardsmith templates download <name... | all> --out <dir> [--psd]\n       cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]";
+const USAGE: &str = "usage: cardsmith render <doc.json | file.cardsmith> -o <out.png> [--fonts <dir>]\n       cardsmith samples <dir>\n       cardsmith hashes\n       cardsmith bench\n       cardsmith compare <actual.png> <reference.png> [--ignore x,y,w,h]... [--heatmap <out.png>]\n       cardsmith text <suite.json> -o <dir> --fonts <dir>\n       cardsmith card <name> [--set <code>] [--number <n>] [--cache <dir>] [--raw]\n       cardsmith bulk <oracle | default> [--cache <dir>]\n       cardsmith build <template-dir> <name | card.json> -o <out.png | out.cardsmith> [--fonts <dir>] [--art <image>] [--cache <dir>] [--no-symbol] [--fill auto|sd|lama|patchmatch|none] [--seed <n>] [--prompt <text>] [--sd-cli <path>] [--sd-model <path>] [--sd-arg <arg>]... [--text-shadows on|off] [--style <look>]\n       cardsmith symbols [--cache <dir>]\n       cardsmith models [sd | upscale [fast | best]] [--cache <dir>]\n       cardsmith fonts <dir>\n       cardsmith templates list\n       cardsmith templates download <name... | all> --out <dir> [--psd]\n       cardsmith upscale <picture> -o <out.png> [--model fast|best] [--cache <dir>]";
 
 /// Whether a file is a 7-Zip archive (and not, say, the web page Google Drive sends when it refuses).
 fn is_7z(file: &Path) -> bool {
@@ -477,6 +477,16 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
                 _ => Err(USAGE.into()),
             }
+        }
+        Some("fonts") => {
+            // cardsmith fonts <dir>: download Proxyshop's card fonts that the folder lacks.
+            let dir = PathBuf::from(args.get(1).ok_or(USAGE)?);
+            let fetched = cardsmith_scryfall::Client::new(scryfall_cache()).fetch_fonts(&dir);
+            eprintln!("{} downloaded, {} already there, into {}", fetched.got.len(), fetched.had, dir.display());
+            if !fetched.failed.is_empty() {
+                return Err(format!("could not be downloaded: {}", fetched.failed.join(", ")));
+            }
+            Ok(())
         }
         Some("symbols") => {
             // cardsmith symbols [--cache <dir>]: download the set symbols and set data for offline use.

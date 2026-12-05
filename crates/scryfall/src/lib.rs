@@ -20,6 +20,7 @@
 //! This crate is native only (it uses the network, files and the clock). The
 //! card logic that turns Scryfall's JSON into a card lives in `cardsmith-cards`.
 
+pub mod fonts;
 mod bulk;
 mod hexproof;
 mod models;

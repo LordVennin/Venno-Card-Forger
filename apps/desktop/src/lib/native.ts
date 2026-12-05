@@ -14,7 +14,8 @@ export const hasNative = typeof window !== "undefined" && "__TAURI_INTERNALS__" 
 /** What is saved. `templatesFolder` is empty while the template library is in its default place. */
 export type Settings = { templatesFolder: string; fontsDir: string };
 /** The settings, and where the template library is now and by default. */
-export type SettingsView = Settings & { templatesIn: string; templatesDefault: string };
+export type SettingsView = Settings & { templatesIn: string; templatesDefault: string; /** The app's own fonts folder (Proxyshop's fonts, downloaded, and fonts added by hand) and how many are in it. */ fontsOwn: string; fontsOwnCount: number };
+export type FontFetch = { got: string[]; failed: string[]; had: number };
 export type TemplateEntry = { folder: string; id: string; name: string; buildable: boolean };
 export type Printing = { set: string; setName: string; number: string; year: string; rarity: string; artist: string; thumbnail: string | null };
 export type Extras = { setSize: number | null; symbolSvg: string | null; watermarkSvg: string | null };
@@ -41,6 +42,17 @@ export const native = {
   templateAsset: (folder: string, path: string) => bytes("template_asset", { folder, path }),
   fonts: () => invoke<string[]>("fonts"),
   font: (name: string) => bytes("font", { name }),
+  /** Download whichever of Proxyshop's fonts the app's own folder lacks. */
+  downloadFonts: () => invoke<FontFetch>("download_fonts"),
+  /** Pick font files and copy them into the app's own fonts folder; how many were copied, or null if none were picked. */
+  installFonts: async () => {
+    const picked = await open({ title: "Choose font files to install", multiple: true, filters: [{ name: "Fonts", extensions: ["ttf", "otf", "ttc", "TTF", "OTF", "TTC"] }] });
+    const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+    return paths.length ? invoke<number>("install_fonts", { paths }) : null;
+  },
+  showFonts: () => invoke<void>("show_fonts"),
+  /** Proxyshop's fonts finished downloading in the background (the number that came). */
+  onFontsChanged: (handler: (count: number) => void): Promise<UnlistenFn> => listen<number>("fonts-changed", (event) => handler(event.payload)),
   artFile: (path: string) => bytes("art_file", { path }),
   autocomplete: (typed: string) => invoke<string[]>("autocomplete", { typed }),
   printings: (name: string) => invoke<Printing[]>("printings", { name }),

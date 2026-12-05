@@ -16,12 +16,26 @@
     shape: "Drag out a shape · Shift: equal sides · it is a layer of its own",
     gradient: "Drag from start to end · Shift: eighths of a turn · over the selection, or the whole card",
   } as const;
+
+  // Missing fonts are said once, by font, not once for every text layer that uses them.
+  const notes = $derived.by(() => {
+    const fonts = new Set<string>();
+    const other: string[] = [];
+    for (const w of ed.history.warnings) {
+      const font = /needs the font "([^"]+)", which is not loaded/.exec(w)?.[1];
+      if (font) fonts.add(font);
+      else other.push(w);
+    }
+    const all = ed.history.warnings.join("\n");
+    const lines = fonts.size ? [`Fonts not loaded: ${[...fonts].join(", ")} (Settings › Fonts)`] : [];
+    return { lines: [...lines, ...other.slice(0, 2), ...(other.length > 2 ? [`and ${other.length - 2} more`] : [])], all };
+  });
 </script>
 
 <!-- What just happened, warnings from the core, and hints for the tool in hand. (Timings are in their tab under the layers.) -->
 <footer>
   <span>{ed.status}</span>
-  {#each ed.history.warnings as warning}<span class="warning">{warning}</span>{/each}
+  {#each notes.lines as line}<span class="warning" title={notes.all}>{line}</span>{/each}
   <span class="hint">{HINTS[ed.hand]} · wheel zooms · Alt+wheel sizes the brush · Space-drag pans · Ctrl+Z undoes</span>
 </footer>
 

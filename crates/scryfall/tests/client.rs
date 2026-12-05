@@ -810,3 +810,37 @@ fn a_template_is_downloaded_from_drive_and_its_psd_taken_out() {
     std::fs::write(&page, b"<!DOCTYPE html><html>quota</html>").unwrap();
     assert!(extract_psd(&page, &dir.join("page"), &mut |_, _| true).is_err());
 }
+
+#[test]
+fn proxyshops_fonts_are_fetched_once_and_a_dead_source_only_means_fewer_fonts() {
+    use cardsmith_scryfall::fonts::{font_url, is_font_data, PROXYSHOP_FONTS};
+    let dir = temp("fonts");
+    let net = Fake::default();
+    // Every card font Proxyshop's templates use, Beleren among them, from Proxyshop's own repository.
+    assert!(PROXYSHOP_FONTS.contains(&"BelerenProxy-Bold.ttf") && PROXYSHOP_FONTS.contains(&"Beleren Small Caps.ttf") && PROXYSHOP_FONTS.contains(&"Proxyglyph.ttf"));
+    assert_eq!(font_url("Beleren Small Caps.ttf"), "https://raw.githubusercontent.com/Investigamer/Proxyshop/main/fonts/Beleren%20Small%20Caps.ttf");
+    // All but one there; one answers with a web page (the file gone, a login wall), which is not kept.
+    let ttf = [0u8, 1, 0, 0, 0, 9].to_vec();
+    for name in PROXYSHOP_FONTS.iter().filter(|n| **n != "Gotham-Medium.otf" && **n != "mana.ttf") {
+        net.pages.borrow_mut().insert(font_url(name), ttf.clone());
+    }
+    net.pages.borrow_mut().insert(font_url("mana.ttf"), b"<!DOCTYPE html><html>moved</html>".to_vec());
+    let mut client = Client::with_transport(net.clone(), temp("fonts-cache"));
+    let first = client.fetch_fonts(&dir);
+    assert_eq!(first.got.len(), PROXYSHOP_FONTS.len() - 2);
+    assert_eq!(first.failed, vec!["Gotham-Medium.otf".to_string(), "mana.ttf".to_string()]);
+    assert!(dir.join("Beleren Small Caps.ttf").exists() && !dir.join("mana.ttf").exists());
+    assert!(std::fs::read_dir(&dir).unwrap().all(|e| is_font_data(&std::fs::read(e.unwrap().path()).unwrap())));
+
+    // Once there, a font is not asked for again; the missing ones are.
+    let before = net.asked().len();
+    net.pages.borrow_mut().insert(font_url("Gotham-Medium.otf"), b"OTTO rest".to_vec());
+    let second = client.fetch_fonts(&dir);
+    assert_eq!((second.got, second.had), (vec!["Gotham-Medium.otf".to_string()], PROXYSHOP_FONTS.len() - 2));
+    assert_eq!(net.asked().len(), before + 2);
+
+    // With no network nothing breaks: the fonts there stay, the rest are reported missing.
+    *net.offline.borrow_mut() = true;
+    let offline = client.fetch_fonts(&dir);
+    assert_eq!((offline.got.len(), offline.failed, offline.had), (0, vec!["mana.ttf".to_string()], PROXYSHOP_FONTS.len() - 1));
+}

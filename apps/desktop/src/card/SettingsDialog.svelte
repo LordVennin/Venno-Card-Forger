@@ -3,7 +3,7 @@
   import ThemePicker from "../ui/ThemePicker.svelte";
   import { native } from "../lib/native";
   import { card } from "../state/card.svelte";
-  import { chooseFonts, fail, moveLibrary } from "../state/card-panel.svelte";
+  import { chooseFonts, downloadFonts, fail, installFonts, moveLibrary } from "../state/card-panel.svelte";
 
   const close = () => (card.showSettings = false);
 </script>
@@ -24,8 +24,16 @@
     {/if}
   </div>
   <h3>Fonts</h3>
-  <p class="note">Card fonts (Beleren, Plantin, Proxyglyph…) are read from this folder.</p>
-  <code class="where" title={card.settings.fontsDir}>{card.settings.fontsDir || "not chosen"}</code>
+  <p class="note">Proxyshop's card fonts (Beleren, Plantin, Proxyglyph, Gotham…) are downloaded here by themselves. If they cannot be (no internet, or Proxyshop's copies are gone), install font files by hand.</p>
+  <code class="where" title={card.settings.fontsOwn}>{card.settings.fontsOwn}</code>
+  <p class="note">{card.settings.fontsOwnCount} {card.settings.fontsOwnCount === 1 ? "font" : "fonts"} there.</p>
+  <div class="row">
+    <button onclick={downloadFonts}>Download again</button>
+    <button onclick={installFonts}>Install font files…</button>
+    <button onclick={() => native.showFonts().catch(fail("The folder could not be opened"))}>Show folder</button>
+  </div>
+  <p class="note">Fonts are also read from a folder of your own, if you choose one; its fonts are used where the names are the same.</p>
+  <code class="where" title={card.settings.fontsDir}>{card.settings.fontsDir || "none chosen"}</code>
   <div class="row">
     <button onclick={chooseFonts}>Choose folder…</button>
   </div>

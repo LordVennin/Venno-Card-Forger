@@ -8,7 +8,7 @@ import type { Extras, Printing, SetEntry, SettingsView, TemplateEntry, TierState
 import type { ImportStatus } from "../lib/importing";
 
 class CardState {
-  settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "" });
+  settings = $state<SettingsView>({ templatesFolder: "", fontsDir: "", templatesIn: "", templatesDefault: "", fontsOwn: "", fontsOwnCount: 0 });
   showSettings = $state(false);
   /** The dialog with all of the card's text (the form), open. */
   showText = $state(false);

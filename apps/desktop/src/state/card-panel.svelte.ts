@@ -29,6 +29,12 @@ export function startCardPanel() {
         .sets()
         .then((all) => (card.sets = all))
         .catch(() => {});
+      // Proxyshop's fonts arrive in the background on a first run: load them when they do.
+      void native.onFontsChanged(async (count) => {
+        card.settings = await native.settings();
+        await loadFonts();
+        say(`Downloaded ${count} of Proxyshop's card font${count === 1 ? "" : "s"}`);
+      });
       await Promise.all([loadFonts(), listTemplates()]);
       await demo();
     })
@@ -158,6 +164,30 @@ export async function chooseFonts() {
   await loadFonts();
 }
 
+/** Settings › Download again: fetch Proxyshop's fonts that are missing, and say how it went. */
+export async function downloadFonts() {
+  say("Downloading Proxyshop's fonts…");
+  const result = await native.downloadFonts();
+  card.settings = await native.settings();
+  if (result.got.length) await loadFonts();
+  say(
+    result.failed.length
+      ? `${result.got.length} font${result.got.length === 1 ? "" : "s"} downloaded; ${result.failed.length} could not be (${result.failed.join(", ")}). Add them with Install font files….`
+      : result.got.length
+        ? `Downloaded ${result.got.length} font${result.got.length === 1 ? "" : "s"}`
+        : "All of Proxyshop's fonts are already there",
+  );
+}
+
+/** Settings › Install font files…: copy picked fonts into the app's own folder and load them. */
+export async function installFonts() {
+  const copied = await native.installFonts().catch(fail("The fonts could not be installed"));
+  if (copied === null || copied === undefined) return;
+  card.settings = await native.settings();
+  await loadFonts();
+  say(copied ? `Installed ${copied} font${copied === 1 ? "" : "s"}` : "None of those were font files");
+}
+
 export async function moveLibrary(to: string | null) {
   const picked = to ?? (await native.chooseFolder("Choose a folder to keep imported templates in"));
   if (picked === null) return;
@@ -203,7 +233,7 @@ async function loadFonts() {
     }
   }
   card.fontCount = loaded;
-  if (!files.length) say("No fonts yet: choose the folder your card fonts are in with Settings, so card text can be drawn.");
+  if (!files.length) say("No card fonts yet: they download by themselves when the internet is there, or add them in Settings.");
   if (files.length) {
     changed();
     say(`Loaded ${loaded} of ${files.length} font files`);

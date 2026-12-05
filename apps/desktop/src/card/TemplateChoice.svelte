@@ -21,7 +21,7 @@
   </p>
   <progress max="100" value={importing.phase === "finishing" ? 100 : importing.percent}></progress>
 {/if}
-{#if !card.settings.fontsDir}<p class="note">No fonts folder is chosen, so card text cannot be drawn: see Settings at the top right.</p>{/if}
+{#if !card.fontCount}<p class="note">No card fonts yet, so card text cannot be drawn. They download by themselves when the internet is there; or install them in Settings at the top right.</p>{/if}
 {#if card.styles.length > 1 || card.raw}
   <div class="form">
     {#if card.styles.length > 1}
